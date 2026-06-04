@@ -59,12 +59,14 @@ if (!empty($_GET['editar'])) {
     $editando = buscarGasto((string) $_GET['editar'], $almacen);
 }
 
-$totalGastos = array_sum(array_map(fn ($g) => (float) $g['importe'], $gastos));
+$participacionOlivar = participacionActiva();
+$totalGastosBruto = array_sum(array_map(fn ($g) => (float) $g['importe'], $gastos));
+$totalGastos = importeSegunVista($totalGastosBruto, $participacionOlivar);
 $usuarioId = (string) $_SESSION['usuario_id'];
-$quienPuedePagar = array_merge(
-    [['id' => $usuarioId, 'nombre' => (string) ($_SESSION['usuario_nombre'] ?? 'Yo')]],
-    copropietariosDelUsuario($usuarioId),
-);
+$quienPuedePagar = [];
+foreach (miembrosDeExplotacion(idExplotacionActiva()) as $m) {
+    $quienPuedePagar[] = ['id' => $m['id'], 'nombre' => $m['nombre']];
+}
 
 $hoy = date('Y-m-d');
 $pagadoPorDefecto = $editando !== null
@@ -82,8 +84,9 @@ $formulario = [
 iniciarPagina('Gastos', 'gastos');
 cabeceraPagina(
     'Gastos',
-    'Registra cada pago con la fecha real. Indica quién pagó para cuadrar el 50 % con tu hermana.',
+    'Registra cada pago. Indica quién pagó si el olivar es compartido.',
 );
+selectorVistaBalance('gastos');
 ?>
 
 <div class="rejilla-dos-columnas">
@@ -184,7 +187,7 @@ cabeceraPagina(
                             <?php endif; ?>
                         </div>
                         <div>
-                            <span class="importe-negativo">−<?= esc(formatearEuro((float) $gasto['importe'])) ?></span>
+                            <span class="importe-negativo">−<?= esc(formatearEuro(importeSegunVista((float) $gasto['importe'], $participacionOlivar))) ?></span>
                             <div>
                                 <a href="<?= esc(url('gastos', ['editar' => $gasto['id']])) ?>" class="enlace-accion">Editar</a>
                                 <form method="post" action="<?= esc(url('gastos')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar este gasto?')">

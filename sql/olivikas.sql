@@ -1,11 +1,14 @@
 -- =============================================================================
--- Olivikas — instalación completa (borra todo y crea de nuevo)
+-- Olivikas — ESQUEMA COMPLETO ACTUAL (borra y recrea la base)
 -- =============================================================================
--- Ejecutar como root en phpMyAdmin (pestaña SQL) o:
---   mysql -u root -p < sql/olivikas.sql
+-- Ejecutar como root: mysql -u root -p < sql/olivikas.sql
 --
--- Incluye: base de datos, tablas, usuario MySQL de la app (adminolivikas).
--- Después abre la web → instalador (?p=instalador) para crear usuarios de entrada.
+-- Si la base YA EXISTE y solo quieres actualizar, NO uses este archivo:
+-- aplica los scripts numerados en sql/cambios/ (ver sql/cambios/LEEME.md).
+--
+-- Incluye: tablas + usuario MySQL adminolivikas.
+-- Instalador web: solo crea tu usuario; los olivares los das de alta después,
+-- eligiendo socios y % en cada olivar.
 -- =============================================================================
 
 DROP DATABASE IF EXISTS olivikas;
@@ -26,7 +29,6 @@ CREATE TABLE usuarios (
     nombre VARCHAR(255) NOT NULL,
     password VARCHAR(255) NOT NULL,
     es_admin TINYINT(1) NOT NULL DEFAULT 0,
-    participacion DECIMAL(5,2) NOT NULL DEFAULT 100.00,
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uk_usuarios_usuario (usuario)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -40,6 +42,7 @@ CREATE TABLE explotaciones (
 CREATE TABLE usuario_explotacion (
     usuario_id CHAR(32) NOT NULL,
     explotacion_id CHAR(32) NOT NULL,
+    participacion DECIMAL(5,2) NOT NULL DEFAULT 100.00,
     PRIMARY KEY (usuario_id, explotacion_id),
     CONSTRAINT fk_ue_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE,
     CONSTRAINT fk_ue_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE

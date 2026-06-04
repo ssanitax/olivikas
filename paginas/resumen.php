@@ -1,56 +1,51 @@
 <?php
 
 $almacen = leerAlmacen();
-$participacion = participacionActiva();
+$participacionOlivar = participacionActiva();
 $resumen = calcularResumen($almacen);
-$repartoGlobal = repartoHerenciaParaUsuario((string) $_SESSION['usuario_id']);
-$tonoBeneficio = $resumen['totalBeneficio'] >= 0 ? 'positivo' : 'negativo';
-$mitad = (int) $participacion;
+$soloMiParte = esVistaMiParte();
+$global = resumenGlobalParaUsuario((string) $_SESSION['usuario_id'], $soloMiParte);
+
+$beneficio = importeSegunVista($resumen['totalBeneficio'], $participacionOlivar);
+$ingresos = importeSegunVista($resumen['totalIngresos'], $participacionOlivar);
+$gastos = importeSegunVista($resumen['totalGastos'], $participacionOlivar);
+$tonoBeneficio = $beneficio >= 0 ? 'positivo' : 'negativo';
 
 iniciarPagina('Resumen', 'resumen');
 $olivarActivo = explotacionActiva();
 cabeceraPagina(
     'Resumen' . ($olivarActivo !== null ? ' — ' . $olivarActivo['nombre'] : ''),
-    'Datos reales de este olivar. El reparto al 50 % se calcula sobre la suma de todos los olivares de la herencia.',
+    $soloMiParte
+        ? 'Cifras de este olivar según tu ' . (int) $participacionOlivar . ' %.'
+        : 'Cifras completas de este olivar (todos los socios).',
 );
 ?>
-<p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1.5rem">
-    <a href="<?= esc(url('olivares')) ?>">← Todos los olivares</a> · comparativa y reparto de la herencia
+<p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1rem">
+    <a href="<?= esc(urlConVista('olivares')) ?>">← Mis olivares</a>
 </p>
+<?php selectorVistaBalance('resumen'); ?>
 
 <div class="rejilla-estadisticas">
-    <?php tarjetaEstadistica('Beneficio (este olivar)', formatearEuro($resumen['totalBeneficio']), 'Ingresos − gastos', $tonoBeneficio); ?>
-    <?php tarjetaEstadistica('Ingresos liquidados', formatearEuro($resumen['totalIngresos'])); ?>
-    <?php tarjetaEstadistica('Gastos', formatearEuro($resumen['totalGastos']), null, 'negativo'); ?>
-    <?php tarjetaEstadistica('Kilos pendientes', formatearKg($resumen['kilosPendientesTotal']), formatearKg($resumen['kilosLiquidadosTotal']) . ' ya vendidos', 'tierra'); ?>
+    <?php tarjetaEstadistica('Beneficio', formatearEuro($beneficio), 'Ingresos − gastos', $tonoBeneficio); ?>
+    <?php tarjetaEstadistica('Ingresos', formatearEuro($ingresos)); ?>
+    <?php tarjetaEstadistica('Gastos', formatearEuro($gastos), null, 'negativo'); ?>
+    <?php tarjetaEstadistica('Kilos pendientes', formatearKg($resumen['kilosPendientesTotal']), formatearKg($resumen['kilosLiquidadosTotal']) . ' vendidos', 'tierra'); ?>
 </div>
 
-<?php if ($participacion < 100): ?>
-    <section class="tarjeta bloque-mitad-herencia">
-        <h3 class="titulo-tarjeta">En este olivar — tu <?= $mitad ?> %</h3>
-        <ul class="lista-reparto">
-            <li>
-                <span>Te corresponde recibir</span>
-                <span class="importe-positivo"><?= esc(formatearEuro(parteCorrespondiente($resumen['totalIngresos'], $participacion))) ?></span>
-            </li>
-            <li>
-                <span>Te corresponde pagar (gastos)</span>
-                <span class="importe-negativo"><?= esc(formatearEuro(parteCorrespondiente($resumen['totalGastos'], $participacion))) ?></span>
-            </li>
-            <li>
-                <span>Beneficio neto a tu nombre</span>
-                <span class="<?= $resumen['totalBeneficio'] >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
-                    <?= esc(formatearEuro(parteCorrespondiente($resumen['totalBeneficio'], $participacion))) ?>
-                </span>
-            </li>
-        </ul>
-        <p class="ayuda-estadistica" style="margin-top:1rem">
-            En <strong>toda la herencia</strong> (todos los olivares): beneficio neto
-            <?= esc(formatearEuro($repartoGlobal['global']['totalBeneficio'])) ?>,
-            tu <?= $mitad ?> % =
-            <strong><?= esc(formatearEuro($repartoGlobal['parteBeneficio'])) ?></strong>.
-        </p>
-    </section>
+<?php if ($participacionOlivar < 100 && !$soloMiParte): ?>
+    <p class="aviso" style="background:var(--olive-100);color:var(--olive-800)">
+        Compartes este olivar al <strong><?= (int) $participacionOlivar ?> %</strong>.
+        <a href="<?= esc(url('resumen', ['vista' => 'mio'])) ?>">Ver solo lo mío</a>:
+        beneficio <?= esc(formatearEuro(parteCorrespondiente($resumen['totalBeneficio'], $participacionOlivar))) ?>.
+    </p>
+<?php endif; ?>
+
+<?php if ($soloMiParte): ?>
+    <p class="aviso" style="background:var(--olive-100);color:var(--olive-800)">
+        Total real del olivar: beneficio <?= esc(formatearEuro($resumen['totalBeneficio'])) ?>.
+        <a href="<?= esc(url('resumen', ['vista' => 'total'])) ?>">Ver total del olivar</a>.
+        En todos tus olivares (solo tu parte): <?= esc(formatearEuro($global['totalBeneficio'])) ?>.
+    </p>
 <?php endif; ?>
 
 <section class="tarjeta">
@@ -61,7 +56,7 @@ cabeceraPagina(
     <?php if (count($resumen['porAnio']) === 0): ?>
         <div class="vacio">
             <p><strong>Aún no hay datos</strong></p>
-            <p>Empieza registrando una <a href="<?= esc(url('cosechas')) ?>">cosecha</a>, tus <a href="<?= esc(url('gastos')) ?>">gastos</a> o una <a href="<?= esc(url('liquidaciones')) ?>">liquidación</a>.</p>
+            <p>Empieza con <a href="<?= esc(urlConVista('cosechas')) ?>">cosecha</a>, <a href="<?= esc(urlConVista('gastos')) ?>">gastos</a> o <a href="<?= esc(urlConVista('liquidaciones')) ?>">liquidación</a>.</p>
         </div>
     <?php else: ?>
         <div class="tabla-contenedor">
@@ -74,18 +69,20 @@ cabeceraPagina(
                 </thead>
                 <tbody>
                     <?php foreach ($resumen['porAnio'] as $fila): ?>
+                        <?php
+                        $ing = importeSegunVista($fila['ingresos'], $participacionOlivar);
+                        $gas = importeSegunVista($fila['gastos'], $participacionOlivar);
+                        $ben = importeSegunVista($fila['beneficio'], $participacionOlivar);
+                        ?>
                         <tr>
                             <td><strong><?= (int) $fila['anio'] ?></strong></td>
                             <td><?= $fila['kilosCosecha'] > 0 ? esc(formatearKg($fila['kilosCosecha'])) : '—' ?></td>
                             <td><?= $fila['kilosLiquidados'] > 0 ? esc(formatearKg($fila['kilosLiquidados'])) : '—' ?></td>
                             <td class="texto-tierra"><?= $fila['kilosPendientes'] > 0 ? esc(formatearKg($fila['kilosPendientes'])) : '—' ?></td>
-                            <td><?= esc(formatearEuro($fila['ingresos'])) ?></td>
-                            <td class="importe-negativo"><?= esc(formatearEuro($fila['gastos'])) ?></td>
-                            <td class="<?= $fila['beneficio'] >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
-                                <?= esc(formatearEuro($fila['beneficio'])) ?>
-                                <?php if ($fila['precioMedioKg'] !== null): ?>
-                                    <br><small><?= esc(formatearEuro($fila['precioMedioKg'])) ?>/kg medio</small>
-                                <?php endif; ?>
+                            <td><?= esc(formatearEuro($ing)) ?></td>
+                            <td class="importe-negativo"><?= esc(formatearEuro($gas)) ?></td>
+                            <td class="<?= $ben >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
+                                <?= esc(formatearEuro($ben)) ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -107,10 +104,11 @@ if (count($ultimasLiquidaciones) > 0 || count($ultimosGastos) > 0):
             <ul class="lista-registros">
                 <?php foreach ($ultimasLiquidaciones as $liquidacion):
                     $cosecha = buscarCosecha($liquidacion['cosechaId'], $almacen);
+                    $ingLiq = importeSegunVista(ingresoDeLiquidacion($liquidacion), $participacionOlivar);
                 ?>
                     <li>
-                        <span><?= esc(formatearFecha($liquidacion['fecha'])) ?> · <?= esc((string) ($cosecha !== null ? $cosecha['anio'] : '?')) ?> · <?= esc(formatearKg((float) $liquidacion['kilos'])) ?></span>
-                        <span class="importe-positivo"><?= esc(formatearEuro(ingresoDeLiquidacion($liquidacion))) ?></span>
+                        <span><?= esc(formatearFecha($liquidacion['fecha'])) ?> · <?= esc((string) ($cosecha !== null ? $cosecha['anio'] : '?')) ?></span>
+                        <span class="importe-positivo"><?= esc(formatearEuro($ingLiq)) ?></span>
                     </li>
                 <?php endforeach; ?>
             </ul>
@@ -128,7 +126,7 @@ if (count($ultimasLiquidaciones) > 0 || count($ultimosGastos) > 0):
                                 <br><small class="texto-tierra">Pagado por <?= esc(nombreUsuario((string) $gasto['pagadoPorUsuarioId']) ?? '?') ?></small>
                             <?php endif; ?>
                         </span>
-                        <span class="importe-negativo">−<?= esc(formatearEuro((float) $gasto['importe'])) ?></span>
+                        <span class="importe-negativo">−<?= esc(formatearEuro(importeSegunVista((float) $gasto['importe'], $participacionOlivar))) ?></span>
                     </li>
                 <?php endforeach; ?>
             </ul>

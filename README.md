@@ -5,13 +5,14 @@ Control de rentabilidad del olivar (PHP + MySQL).
 ## Estructura
 
 ```
-index.php      → entrada (?p=gastos, ?p=olivares…)
-config.php     → MySQL (copia config.local.php.ejemplo → config.local.php)
-app.php        → base de datos, sesión y lógica
-layout.php     → cabecera y menú
-paginas/       → pantallas
+index.php
+config.php
+app.php
+layout.php
+paginas/
 estilos.css
-sql/olivikas.sql
+sql/olivikas.sql          ← esquema completo (instalación nueva)
+sql/cambios/              ← migraciones numeradas si la base ya existe
 ```
 
 ## MySQL
@@ -22,17 +23,28 @@ sql/olivikas.sql
 | Usuario app | `adminolivikas` |
 | Contraseña app | `Olivikas_Adm1n_2026` |
 
-Instalación desde cero (borra y recrea todo):
+### Base nueva (recomendado si puedes borrar datos)
 
 ```bash
 mysql -u root -p < sql/olivikas.sql
 ```
 
-Luego abre la web → **instalador** → crea usuario y primer olivar.
+### Base que ya tienes
 
-## Herencia al 50 %
+Aplica solo los scripts que falten, en orden, desde `sql/cambios/` (lista en `sql/cambios/LEEME.md`):
 
-Un usuario por hermana (50 % en Admin), **Todos los olivares** en cada una. En **Olivares** ves el total y el reparto; en **Gastos**, quién pagó.
+```
+001 → 002 → 003 → …
+```
+
+Cada vez que cambie el modelo en el código, se añadirá un `004_…`, `005_…`, y `olivikas.sql` se actualizará con el esquema completo.
+
+## Uso
+
+1. SQL (nuevo o migraciones).
+2. Sube la web; instalador: solo **usuario y contraseña**.
+3. En **Olivares** creas cada finca y eliges con quién la compartes y el %.
+4. Conmutador **Total del olivar** / **Solo lo mío** en balances.
 
 ## URLs
 
@@ -45,3 +57,5 @@ Un usuario por hermana (50 % en Admin), **Todos los olivares** en cada una. En *
 | Liquidaciones | `?p=liquidaciones` |
 | Admin | `?p=admin` |
 | Entrar | `?p=login` |
+
+Vista de importes: `?vista=total` o `?vista=mio`.

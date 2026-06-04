@@ -499,3 +499,52 @@ body {
   gap: 0.5rem;
   align-items: center;
 }
+
+.selector-vista-balance {
+  display: flex;
+  gap: 0.5rem;
+  margin: -0.5rem 0 1.5rem;
+  flex-wrap: wrap;
+}
+
+.selector-vista-balance a {
+  padding: 0.4rem 0.9rem;
+  border-radius: 0.35rem;
+  font-size: 0.875rem;
+  text-decoration: none;
+  color: var(--olive-700);
+  background: var(--olive-100);
+  border: 1px solid var(--olive-200);
+}
+
+.selector-vista-balance a.activo {
+  background: var(--olive-600);
+  color: #fff;
+  border-color: var(--olive-600);
+}
+
+.socios-olivar {
+  border: none;
+  padding: 0;
+  margin: 1rem 0 0;
+}
+
+.socios-olivar legend {
+  font-size: 0.875rem;
+  color: var(--olive-700);
+  margin-bottom: 0.5rem;
+}
+
+.fila-socio {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.fila-socio .input-parte-socio {
+  width: 3.5rem;
+  margin-left: auto;
+}

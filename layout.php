@@ -50,12 +50,13 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                 <span>
                     <strong><?= esc($usuario['nombre']) ?></strong>
                     <?php
-                    $participacionUsuario = participacionActiva();
-                    if ($participacionUsuario < 100): ?>
-                        <span class="texto-tierra">(herencia al <?= esc((string) $participacionUsuario) ?> %)</span>
-                    <?php endif; ?>
                     <?php if ($explotacion !== null): ?>
                         · <?= esc($explotacion['nombre']) ?>
+                        <?php
+                        $participacionOlivar = participacionActiva();
+                        if ($participacionOlivar < 100): ?>
+                            <span class="texto-tierra">(tu parte <?= esc((string) (int) $participacionOlivar) ?> %)</span>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </span>
                 <div class="barra-sesion-acciones">
@@ -92,6 +93,25 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
 function cerrarPagina(): void
 {
     echo '</main></div></body></html>';
+}
+
+function selectorVistaBalance(string $paginaActiva): void
+{
+    if (!in_array($paginaActiva, ['olivares', 'resumen', 'gastos', 'cosechas', 'liquidaciones'], true)) {
+        return;
+    }
+    if (empty($_SESSION['usuario_id'])) {
+        return;
+    }
+    $vista = vistaBalanceActiva();
+    ?>
+    <nav class="selector-vista-balance" aria-label="Cómo ver los importes">
+        <a href="<?= esc(url($paginaActiva, ['vista' => 'total'])) ?>"
+            class="<?= $vista === 'total' ? 'activo' : '' ?>">Total del olivar</a>
+        <a href="<?= esc(url($paginaActiva, ['vista' => 'mio'])) ?>"
+            class="<?= $vista === 'mio' ? 'activo' : '' ?>">Solo lo mío</a>
+    </nav>
+    <?php
 }
 
 function cabeceraPagina(string $titulo, string $descripcion): void

@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/app.php';
 require_once __DIR__ . '/layout.php';
 
-$pagina = (string) ($_GET['p'] ?? 'resumen');
+$pagina = (string) ($_GET['p'] ?? 'olivares');
 $permitidas = [
     'olivares', 'resumen', 'gastos', 'cosechas', 'liquidaciones',
     'login', 'instalador', 'admin', 'logout',
