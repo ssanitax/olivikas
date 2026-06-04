@@ -2,7 +2,6 @@
 
 $usuarioId = (string) $_SESSION['usuario_id'];
 $soloMiParte = esVistaMiParte();
-$otrosUsuarios = listarUsuariosExcepto($usuarioId);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = $_POST['accion'] ?? '';
@@ -10,43 +9,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($accion === 'entrar_olivar' && !empty($_POST['explotacion_id'])) {
             entrarOlivar((string) $_POST['explotacion_id']);
-            redirigir(urlConVista('resumen'));
-        }
-
-        if ($accion === 'crear_olivar') {
-            $nombre = trim((string) ($_POST['nombre_olivar'] ?? ''));
-            if ($nombre === '') {
-                throw new RuntimeException('Escribe un nombre para el olivar.');
-            }
-
-            $compartir = $_POST['compartir'] ?? [];
-            if (!is_array($compartir)) {
-                $compartir = [];
-            }
-
-            $miParte = (float) ($_POST['mi_parte'] ?? 100);
-            if (count($compartir) > 0 && !isset($_POST['mi_parte'])) {
-                $miParte = 50;
-            }
-
-            $socios = [];
-            $partesSocio = $_POST['parte_socio'] ?? [];
-            if (!is_array($partesSocio)) {
-                $partesSocio = [];
-            }
-            foreach ($compartir as $idSocio) {
-                $idSocio = (string) $idSocio;
-                if ($idSocio === '' || $idSocio === $usuarioId) {
-                    continue;
-                }
-                $socios[] = [
-                    'usuario_id' => $idSocio,
-                    'participacion' => (float) ($partesSocio[$idSocio] ?? 50),
-                ];
-            }
-
-            crearOlivarConPropietarios($nombre, $usuarioId, $miParte, $socios);
-            ponerMensaje('ok', 'Olivar «' . $nombre . '» creado.');
             redirigir(urlConVista('resumen'));
         }
 
@@ -62,56 +24,27 @@ usort($olivares, fn ($a, $b) => ($soloMiParte ? $b['beneficioMio'] : $b['benefic
 
 $global = resumenGlobalParaUsuario($usuarioId, $soloMiParte);
 $saldoPagos = saldoPagosGastosParaUsuario($usuarioId);
-$hayCompartidos = false;
-foreach ($olivares as $o) {
-    if ($o['compartido']) {
-        $hayCompartidos = true;
-        break;
-    }
-}
+$esAdmin = !empty($_SESSION['es_admin']);
 
 iniciarPagina('Olivares', 'olivares');
 cabeceraPagina(
     'Mis olivares',
-    'Crea cada olivar y elige con quién lo compartes. En balances puedes ver el total del olivar o solo tu parte.',
+    'Consulta tus olivares y entra en cada uno. El administrador da de alta olivares y asigna quién participa en cada uno.',
 );
 selectorVistaBalance('olivares');
 ?>
 
-<section class="tarjeta tarjeta-nuevo-olivar">
-    <h3 class="titulo-tarjeta">Nuevo olivar</h3>
-    <form method="post" action="<?= esc(urlConVista('olivares')) ?>">
-        <input type="hidden" name="accion" value="crear_olivar">
-        <label class="campo">
-            <span>Nombre del olivar</span>
-            <input type="text" name="nombre_olivar" required placeholder="Ej. Olivar del río, Finca norte…">
-        </label>
-        <label class="campo">
-            <span>Tu parte en este olivar (%)</span>
-            <input type="number" name="mi_parte" min="1" max="100" value="100" id="campo-mi-parte">
-            <small class="ayuda-estadistica">100 % si es solo tuyo; 50 % si lo compartes a medias</small>
-        </label>
-        <?php if (count($otrosUsuarios) > 0): ?>
-            <fieldset class="campo socios-olivar">
-                <legend>Compartir con (opcional)</legend>
-                <?php foreach ($otrosUsuarios as $u): ?>
-                    <label class="fila-socio">
-                        <input type="checkbox" name="compartir[]" value="<?= esc($u['id']) ?>" class="checkbox-compartir">
-                        <?= esc($u['nombre']) ?> (<?= esc($u['usuario']) ?>)
-                        <input type="number" name="parte_socio[<?= esc($u['id']) ?>]" min="1" max="100" value="50"
-                            class="input-parte-socio" title="Su % en este olivar"> %
-                    </label>
-                <?php endforeach; ?>
-            </fieldset>
+<?php if (count($olivares) === 0): ?>
+    <section class="tarjeta vacio">
+        <p><strong>Aún no tienes olivares asignados</strong></p>
+        <?php if ($esAdmin): ?>
+            <p>Ve a <a href="<?= esc(url('admin')) ?>">Administración</a> para crear olivares y vincular usuarios.</p>
         <?php else: ?>
-            <p class="ayuda-estadistica">Para compartir un olivar, primero debe haber más usuarios (Admin).</p>
+            <p>El administrador debe crearlos en Administración y darte acceso.</p>
         <?php endif; ?>
-        <button type="submit" class="boton boton-primario">Crear olivar</button>
-    </form>
-</section>
-
-<?php if (count($olivares) > 0): ?>
-    <section class="tarjeta" style="margin-top:2rem">
+    </section>
+<?php else: ?>
+    <section class="tarjeta">
         <h3 class="titulo-tarjeta">
             <?= $soloMiParte ? 'Resumen — solo lo mío' : 'Resumen — total de mis olivares' ?>
         </h3>
@@ -209,11 +142,6 @@ selectorVistaBalance('olivares');
             </article>
         <?php endforeach; ?>
     </div>
-<?php else: ?>
-    <section class="tarjeta vacio" style="margin-top:1.5rem">
-        <p><strong>Aún no tienes olivares</strong></p>
-        <p>Usa el formulario de arriba para crear el primero.</p>
-    </section>
 <?php endif; ?>
 
 <?php cerrarPagina(); ?>

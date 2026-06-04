@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         crearUsuario($nombre, $usuarioLogin, $password, true);
 
         if (iniciarSesion($usuarioLogin, $password)) {
-            ponerMensaje('ok', 'Cuenta creada. Ahora puedes dar de alta tus olivares.');
+            ponerMensaje('ok', 'Cuenta de administrador creada. En Administración crea usuarios y olivares.');
             redirigir(urlTrasLogin());
         }
         redirigir(url('login'));
@@ -34,7 +34,7 @@ paginaAuth('Instalación');
 ?>
 <header class="cabecera-pagina">
     <h2 class="titulo-pagina">Primera instalación</h2>
-    <p class="descripcion-pagina">Crea tu usuario. Los olivares los añades después al entrar.</p>
+    <p class="descripcion-pagina">Crea la cuenta de administrador. Los olivares se dan de alta después en Administración.</p>
 </header>
 <section class="tarjeta">
     <?php if ($error !== ''): ?>

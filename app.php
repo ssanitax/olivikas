@@ -470,6 +470,25 @@ function crearExplotacion(string $nombre): string
     return $id;
 }
 
+function renombrarExplotacion(string $explotacionId, string $nombre): void
+{
+    $nombre = trim($nombre);
+    if ($nombre === '') {
+        throw new RuntimeException('El nombre del olivar no puede estar vacío.');
+    }
+
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('UPDATE explotaciones SET nombre = ? WHERE id = ?');
+    $stmt->execute([$nombre, $explotacionId]);
+    if ($stmt->rowCount() === 0) {
+        $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
+        $existe->execute([$explotacionId]);
+        if (!$existe->fetch()) {
+            throw new RuntimeException('Olivar no encontrado.');
+        }
+    }
+}
+
 function vincularUsuarioExplotacion(
     string $usuarioId,
     string $explotacionId,
@@ -566,30 +585,57 @@ function entrarOlivar(string $explotacionId): void
 }
 
 /**
- * @param list<array{usuario_id: string, participacion: float}> $socios
+ * Solo el administrador crea olivares y asigna usuarios con su % en cada uno.
+ *
+ * @param list<array{usuario_id: string, participacion: float}> $propietarios
  */
-function crearOlivarConPropietarios(
-    string $nombre,
-    string $creadorId,
-    float $parteCreador,
-    array $socios,
-): string {
-    $parteCreador = max(1.0, min(100.0, $parteCreador));
+function crearOlivarComoAdmin(string $nombre, array $propietarios): string
+{
+    $nombre = trim($nombre);
+    if ($nombre === '') {
+        throw new RuntimeException('Escribe un nombre para el olivar.');
+    }
+    if (count($propietarios) === 0) {
+        throw new RuntimeException('Marca al menos un usuario con acceso al olivar.');
+    }
+
     $id = crearExplotacion($nombre);
-    vincularUsuarioExplotacion($creadorId, $id, $parteCreador);
-    foreach ($socios as $socio) {
-        if (empty($socio['usuario_id']) || $socio['usuario_id'] === $creadorId) {
+    foreach ($propietarios as $propietario) {
+        if (empty($propietario['usuario_id'])) {
             continue;
         }
         vincularUsuarioExplotacion(
-            (string) $socio['usuario_id'],
+            (string) $propietario['usuario_id'],
             $id,
-            max(1.0, min(100.0, (float) $socio['participacion'])),
+            max(1.0, min(100.0, (float) $propietario['participacion']),
         );
     }
-    cambiarExplotacion($id);
 
     return $id;
+}
+
+/** @return list<array{usuario_id: string, participacion: float}> */
+function propietariosDesdePost(array $asignar, array $partes): array
+{
+    $propietarios = [];
+    if (!is_array($asignar)) {
+        return $propietarios;
+    }
+    if (!is_array($partes)) {
+        $partes = [];
+    }
+    foreach ($asignar as $usuarioId) {
+        $usuarioId = (string) $usuarioId;
+        if ($usuarioId === '') {
+            continue;
+        }
+        $propietarios[] = [
+            'usuario_id' => $usuarioId,
+            'participacion' => (float) ($partes[$usuarioId] ?? 100),
+        ];
+    }
+
+    return $propietarios;
 }
 
 /** @return array{totalBeneficio: float, totalIngresos: float, totalGastos: float, kilosPendientesTotal: float} */

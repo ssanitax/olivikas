@@ -43,8 +43,8 @@ Cada vez que cambie el modelo en el código, se añadirá un `004_…`, `005_…
 
 1. SQL (nuevo o migraciones).
 2. Sube la web; instalador: solo **usuario y contraseña**.
-3. En **Olivares** creas cada finca y eliges con quién la compartes y el %.
-4. Conmutador **Total del olivar** / **Solo lo mío** en balances.
+3. Solo el **admin** (cuenta del instalador) crea olivares en **Administración** y asigna usuarios con su %.
+4. Cada usuario entra en **Olivares** y usa **Total del olivar** / **Solo lo mío** en balances.
 
 ## URLs
 

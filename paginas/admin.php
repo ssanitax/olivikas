@@ -18,6 +18,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ponerMensaje('ok', 'Usuario creado.');
         }
 
+        if ($accion === 'crear_olivar') {
+            $propietarios = propietariosDesdePost(
+                $_POST['asignar'] ?? [],
+                $_POST['parte'] ?? [],
+            );
+            $id = crearOlivarComoAdmin((string) ($_POST['nombre_olivar'] ?? ''), $propietarios);
+            ponerMensaje('ok', 'Olivar creado y usuarios asignados.');
+        }
+
         if ($accion === 'vincular') {
             vincularUsuarioExplotacion(
                 (string) ($_POST['usuario_id'] ?? ''),
@@ -25,6 +34,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (float) ($_POST['participacion'] ?? 100),
             );
             ponerMensaje('ok', 'Usuario vinculado al olivar.');
+        }
+
+        if ($accion === 'renombrar_olivar') {
+            renombrarExplotacion(
+                (string) ($_POST['explotacion_id'] ?? ''),
+                (string) ($_POST['nombre_olivar'] ?? ''),
+            );
+            ponerMensaje('ok', 'Nombre del olivar actualizado.');
         }
 
         redirigir(url('admin'));
@@ -40,12 +57,15 @@ $explotaciones = listarExplotaciones();
 iniciarPagina('Administración', 'admin');
 cabeceraPagina(
     'Administración',
-    'Registra a quien vaya a usar la app. Cada persona crea sus olivares y elige con quién comparte cada uno.',
+    'Solo el administrador (cuenta del instalador) crea olivares y asigna usuarios con su porcentaje en cada uno.',
 );
 ?>
 
 <section class="tarjeta">
     <h3 class="titulo-tarjeta">Nuevo usuario</h3>
+    <p class="ayuda-estadistica" style="margin-bottom:1rem">
+        El primer usuario ya es admin (instalador). Aquí añades a tu hermana u otras personas.
+    </p>
     <form method="post" action="<?= esc(url('admin')) ?>">
         <input type="hidden" name="accion" value="crear_usuario">
         <label class="campo">
@@ -60,19 +80,61 @@ cabeceraPagina(
             <span>Contraseña</span>
             <input type="text" name="password">
         </label>
-        <label class="campo">
-            <input type="checkbox" name="es_admin" value="1"> Es administrador
-        </label>
         <button type="submit" class="boton boton-primario">Crear usuario</button>
     </form>
 </section>
 
+<section class="tarjeta" style="margin-top:2rem">
+    <h3 class="titulo-tarjeta">Nuevo olivar</h3>
+    <?php if (count($usuarios) === 0): ?>
+        <p class="ayuda-estadistica">Crea al menos un usuario antes de dar de alta olivares.</p>
+    <?php else: ?>
+        <form method="post" action="<?= esc(url('admin')) ?>">
+            <input type="hidden" name="accion" value="crear_olivar">
+            <label class="campo">
+                <span>Nombre del olivar</span>
+                <input type="text" name="nombre_olivar" required placeholder="Ej. Olivar del río, Finca norte…">
+            </label>
+            <fieldset class="campo socios-olivar">
+                <legend>Usuarios con acceso y su parte (%)</legend>
+                <?php foreach ($usuarios as $u): ?>
+                    <label class="fila-socio">
+                        <input type="checkbox" name="asignar[]" value="<?= esc($u['id']) ?>">
+                        <?= esc($u['nombre']) ?> (<?= esc($u['usuario']) ?>)
+                        <?php if ((int) $u['es_admin'] === 1): ?>
+                            <span class="texto-tierra">admin</span>
+                        <?php endif; ?>
+                        <input type="number" name="parte[<?= esc($u['id']) ?>]" min="1" max="100" value="50"
+                            class="input-parte-socio" title="Su % en este olivar"> %
+                    </label>
+                <?php endforeach; ?>
+            </fieldset>
+            <p class="ayuda-estadistica">Ej. herencia al 50 %: marca las dos hermanas con 50 en cada una.</p>
+            <button type="submit" class="boton boton-primario">Crear olivar</button>
+        </form>
+    <?php endif; ?>
+</section>
+
 <?php if (count($explotaciones) > 0): ?>
     <section class="tarjeta" style="margin-top:2rem">
-        <h3 class="titulo-tarjeta">Vincular usuario a un olivar existente</h3>
-        <p class="ayuda-estadistica" style="margin-bottom:1rem">
-            Lo normal es que quien creó el olivar ya haya indicado los socios. Usa esto solo si hace falta añadir a alguien a mano.
-        </p>
+        <h3 class="titulo-tarjeta">Nombres de olivares</h3>
+        <p class="ayuda-estadistica" style="margin-bottom:1rem">Cambia el nombre y pulsa Guardar en cada fila.</p>
+        <ul class="lista-renombrar-olivares">
+            <?php foreach ($explotaciones as $exp): ?>
+                <li>
+                    <form method="post" action="<?= esc(url('admin')) ?>" class="form-renombrar-olivar">
+                        <input type="hidden" name="accion" value="renombrar_olivar">
+                        <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
+                        <input type="text" name="nombre_olivar" value="<?= esc($exp['nombre']) ?>" required>
+                        <button type="submit" class="boton boton-secundario">Guardar</button>
+                    </form>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </section>
+
+    <section class="tarjeta" style="margin-top:2rem">
+        <h3 class="titulo-tarjeta">Añadir usuario a un olivar ya creado</h3>
         <form method="post" action="<?= esc(url('admin')) ?>" class="rejilla-campos">
             <input type="hidden" name="accion" value="vincular">
             <label class="campo">
