@@ -1,9 +1,12 @@
 <?php
 
-/** Copia como config.local.php y ajusta tus datos de MySQL */
+/**
+ * Opcional: copia como config.local.php para sobrescribir config.php
+ * (config.local.php no se sube a GitHub)
+ */
 
 define('BD_HOST', '127.0.0.1');
 define('BD_PUERTO', '3306');
 define('BD_NOMBRE', 'olivikas');
-define('BD_USUARIO', 'root');
-define('BD_PASSWORD', '');
+define('BD_USUARIO', 'adminolivikas');
+define('BD_PASSWORD', 'Olivikas_Adm1n_2026');

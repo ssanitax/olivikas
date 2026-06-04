@@ -14,11 +14,30 @@ estilos.css
 sql/olivikas.sql
 ```
 
+## MySQL
+
+Usuario de la app (ya en `config.php`):
+
+| Campo | Valor |
+|-------|--------|
+| Base de datos | `olivikas` |
+| Usuario | `adminolivikas` |
+| Contraseña | `Olivikas_Adm1n_2026` |
+
+Crear base y usuario (como root en phpMyAdmin o consola):
+
+```bash
+mysql -u root -p < sql/crear_usuario.sql
+mysql -u adminolivikas -pOlivikas_Adm1n_2026 olivikas < sql/olivikas.sql
+```
+
+Luego las tablas se crean solas al abrir la web, o importa `sql/olivikas.sql`.
+
 ## Arrancar
 
-1. Crea la base `olivikas` (`sql/olivikas.sql`).
-2. `config.local.php` con usuario/contraseña MySQL.
-3. `php -S localhost:8000` → http://localhost:8000
+1. Ejecuta `sql/crear_usuario.sql`.
+2. Sube el proyecto al servidor (o `php -S localhost:8000` en local).
+3. Abre la web → instalador si es la primera vez.
 
 ## URLs
 
