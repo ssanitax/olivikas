@@ -29,7 +29,7 @@ $esAdmin = !empty($_SESSION['es_admin']);
 iniciarPagina('Olivares', 'olivares');
 cabeceraPagina(
     'Mis olivares',
-    'Consulta tus olivares y entra en cada uno. El administrador da de alta olivares y asigna quién participa en cada uno.',
+    'Los kg van por olivar (Cosechas dentro de cada uno). Lo que os cobran junto va en Facturas comunes.',
 );
 selectorVistaBalance('olivares');
 ?>

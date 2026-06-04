@@ -14,6 +14,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         'olivares' => 'Olivares',
         'resumen' => 'Resumen',
         'gastos' => 'Gastos',
+        'gastos_comunes' => 'Facturas comunes',
         'cosechas' => 'Cosechas',
         'liquidaciones' => 'Liquidaciones',
     ];

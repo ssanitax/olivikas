@@ -65,8 +65,9 @@ $formulario = [
 iniciarPagina('Cosechas', 'cosechas');
 cabeceraPagina(
     'Cosechas',
-    'Cada año te indican más o menos los kilos de la campaña. Aquí los anotas; luego liquidas cuando quieras.',
+    'Los kg os los dan desglosados por olivar: regístralos aquí en cada olivar. Esa fecha cierra la campaña; la venta es opcional en Liquidaciones.',
 );
+selectorVistaBalance('cosechas');
 ?>
 
 <div class="rejilla-dos-columnas">
@@ -92,9 +93,10 @@ cabeceraPagina(
             </div>
 
             <label class="campo">
-                <span>Fecha en que te lo dijeron</span>
+                <span>Fecha de cierre (kg recibidos)</span>
                 <input type="date" name="fechaRegistro" required
                     value="<?= esc($formulario['fechaRegistro']) ?>">
+                <small class="ayuda-estadistica">A partir del día siguiente, los gastos cuentan en el ejercicio siguiente</small>
             </label>
 
             <label class="campo">
@@ -129,7 +131,7 @@ cabeceraPagina(
                             <strong style="font-size:1.25rem"><?= (int) $cosecha['anio'] ?></strong>
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearKg((float) $cosecha['kilos'])) ?> en cosecha ·
-                                registrado <?= esc(formatearFecha($cosecha['fechaRegistro'])) ?>
+                                cierre <?= esc(formatearFecha($cosecha['fechaRegistro'])) ?>
                             </p>
                             <p>
                                 <span class="importe-positivo"><?= esc(formatearKg($liquidados)) ?> liquidados</span>

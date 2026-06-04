@@ -51,7 +51,7 @@ cabeceraPagina(
 <section class="tarjeta">
     <div class="cabecera-tarjeta">
         <h3 class="titulo-tarjeta">Por año</h3>
-        <p class="ayuda-estadistica">Los gastos se asignan al año de la fecha del pago</p>
+        <p class="ayuda-estadistica">Gastos por ejercicio según fecha de pago y cierre de cosecha (kg recibidos)</p>
     </div>
     <?php if (count($resumen['porAnio']) === 0): ?>
         <div class="vacio">
@@ -63,7 +63,7 @@ cabeceraPagina(
             <table class="tabla">
                 <thead>
                     <tr>
-                        <th>Año</th><th>Cosecha</th><th>Liquidado</th><th>Pendiente</th>
+                        <th>Ejercicio</th><th>Cosecha</th><th>Cierre</th><th>Liquidado</th><th>Pendiente</th>
                         <th>Ingresos</th><th>Gastos</th><th>Beneficio</th>
                     </tr>
                 </thead>
@@ -77,6 +77,9 @@ cabeceraPagina(
                         <tr>
                             <td><strong><?= (int) $fila['anio'] ?></strong></td>
                             <td><?= $fila['kilosCosecha'] > 0 ? esc(formatearKg($fila['kilosCosecha'])) : '—' ?></td>
+                            <td class="texto-tierra">
+                                <?= !empty($fila['fechaCierre']) ? esc(formatearFecha($fila['fechaCierre'])) : '—' ?>
+                            </td>
                             <td><?= $fila['kilosLiquidados'] > 0 ? esc(formatearKg($fila['kilosLiquidados'])) : '—' ?></td>
                             <td class="texto-tierra"><?= $fila['kilosPendientes'] > 0 ? esc(formatearKg($fila['kilosPendientes'])) : '—' ?></td>
                             <td><?= esc(formatearEuro($ing)) ?></td>

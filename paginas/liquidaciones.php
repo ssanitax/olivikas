@@ -85,8 +85,9 @@ foreach ($liquidaciones as $l) {
 iniciarPagina('Liquidaciones', 'liquidaciones');
 cabeceraPagina(
     'Liquidaciones',
-    'Cuando vendes aceituna o aceite, registras cuántos kilos y a qué precio. Puedes liquidar poco a poco el mismo año.',
+    'La venta es opcional y por fecha. Puedes liquidar poco a poco la cosecha de un ejercicio ya cerrado.',
 );
+selectorVistaBalance('liquidaciones');
 ?>
 
 <?php if (count($cosechas) === 0): ?>

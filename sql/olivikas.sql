@@ -50,17 +50,27 @@ CREATE TABLE usuario_explotacion (
 
 CREATE TABLE gastos (
     id CHAR(32) NOT NULL PRIMARY KEY,
-    explotacion_id CHAR(32) NOT NULL,
+    explotacion_id CHAR(32) NULL,
     descripcion VARCHAR(500) NOT NULL,
     importe DECIMAL(12,2) NOT NULL,
     fecha DATE NOT NULL,
     categoria VARCHAR(100) NULL,
     notas TEXT NULL,
     pagado_por_usuario_id CHAR(32) NULL,
+    reparto VARCHAR(20) NULL,
     KEY idx_gastos_explotacion (explotacion_id),
     KEY idx_gastos_pagado_por (pagado_por_usuario_id),
     CONSTRAINT fk_gastos_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE,
     CONSTRAINT fk_gastos_pagado_por FOREIGN KEY (pagado_por_usuario_id) REFERENCES usuarios (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE gasto_olivares (
+    gasto_id CHAR(32) NOT NULL,
+    explotacion_id CHAR(32) NOT NULL,
+    PRIMARY KEY (gasto_id, explotacion_id),
+    KEY idx_go_explotacion (explotacion_id),
+    CONSTRAINT fk_go_gasto FOREIGN KEY (gasto_id) REFERENCES gastos (id) ON DELETE CASCADE,
+    CONSTRAINT fk_go_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE cosechas (

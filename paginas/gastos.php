@@ -81,13 +81,23 @@ $formulario = [
     'pagado_por_usuario_id' => $pagadoPorDefecto,
 ];
 
+$ejercicioGastoForm = ejercicioDeFechaGasto($formulario['fecha'], $almacen['cosechas']);
+$misOlivares = explotacionesDelUsuario($usuarioId);
+$tieneFacturasComunes = count($misOlivares) >= 2;
+
 iniciarPagina('Gastos', 'gastos');
 cabeceraPagina(
-    'Gastos',
-    'Registra cada pago. Indica quién pagó si el olivar es compartido.',
+    'Gastos de este olivar',
+    'Gastos solo de este olivar. Si os cobran varios olivares en una factura, regístrala en Facturas comunes; aquí verás tu parte repartida.',
 );
 selectorVistaBalance('gastos');
 ?>
+
+<?php if ($tieneFacturasComunes): ?>
+    <p class="aviso" style="margin-bottom:1rem">
+        <a href="<?= esc(url('gastos_comunes')) ?>">Facturas comunes</a> — para cargos que os dan juntos (cooperativa, cuotas, etc.).
+    </p>
+<?php endif; ?>
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
@@ -116,6 +126,10 @@ selectorVistaBalance('gastos');
                     <input type="date" name="fecha" required value="<?= esc($formulario['fecha']) ?>">
                 </label>
             </div>
+            <p class="ayuda-estadistica">
+                Con esta fecha el gasto se imputa al ejercicio <strong><?= (int) $ejercicioGastoForm ?></strong>
+                (según el cierre de cada cosecha en «Cosechas»).
+            </p>
 
             <label class="campo">
                 <span>Categoría</span>
@@ -169,12 +183,22 @@ selectorVistaBalance('gastos');
             <p class="ayuda-estadistica">No hay gastos registrados.</p>
         <?php else: ?>
             <ul class="lista-registros">
-                <?php foreach ($gastos as $gasto): ?>
+                <?php foreach ($gastos as $gasto):
+                    $esParte = !empty($gasto['esParteComun']);
+                    $importeLinea = importeSegunVista((float) $gasto['importe'], $participacionOlivar);
+                ?>
                     <li>
                         <div>
                             <strong><?= esc($gasto['descripcion']) ?></strong>
+                            <?php if ($esParte): ?>
+                                <span class="ayuda-estadistica"> · parte de factura común</span>
+                            <?php endif; ?>
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($gasto['fecha'])) ?>
+                                · ejercicio <?= (int) ejercicioDeFechaGasto($gasto['fecha'], $almacen['cosechas']) ?>
+                                <?php if ($esParte && !empty($gasto['importeTotalComun'])): ?>
+                                    · total factura <?= esc(formatearEuro((float) $gasto['importeTotalComun'])) ?>
+                                <?php endif; ?>
                                 <?php if (!empty($gasto['categoria'])): ?>
                                     · <?= esc($gasto['categoria']) ?>
                                 <?php endif; ?>
@@ -187,15 +211,21 @@ selectorVistaBalance('gastos');
                             <?php endif; ?>
                         </div>
                         <div>
-                            <span class="importe-negativo">−<?= esc(formatearEuro(importeSegunVista((float) $gasto['importe'], $participacionOlivar))) ?></span>
-                            <div>
-                                <a href="<?= esc(url('gastos', ['editar' => $gasto['id']])) ?>" class="enlace-accion">Editar</a>
-                                <form method="post" action="<?= esc(url('gastos')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar este gasto?')">
-                                    <input type="hidden" name="accion" value="borrar">
-                                    <input type="hidden" name="id" value="<?= esc($gasto['id']) ?>">
-                                    <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
-                                </form>
-                            </div>
+                            <span class="importe-negativo">−<?= esc(formatearEuro($importeLinea)) ?></span>
+                            <?php if ($esParte): ?>
+                                <div>
+                                    <a href="<?= esc(url('gastos_comunes', ['editar' => $gasto['gastoComunId']])) ?>" class="enlace-accion">Editar factura</a>
+                                </div>
+                            <?php else: ?>
+                                <div>
+                                    <a href="<?= esc(url('gastos', ['editar' => $gasto['id']])) ?>" class="enlace-accion">Editar</a>
+                                    <form method="post" action="<?= esc(url('gastos')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar este gasto?')">
+                                        <input type="hidden" name="accion" value="borrar">
+                                        <input type="hidden" name="id" value="<?= esc($gasto['id']) ?>">
+                                        <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
+                                    </form>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     </li>
                 <?php endforeach; ?>

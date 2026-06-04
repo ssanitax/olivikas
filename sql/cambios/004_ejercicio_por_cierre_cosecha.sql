@@ -1,0 +1,8 @@
+-- 004 — Ejercicio de gastos según cierre de cosecha (sin cambios en tablas)
+--
+-- La app usa la fecha de «cierre» (fecha_registro en cosechas) como momento en que
+-- recibís los kg. Los gastos con fecha posterior al cierre de un ejercicio se
+-- imputan al ejercicio siguiente. Las liquidaciones siguen ligadas a la cosecha.
+--
+-- No ejecutes nada aquí: solo sube el PHP actualizado.
+-- Si partes de cero, usa sql/olivikas.sql.

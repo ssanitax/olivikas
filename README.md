@@ -46,6 +46,10 @@ Cada vez que cambie el modelo en el código, se añadirá un `004_…`, `005_…
 3. Solo el **admin** (cuenta del instalador) crea olivares en **Administración** y asigna usuarios con su %.
 4. Cada usuario entra en **Olivares** y usa **Total del olivar** / **Solo lo mío** en balances.
 
+**Ejercicio (campaña):** en **Cosechas** (por olivar) registras kg y **fecha de cierre**; a partir de ahí los **gastos** con fecha posterior van al ejercicio siguiente. **Liquidaciones** (venta) son opcionales y por fecha.
+
+**Facturas comunes:** cargos que os dan **juntos** (una factura para varios olivares) en **Facturas comunes**; se reparten por kg de cada olivar o a partes iguales. **Cosechas** y **Liquidaciones** siguen **por olivar**.
+
 ## URLs
 
 | Página | URL |

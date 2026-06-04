@@ -141,17 +141,27 @@ function inicializarEsquema(PDO $bd): void
 
         CREATE TABLE IF NOT EXISTS gastos (
             id CHAR(32) NOT NULL PRIMARY KEY,
-            explotacion_id CHAR(32) NOT NULL,
+            explotacion_id CHAR(32) NULL,
             descripcion VARCHAR(500) NOT NULL,
             importe DECIMAL(12,2) NOT NULL,
             fecha DATE NOT NULL,
             categoria VARCHAR(100) NULL,
             notas TEXT NULL,
             pagado_por_usuario_id CHAR(32) NULL,
+            reparto VARCHAR(20) NULL,
             KEY idx_gastos_explotacion (explotacion_id),
             KEY idx_gastos_pagado_por (pagado_por_usuario_id),
             CONSTRAINT fk_gastos_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE,
             CONSTRAINT fk_gastos_pagado_por FOREIGN KEY (pagado_por_usuario_id) REFERENCES usuarios (id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+        CREATE TABLE IF NOT EXISTS gasto_olivares (
+            gasto_id CHAR(32) NOT NULL,
+            explotacion_id CHAR(32) NOT NULL,
+            PRIMARY KEY (gasto_id, explotacion_id),
+            KEY idx_go_explotacion (explotacion_id),
+            CONSTRAINT fk_go_gasto FOREIGN KEY (gasto_id) REFERENCES gastos (id) ON DELETE CASCADE,
+            CONSTRAINT fk_go_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
         CREATE TABLE IF NOT EXISTS cosechas (
@@ -178,6 +188,29 @@ function inicializarEsquema(PDO $bd): void
             KEY idx_liquidaciones_cosecha (cosecha_id),
             CONSTRAINT fk_liquidaciones_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE,
             CONSTRAINT fk_liquidaciones_cosecha FOREIGN KEY (cosecha_id) REFERENCES cosechas (id) ON DELETE RESTRICT
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    SQL);
+
+    migrarGastosComunes($bd);
+}
+
+function migrarGastosComunes(PDO $bd): void
+{
+    $tieneReparto = $bd->query("SHOW COLUMNS FROM gastos LIKE 'reparto'")->fetch();
+    if ($tieneReparto) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE gastos MODIFY explotacion_id CHAR(32) NULL');
+    $bd->exec('ALTER TABLE gastos ADD COLUMN reparto VARCHAR(20) NULL AFTER pagado_por_usuario_id');
+    $bd->exec(<<<'SQL'
+        CREATE TABLE IF NOT EXISTS gasto_olivares (
+            gasto_id CHAR(32) NOT NULL,
+            explotacion_id CHAR(32) NOT NULL,
+            PRIMARY KEY (gasto_id, explotacion_id),
+            KEY idx_go_explotacion (explotacion_id),
+            CONSTRAINT fk_go_gasto FOREIGN KEY (gasto_id) REFERENCES gastos (id) ON DELETE CASCADE,
+            CONSTRAINT fk_go_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     SQL);
 }
@@ -686,12 +719,24 @@ function saldoPagosGastosParaUsuario(string $usuarioId): ?array
             $otrosIds[(string) $otro['id']] = (string) $otro['nombre'];
         }
         foreach (leerAlmacenDe((string) $olivar['id'])['gastos'] as $gasto) {
+            if (!empty($gasto['esParteComun'])) {
+                continue;
+            }
             $importe = (float) $gasto['importe'];
             $totalGastos += $importe;
             $teCorrespondePagar += $importe * ($pct / 100);
             if (($gasto['pagadoPorUsuarioId'] ?? '') === $usuarioId) {
                 $hasPagado += $importe;
             }
+        }
+    }
+
+    foreach (gastosComunesVisiblesParaUsuario($usuarioId) as $gasto) {
+        $importe = (float) $gasto['importe'];
+        $totalGastos += $importe;
+        $teCorrespondePagar += importeTeCorrespondeGastoComun($gasto, $usuarioId);
+        if (($gasto['pagadoPorUsuarioId'] ?? '') === $usuarioId) {
+            $hasPagado += $importe;
         }
     }
 
@@ -758,8 +803,10 @@ function idExplotacionActiva(): string
     return (string) $_SESSION['explotacion_id'];
 }
 
-function filaAGasto(array $fila): array
+function filaAGasto(array $fila, array $olivarIds = []): array
 {
+    $esComun = ($fila['explotacion_id'] ?? null) === null || ($fila['explotacion_id'] ?? '') === '';
+
     return [
         'id' => $fila['id'],
         'descripcion' => $fila['descripcion'],
@@ -768,7 +815,179 @@ function filaAGasto(array $fila): array
         'categoria' => $fila['categoria'],
         'notas' => $fila['notas'],
         'pagadoPorUsuarioId' => $fila['pagado_por_usuario_id'] ?? null,
+        'esComun' => $esComun,
+        'reparto' => $esComun ? ($fila['reparto'] ?? 'kilos') : null,
+        'olivarIds' => $olivarIds,
+        'importeTotalComun' => $esComun ? (float) $fila['importe'] : null,
     ];
+}
+
+/** @return list<string> */
+function olivarIdsDeGastoComun(string $gastoId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT explotacion_id FROM gasto_olivares WHERE gasto_id = ? ORDER BY explotacion_id',
+    );
+    $stmt->execute([$gastoId]);
+
+    return array_column($stmt->fetchAll(), 'explotacion_id');
+}
+
+function usuarioTieneAccesoOlivar(string $usuarioId, string $explotacionId): bool
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT 1 FROM usuario_explotacion WHERE usuario_id = ? AND explotacion_id = ?',
+    );
+    $stmt->execute([$usuarioId, $explotacionId]);
+
+    return (bool) $stmt->fetch();
+}
+
+/** @param list<string> $olivarIds */
+function validarOlivaresParaGastoComun(string $usuarioId, array $olivarIds): void
+{
+    if (count($olivarIds) < 2) {
+        throw new RuntimeException('Marca al menos dos olivares para una factura común.');
+    }
+    foreach ($olivarIds as $olivarId) {
+        if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
+            throw new RuntimeException('No tienes acceso a uno de los olivares seleccionados.');
+        }
+    }
+}
+
+/** @return list<array> */
+function gastosComunesVisiblesParaUsuario(string $usuarioId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT DISTINCT g.*
+         FROM gastos g
+         INNER JOIN gasto_olivares go ON go.gasto_id = g.id
+         INNER JOIN usuario_explotacion ue ON ue.explotacion_id = go.explotacion_id
+         WHERE g.explotacion_id IS NULL AND ue.usuario_id = ?
+         ORDER BY g.fecha DESC',
+    );
+    $stmt->execute([$usuarioId]);
+    $resultado = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $resultado[] = filaAGasto($fila, olivarIdsDeGastoComun((string) $fila['id']));
+    }
+
+    return $resultado;
+}
+
+function buscarGastoComun(string $id, string $usuarioId): ?array
+{
+    foreach (gastosComunesVisiblesParaUsuario($usuarioId) as $gasto) {
+        if ($gasto['id'] === $id) {
+            return $gasto;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Cuánto del gasto común se imputa a un olivar en un ejercicio (según reparto y kg de cosecha).
+ */
+function importeGastoComunEnOlivar(array $gastoComun, string $explotacionId, int $ejercicio): float
+{
+    if (empty($gastoComun['esComun']) || !in_array($explotacionId, $gastoComun['olivarIds'], true)) {
+        return 0.0;
+    }
+
+    $almacen = leerAlmacenDe($explotacionId);
+    if (ejercicioDeFechaGasto((string) $gastoComun['fecha'], $almacen['cosechas']) !== $ejercicio) {
+        return 0.0;
+    }
+
+    $importe = (float) $gastoComun['importe'];
+    $olivares = $gastoComun['olivarIds'];
+    $reparto = $gastoComun['reparto'] ?? 'kilos';
+
+    if ($reparto === 'igual') {
+        return $importe / count($olivares);
+    }
+
+    $kilosPorOlivar = [];
+    $sumaKilos = 0.0;
+    foreach ($olivares as $oid) {
+        $kg = 0.0;
+        foreach (leerAlmacenDe($oid)['cosechas'] as $cosecha) {
+            if ((int) $cosecha['anio'] === $ejercicio) {
+                $kg = (float) $cosecha['kilos'];
+                break;
+            }
+        }
+        $kilosPorOlivar[$oid] = $kg;
+        $sumaKilos += $kg;
+    }
+
+    if ($sumaKilos <= 0) {
+        return $importe / count($olivares);
+    }
+
+    return $importe * ($kilosPorOlivar[$explotacionId] / $sumaKilos);
+}
+
+function importeTeCorrespondeGastoComun(array $gastoComun, string $usuarioId): float
+{
+    $total = 0.0;
+    foreach ($gastoComun['olivarIds'] as $olivarId) {
+        $pct = participacionEnOlivar($usuarioId, $olivarId);
+        if ($pct <= 0) {
+            continue;
+        }
+        $almacen = leerAlmacenDe($olivarId);
+        $ejercicio = ejercicioDeFechaGasto((string) $gastoComun['fecha'], $almacen['cosechas']);
+        $parteOlivar = importeGastoComunEnOlivar($gastoComun, $olivarId, $ejercicio);
+        $total += $parteOlivar * ($pct / 100);
+    }
+
+    return $total;
+}
+
+/** @return list<array> */
+function partesGastosComunesEnOlivar(string $explotacionId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT g.* FROM gastos g
+         INNER JOIN gasto_olivares go ON go.gasto_id = g.id
+         WHERE g.explotacion_id IS NULL AND go.explotacion_id = ?
+         ORDER BY g.fecha DESC',
+    );
+    $stmt->execute([$explotacionId]);
+    $partes = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $gasto = filaAGasto($fila, olivarIdsDeGastoComun((string) $fila['id']));
+        $almacen = leerAlmacenDe($explotacionId);
+        $ejercicio = ejercicioDeFechaGasto((string) $gasto['fecha'], $almacen['cosechas']);
+        $parte = importeGastoComunEnOlivar($gasto, $explotacionId, $ejercicio);
+        if ($parte <= 0) {
+            continue;
+        }
+        $partes[] = [
+            'id' => $gasto['id'] . '-parte',
+            'gastoComunId' => $gasto['id'],
+            'descripcion' => $gasto['descripcion'],
+            'importe' => $parte,
+            'fecha' => $gasto['fecha'],
+            'categoria' => $gasto['categoria'],
+            'notas' => $gasto['notas'],
+            'pagadoPorUsuarioId' => $gasto['pagadoPorUsuarioId'],
+            'esComun' => true,
+            'esParteComun' => true,
+            'importeTotalComun' => (float) $gasto['importe'],
+            'reparto' => $gasto['reparto'],
+            'olivarIds' => $gasto['olivarIds'],
+        ];
+    }
+
+    return $partes;
 }
 
 function filaACosecha(array $fila): array
@@ -804,6 +1023,11 @@ function leerAlmacenDe(string $explotacionId): array
     );
     $stmtGastos->execute([$explotacionId]);
     $gastos = array_map('filaAGasto', $stmtGastos->fetchAll());
+    $gastos = array_merge($gastos, partesGastosComunesEnOlivar($explotacionId));
+    usort(
+        $gastos,
+        fn ($a, $b) => strcmp((string) $b['fecha'], (string) $a['fecha']),
+    );
 
     $stmtCosechas = $bd->prepare(
         'SELECT * FROM cosechas WHERE explotacion_id = ? ORDER BY anio DESC',
@@ -877,6 +1101,80 @@ function borrarGasto(string $id): bool
     $bd = obtenerConexion();
     $stmt = $bd->prepare('DELETE FROM gastos WHERE id = ? AND explotacion_id = ?');
     $stmt->execute([$id, idExplotacionActiva()]);
+
+    return $stmt->rowCount() > 0;
+}
+
+/** @param list<string> $olivarIds */
+function guardarOlivaresDeGastoComun(string $gastoId, array $olivarIds): void
+{
+    $bd = obtenerConexion();
+    $bd->prepare('DELETE FROM gasto_olivares WHERE gasto_id = ?')->execute([$gastoId]);
+    $stmt = $bd->prepare(
+        'INSERT INTO gasto_olivares (gasto_id, explotacion_id) VALUES (?, ?)',
+    );
+    foreach ($olivarIds as $olivarId) {
+        $stmt->execute([$gastoId, $olivarId]);
+    }
+}
+
+/**
+ * @param array{descripcion: string, importe: float, fecha: string, categoria?: ?string, notas?: ?string, pagadoPorUsuarioId?: ?string, reparto: string, olivarIds: list<string>, id?: string} $gasto
+ */
+function guardarGastoComun(array $gasto, string $usuarioId): void
+{
+    validarOlivaresParaGastoComun($usuarioId, $gasto['olivarIds']);
+    $reparto = $gasto['reparto'] === 'igual' ? 'igual' : 'kilos';
+    $bd = obtenerConexion();
+
+    if (!empty($gasto['id'])) {
+        $existente = buscarGastoComun((string) $gasto['id'], $usuarioId);
+        if ($existente === null) {
+            throw new RuntimeException('Gasto común no encontrado.');
+        }
+        $bd->prepare(
+            'UPDATE gastos SET descripcion = ?, importe = ?, fecha = ?, categoria = ?, notas = ?, pagado_por_usuario_id = ?, reparto = ?
+             WHERE id = ? AND explotacion_id IS NULL',
+        )->execute([
+            $gasto['descripcion'],
+            $gasto['importe'],
+            $gasto['fecha'],
+            $gasto['categoria'] ?? null,
+            $gasto['notas'] ?? null,
+            $gasto['pagadoPorUsuarioId'] ?? null,
+            $reparto,
+            $gasto['id'],
+        ]);
+        guardarOlivaresDeGastoComun((string) $gasto['id'], $gasto['olivarIds']);
+
+        return;
+    }
+
+    $id = generarId();
+    $bd->prepare(
+        'INSERT INTO gastos (id, explotacion_id, descripcion, importe, fecha, categoria, notas, pagado_por_usuario_id, reparto)
+         VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)',
+    )->execute([
+        $id,
+        $gasto['descripcion'],
+        $gasto['importe'],
+        $gasto['fecha'],
+        $gasto['categoria'] ?? null,
+        $gasto['notas'] ?? null,
+        $gasto['pagadoPorUsuarioId'] ?? null,
+        $reparto,
+    ]);
+    guardarOlivaresDeGastoComun($id, $gasto['olivarIds']);
+}
+
+function borrarGastoComun(string $id, string $usuarioId): bool
+{
+    if (buscarGastoComun($id, $usuarioId) === null) {
+        return false;
+    }
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('DELETE FROM gastos WHERE id = ? AND explotacion_id IS NULL');
+    $stmt->execute([$id]);
 
     return $stmt->rowCount() > 0;
 }
@@ -1064,8 +1362,8 @@ function buscarGasto(string $id, ?array $almacen = null): ?array
 {
     if ($almacen !== null) {
         foreach ($almacen['gastos'] as $gasto) {
-            if ($gasto['id'] === $id) {
-                return $gasto;
+            if ($gasto['id'] === $id || ($gasto['gastoComunId'] ?? '') === $id) {
+                return !empty($gasto['esParteComun']) ? null : $gasto;
             }
         }
 
@@ -1134,6 +1432,44 @@ function ingresoDeLiquidacion(array $liquidacion): float
     return (float) $liquidacion['kilos'] * (float) $liquidacion['precioPorKilo'];
 }
 
+/**
+ * Ejercicio (campaña) del gasto según cierres de cosecha.
+ * Al registrar los kg se cierra la campaña: gastos con fecha posterior van al ejercicio siguiente.
+ */
+function ejercicioDeFechaGasto(string $fechaGasto, array $cosechas): int
+{
+    $fecha = substr($fechaGasto, 0, 10);
+    $ts = strtotime($fecha);
+    if ($ts === false) {
+        return (int) date('Y');
+    }
+
+    if (count($cosechas) === 0) {
+        return (int) date('Y', $ts);
+    }
+
+    $ordenadas = $cosechas;
+    usort(
+        $ordenadas,
+        fn ($a, $b) => strcmp((string) $a['fechaRegistro'], (string) $b['fechaRegistro']),
+    );
+
+    $ejercicioSiguiente = (int) $ordenadas[0]['anio'];
+    foreach ($ordenadas as $cosecha) {
+        $cierre = strtotime(substr((string) $cosecha['fechaRegistro'], 0, 10));
+        if ($cierre === false) {
+            continue;
+        }
+        if ($ts > $cierre) {
+            $ejercicioSiguiente = (int) $cosecha['anio'] + 1;
+        } else {
+            return (int) $cosecha['anio'];
+        }
+    }
+
+    return $ejercicioSiguiente;
+}
+
 function calcularResumen(array $almacen): array
 {
     $anios = [];
@@ -1142,7 +1478,7 @@ function calcularResumen(array $almacen): array
         $anios[(int) $cosecha['anio']] = true;
     }
     foreach ($almacen['gastos'] as $gasto) {
-        $anios[(int) date('Y', strtotime($gasto['fecha']))] = true;
+        $anios[ejercicioDeFechaGasto($gasto['fecha'], $almacen['cosechas'])] = true;
     }
     foreach ($almacen['liquidaciones'] as $liquidacion) {
         $cosecha = buscarCosecha($liquidacion['cosechaId'], $almacen);
@@ -1203,6 +1539,7 @@ function resumenDeAnio(int $anio, array $almacen): array
 
     return [
         'anio' => $anio,
+        'fechaCierre' => $cosecha !== null ? (string) $cosecha['fechaRegistro'] : null,
         'kilosCosecha' => $kilosCosecha,
         'kilosLiquidados' => $kilosLiquidados,
         'kilosPendientes' => max(0, $kilosCosecha - $kilosLiquidados),
@@ -1234,10 +1571,21 @@ function liquidacionesDeCosecha(int $anio, array $almacen): array
 
 function gastosDeAnio(int $anio, array $almacen): array
 {
-    return array_values(array_filter(
-        $almacen['gastos'],
-        fn ($g) => (int) date('Y', strtotime($g['fecha'])) === $anio,
-    ));
+    $resultado = [];
+    foreach ($almacen['gastos'] as $gasto) {
+        if (!empty($gasto['esParteComun'])) {
+            $ejercicio = ejercicioDeFechaGasto($gasto['fecha'], $almacen['cosechas']);
+            if ($ejercicio === $anio) {
+                $resultado[] = $gasto;
+            }
+            continue;
+        }
+        if (ejercicioDeFechaGasto($gasto['fecha'], $almacen['cosechas']) === $anio) {
+            $resultado[] = $gasto;
+        }
+    }
+
+    return $resultado;
 }
 
 function kilosPendientesCosecha(array $cosecha, array $liquidaciones, ?string $excluirId = null): float
