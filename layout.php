@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+function iniciarPagina(string $titulo, string $paginaActiva): void
+{
+    $usuario = usuarioActual();
+    $explotacion = explotacionActiva();
+    $misExplotaciones = !empty($_SESSION['usuario_id'])
+        ? explotacionesDelUsuario((string) $_SESSION['usuario_id'])
+        : [];
+
+    $menu = [
+        'resumen' => 'Resumen',
+        'gastos' => 'Gastos',
+        'cosechas' => 'Cosechas',
+        'liquidaciones' => 'Liquidaciones',
+    ];
+    ?>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= esc($titulo) ?> — Olivikas</title>
+    <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+    <div class="contenedor">
+        <header class="cabecera-sitio">
+            <div>
+                <p class="marca">Olivikas</p>
+                <h1 class="eslogan">Tu olivar, en números</h1>
+            </div>
+            <nav class="navegacion">
+                <?php foreach ($menu as $clave => $etiqueta): ?>
+                    <a href="<?= esc(url($clave)) ?>" class="enlace-nav<?= $clave === $paginaActiva ? ' activo' : '' ?>">
+                        <?= esc($etiqueta) ?>
+                    </a>
+                <?php endforeach; ?>
+                <?php if (!empty($_SESSION['es_admin'])): ?>
+                    <a href="<?= esc(url('admin')) ?>" class="enlace-nav<?= $paginaActiva === 'admin' ? ' activo' : '' ?>">Admin</a>
+                <?php endif; ?>
+            </nav>
+        </header>
+
+        <?php if ($usuario !== null): ?>
+            <div class="barra-sesion">
+                <span>
+                    <strong><?= esc($usuario['nombre']) ?></strong>
+                    <?php if ($explotacion !== null): ?>
+                        · <?= esc($explotacion['nombre']) ?>
+                        <?php if ($explotacion['participacion'] < 100): ?>
+                            <span class="texto-tierra">(<?= esc((string) $explotacion['participacion']) ?> %)</span>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </span>
+                <div class="barra-sesion-acciones">
+                    <?php if (count($misExplotaciones) > 1): ?>
+                        <form method="post" class="formulario-inline">
+                            <input type="hidden" name="accion" value="cambiar_explotacion">
+                            <input type="hidden" name="redirigir" value="<?= esc($paginaActiva) ?>">
+                            <select name="explotacion_id" onchange="this.form.submit()">
+                                <?php foreach ($misExplotaciones as $exp): ?>
+                                    <option value="<?= esc($exp['id']) ?>" <?= ($explotacion['id'] ?? '') === $exp['id'] ? 'selected' : '' ?>>
+                                        <?= esc($exp['nombre']) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </form>
+                    <?php endif; ?>
+                    <a href="<?= esc(url('logout')) ?>" class="enlace-accion">Salir</a>
+                </div>
+            </div>
+        <?php endif; ?>
+
+        <?php $mensaje = tomarMensaje(); ?>
+        <?php if ($mensaje !== null): ?>
+            <p class="aviso aviso-<?= esc($mensaje['tipo']) ?>" role="alert"><?= esc($mensaje['texto']) ?></p>
+        <?php endif; ?>
+
+        <main>
+    <?php
+}
+
+function cerrarPagina(): void
+{
+    echo '</main></div></body></html>';
+}
+
+function cabeceraPagina(string $titulo, string $descripcion): void
+{
+    ?>
+    <header class="cabecera-pagina">
+        <h2 class="titulo-pagina"><?= esc($titulo) ?></h2>
+        <p class="descripcion-pagina"><?= esc($descripcion) ?></p>
+    </header>
+    <?php
+}
+
+function tarjetaEstadistica(string $etiqueta, string $valor, ?string $ayuda = null, string $tono = 'normal'): void
+{
+    ?>
+    <div class="tarjeta-estadistica tono-<?= esc($tono) ?>">
+        <p class="etiqueta-estadistica"><?= esc($etiqueta) ?></p>
+        <p class="valor-estadistica"><?= esc($valor) ?></p>
+        <?php if ($ayuda !== null): ?>
+            <p class="ayuda-estadistica"><?= esc($ayuda) ?></p>
+        <?php endif; ?>
+    </div>
+    <?php
+}
+
+function aplicarParticipacion(float $importe, float $participacion): float
+{
+    return $importe * ($participacion / 100);
+}
+
+function paginaAuth(string $titulo): void
+{
+    ?>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= esc($titulo) ?> — Olivikas</title>
+    <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+    <div class="contenedor contenedor-estrecho">
+    <?php
+}
+
+function finPaginaAuth(): void
+{
+    echo '</div></body></html>';
+}

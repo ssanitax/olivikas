@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/app.php';
+require_once __DIR__ . '/layout.php';
+
+$pagina = (string) ($_GET['p'] ?? 'resumen');
+$permitidas = [
+    'resumen', 'gastos', 'cosechas', 'liquidaciones',
+    'login', 'instalador', 'admin', 'logout',
+];
+
+if (!in_array($pagina, $permitidas, true)) {
+    $pagina = 'resumen';
+}
+
+if ($pagina === 'logout') {
+    cerrarSesion();
+    redirigir(url('login'));
+}
+
+if ($pagina === 'login') {
+    require __DIR__ . '/paginas/login.php';
+    exit;
+}
+
+if ($pagina === 'instalador') {
+    require __DIR__ . '/paginas/instalador.php';
+    exit;
+}
+
+if ($pagina === 'admin') {
+    exigirAdmin();
+} else {
+    exigirSesion();
+}
+
+$archivo = __DIR__ . '/paginas/' . $pagina . '.php';
+if (!is_file($archivo)) {
+    $archivo = __DIR__ . '/paginas/resumen.php';
+}
+
+require $archivo;

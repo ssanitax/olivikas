@@ -1,0 +1,9 @@
+<?php
+
+/** Copia como config.local.php y ajusta tus datos de MySQL */
+
+define('BD_HOST', '127.0.0.1');
+define('BD_PUERTO', '3306');
+define('BD_NOMBRE', 'olivikas');
+define('BD_USUARIO', 'root');
+define('BD_PASSWORD', '');
