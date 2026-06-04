@@ -43,6 +43,7 @@ Luego las tablas se crean solas al abrir la web, o importa `sql/olivikas.sql`.
 
 | Página | URL |
 |--------|-----|
+| Mis olivares | `?p=olivares` (panel de todos tus olivares) |
 | Resumen | `index.php` o `?p=resumen` |
 | Gastos | `?p=gastos` |
 | Cosechas | `?p=cosechas` |
@@ -50,7 +51,9 @@ Luego las tablas se crean solas al abrir la web, o importa `sql/olivikas.sql`.
 | Admin | `?p=admin` |
 | Entrar | `?p=login` |
 
-Socios al 50 %: en Admin, misma explotación y participación **50** para ambos usuarios.
+**Varios olivares:** cada uno tiene sus gastos, cosechas y liquidaciones. En **Mis olivares** ves todos y entras en el que quieras. El admin puede crear olivares nuevos desde ahí.
+
+Socios al 50 %: en Admin, mismo olivar y participación **50** para ambos usuarios.
 
 ## GitHub Desktop
 

@@ -372,3 +372,74 @@ body {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.rejilla-olivares {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.tarjeta-olivar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  position: relative;
+}
+
+.tarjeta-olivar.olivar-activo {
+  border-color: var(--olive-500);
+  box-shadow: 0 0 0 2px rgba(111, 128, 80, 0.25);
+}
+
+.etiqueta-activo {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--olive-700);
+  background: var(--olive-100);
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.25rem;
+}
+
+.nombre-olivar {
+  margin: 0;
+  font-size: 1.25rem;
+  padding-right: 5rem;
+}
+
+.mini-resumen {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.mini-resumen dt {
+  font-size: 0.75rem;
+  color: var(--olive-600);
+  margin: 0;
+}
+
+.mini-resumen dd {
+  margin: 0.15rem 0 0;
+  font-weight: 600;
+}
+
+.selector-olivar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+}
+
+.selector-olivar span {
+  color: var(--olive-600);
+}
+
+.tarjeta-nuevo-olivar {
+  margin-bottom: 1.5rem;
+}

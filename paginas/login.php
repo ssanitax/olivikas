@@ -4,13 +4,13 @@ if (hayUsuarios() === false) {
     redirigir(url('instalador'));
 }
 if (!empty($_SESSION['usuario_id'])) {
-    redirigir(url('resumen'));
+    redirigir(urlTrasLogin());
 }
 
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (iniciarSesion((string) ($_POST['email'] ?? ''), (string) ($_POST['password'] ?? ''))) {
-        redirigir(url('resumen'));
+        redirigir(urlTrasLogin());
     }
     $error = 'Email o contraseña incorrectos.';
 }

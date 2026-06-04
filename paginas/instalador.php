@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ponerMensaje('ok', $migrado
                 ? 'Instalación lista. Se importaron los datos del JSON antiguo.'
                 : 'Instalación lista.');
-            redirigir(url('resumen'));
+            redirigir(urlTrasLogin());
         }
         redirigir(url('login'));
     } catch (Throwable $e) {

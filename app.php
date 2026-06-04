@@ -295,28 +295,41 @@ function procesarCambioExplotacion(): void
         && !empty($_POST['explotacion_id'])
     ) {
         if (cambiarExplotacion((string) $_POST['explotacion_id'])) {
-            ponerMensaje('ok', 'Explotación cambiada.');
+            ponerMensaje('ok', 'Olivar activo actualizado.');
         }
         $pagina = (string) ($_POST['redirigir'] ?? 'resumen');
         redirigir(url($pagina));
     }
 }
 
-function exigirSesion(): void
+function exigirUsuario(): void
 {
     exigirInstalacionPendiente();
     procesarCambioExplotacion();
     if (empty($_SESSION['usuario_id'])) {
         redirigir(url('login'));
     }
+}
+
+function asignarPrimerOlivarSiFalta(): void
+{
+    if (!empty($_SESSION['explotacion_id'])) {
+        return;
+    }
+    $olivares = explotacionesDelUsuario((string) $_SESSION['usuario_id']);
+    if (count($olivares) > 0) {
+        $_SESSION['explotacion_id'] = $olivares[0]['id'];
+        $_SESSION['participacion'] = (float) $olivares[0]['participacion'];
+    }
+}
+
+function exigirSesion(): void
+{
+    exigirUsuario();
+    asignarPrimerOlivarSiFalta();
     if (empty($_SESSION['explotacion_id'])) {
-        $explotaciones = explotacionesDelUsuario((string) $_SESSION['usuario_id']);
-        if (count($explotaciones) === 0) {
-            ponerMensaje('error', 'No tienes ninguna explotación asignada. Contacta con el administrador.');
-            redirigir(url('login'));
-        }
-        $_SESSION['explotacion_id'] = $explotaciones[0]['id'];
-        $_SESSION['participacion'] = $explotaciones[0]['participacion'];
+        ponerMensaje('error', 'Elige un olivar para continuar.');
+        redirigir(url('olivares'));
     }
 }
 
@@ -525,6 +538,50 @@ function miembrosDeExplotacion(string $explotacionId): array
     return $stmt->fetchAll();
 }
 
+function urlTrasLogin(): string
+{
+    return url('olivares');
+}
+
+function entrarOlivar(string $explotacionId): void
+{
+    if (!cambiarExplotacion($explotacionId)) {
+        throw new RuntimeException('No tienes acceso a ese olivar.');
+    }
+}
+
+function crearOlivarYAsignarme(string $nombre, float $participacion = 100): string
+{
+    if (empty($_SESSION['usuario_id'])) {
+        throw new RuntimeException('Sesión no válida.');
+    }
+    $id = crearExplotacion($nombre);
+    vincularUsuarioExplotacion((string) $_SESSION['usuario_id'], $id, $participacion);
+    cambiarExplotacion($id);
+
+    return $id;
+}
+
+/** @return list<array{id: string, nombre: string, participacion: float, beneficio: float, kilosPendientes: float, activo: bool}> */
+function olivaresConResumenParaUsuario(string $usuarioId): array
+{
+    $resultado = [];
+    foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        $almacen = leerAlmacenDe((string) $olivar['id']);
+        $resumen = calcularResumen($almacen);
+        $resultado[] = [
+            'id' => $olivar['id'],
+            'nombre' => $olivar['nombre'],
+            'participacion' => (float) $olivar['participacion'],
+            'beneficio' => $resumen['totalBeneficio'],
+            'kilosPendientes' => $resumen['kilosPendientesTotal'],
+            'activo' => ($_SESSION['explotacion_id'] ?? '') === $olivar['id'],
+        ];
+    }
+
+    return $resultado;
+}
+
 // --- datos.php ---
 
 
@@ -573,9 +630,8 @@ function filaALiquidacion(array $fila): array
 }
 
 /** @return array{gastos: array, cosechas: array, liquidaciones: array} */
-function leerAlmacen(): array
+function leerAlmacenDe(string $explotacionId): array
 {
-    $explotacionId = idExplotacionActiva();
     $bd = obtenerConexion();
 
     $stmtGastos = $bd->prepare(
@@ -601,6 +657,11 @@ function leerAlmacen(): array
         'cosechas' => $cosechas,
         'liquidaciones' => $liquidaciones,
     ];
+}
+
+function leerAlmacen(): array
+{
+    return leerAlmacenDe(idExplotacionActiva());
 }
 
 function añadirGasto(array $gasto): array

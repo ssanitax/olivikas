@@ -7,7 +7,7 @@ require_once __DIR__ . '/layout.php';
 
 $pagina = (string) ($_GET['p'] ?? 'resumen');
 $permitidas = [
-    'resumen', 'gastos', 'cosechas', 'liquidaciones',
+    'olivares', 'resumen', 'gastos', 'cosechas', 'liquidaciones',
     'login', 'instalador', 'admin', 'logout',
 ];
 
@@ -30,7 +30,9 @@ if ($pagina === 'instalador') {
     exit;
 }
 
-if ($pagina === 'admin') {
+if ($pagina === 'olivares') {
+    exigirUsuario();
+} elseif ($pagina === 'admin') {
     exigirAdmin();
 } else {
     exigirSesion();

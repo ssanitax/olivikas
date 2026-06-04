@@ -6,11 +6,15 @@ $resumen = calcularResumen($almacen);
 $tonoBeneficio = $resumen['totalBeneficio'] >= 0 ? 'positivo' : 'negativo';
 
 iniciarPagina('Resumen', 'resumen');
+$olivarActivo = explotacionActiva();
 cabeceraPagina(
-    'Resumen',
+    'Resumen' . ($olivarActivo !== null ? ' — ' . $olivarActivo['nombre'] : ''),
     'Ves de un vistazo lo que entra por liquidaciones, lo que sales en gastos y los kilos que aún no has vendido.',
 );
 ?>
+<p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1.5rem">
+    <a href="<?= esc(url('olivares')) ?>">← Mis olivares</a> · cambiar de olivar sin mezclar datos
+</p>
 
 <div class="rejilla-estadisticas">
     <?php tarjetaEstadistica('Beneficio total', formatearEuro($resumen['totalBeneficio']), 'Ingresos por liquidaciones menos gastos', $tonoBeneficio); ?>

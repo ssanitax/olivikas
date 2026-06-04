@@ -11,6 +11,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         : [];
 
     $menu = [
+        'olivares' => 'Mis olivares',
         'resumen' => 'Resumen',
         'gastos' => 'Gastos',
         'cosechas' => 'Cosechas',
@@ -30,7 +31,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         <header class="cabecera-sitio">
             <div>
                 <p class="marca">Olivikas</p>
-                <h1 class="eslogan">Tu olivar, en números</h1>
+                <h1 class="eslogan">Tus olivares, en números</h1>
             </div>
             <nav class="navegacion">
                 <?php foreach ($menu as $clave => $etiqueta): ?>
@@ -56,17 +57,20 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                     <?php endif; ?>
                 </span>
                 <div class="barra-sesion-acciones">
-                    <?php if (count($misExplotaciones) > 1): ?>
+                    <?php if (count($misExplotaciones) > 0): ?>
                         <form method="post" class="formulario-inline">
                             <input type="hidden" name="accion" value="cambiar_explotacion">
                             <input type="hidden" name="redirigir" value="<?= esc($paginaActiva) ?>">
-                            <select name="explotacion_id" onchange="this.form.submit()">
-                                <?php foreach ($misExplotaciones as $exp): ?>
-                                    <option value="<?= esc($exp['id']) ?>" <?= ($explotacion['id'] ?? '') === $exp['id'] ? 'selected' : '' ?>>
-                                        <?= esc($exp['nombre']) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                            <label class="selector-olivar">
+                                <span>Olivar</span>
+                                <select name="explotacion_id" onchange="this.form.submit()">
+                                    <?php foreach ($misExplotaciones as $exp): ?>
+                                        <option value="<?= esc($exp['id']) ?>" <?= ($explotacion['id'] ?? '') === $exp['id'] ? 'selected' : '' ?>>
+                                            <?= esc($exp['nombre']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </label>
                         </form>
                     <?php endif; ?>
                     <a href="<?= esc(url('logout')) ?>" class="enlace-accion">Salir</a>
