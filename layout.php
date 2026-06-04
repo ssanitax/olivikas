@@ -49,7 +49,6 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
             <div class="barra-sesion">
                 <span>
                     <strong><?= esc($usuario['nombre']) ?></strong>
-                    <?php
                     <?php if ($explotacion !== null): ?>
                         · <?= esc($explotacion['nombre']) ?>
                         <?php
