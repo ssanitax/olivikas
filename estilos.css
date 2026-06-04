@@ -443,3 +443,59 @@ body {
 .tarjeta-nuevo-olivar {
   margin-bottom: 1.5rem;
 }
+
+.tarjeta-herencia {
+  margin-bottom: 2rem;
+}
+
+.bloque-mitad-herencia {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--olive-200);
+}
+
+.subtitulo-tarjeta {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  color: var(--olive-800);
+}
+
+.lista-reparto {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.lista-reparto li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.aviso-saldo {
+  margin-top: 1rem;
+  margin-bottom: 0;
+}
+
+.titulo-seccion-olivares {
+  margin: 2rem 0 1rem;
+  font-size: 1.1rem;
+  color: var(--olive-800);
+}
+
+.tabla-comparativa td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fila-acciones-usuario {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}

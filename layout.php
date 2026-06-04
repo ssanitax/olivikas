@@ -11,7 +11,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         : [];
 
     $menu = [
-        'olivares' => 'Mis olivares',
+        'olivares' => 'Olivares',
         'resumen' => 'Resumen',
         'gastos' => 'Gastos',
         'cosechas' => 'Cosechas',
@@ -49,11 +49,13 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
             <div class="barra-sesion">
                 <span>
                     <strong><?= esc($usuario['nombre']) ?></strong>
+                    <?php
+                    $participacionUsuario = participacionActiva();
+                    if ($participacionUsuario < 100): ?>
+                        <span class="texto-tierra">(herencia al <?= esc((string) $participacionUsuario) ?> %)</span>
+                    <?php endif; ?>
                     <?php if ($explotacion !== null): ?>
                         · <?= esc($explotacion['nombre']) ?>
-                        <?php if ($explotacion['participacion'] < 100): ?>
-                            <span class="texto-tierra">(<?= esc((string) $explotacion['participacion']) ?> %)</span>
-                        <?php endif; ?>
                     <?php endif; ?>
                 </span>
                 <div class="barra-sesion-acciones">
@@ -117,7 +119,7 @@ function tarjetaEstadistica(string $etiqueta, string $valor, ?string $ayuda = nu
 
 function aplicarParticipacion(float $importe, float $participacion): float
 {
-    return $importe * ($participacion / 100);
+    return parteCorrespondiente($importe, $participacion);
 }
 
 function paginaAuth(string $titulo): void

@@ -116,12 +116,13 @@ function inicializarEsquema(PDO $bd): void
     $bd->exec(<<<'SQL'
         CREATE TABLE IF NOT EXISTS usuarios (
             id CHAR(32) NOT NULL PRIMARY KEY,
-            email VARCHAR(255) NOT NULL,
+            usuario VARCHAR(255) NOT NULL,
             nombre VARCHAR(255) NOT NULL,
-            password_hash VARCHAR(255) NOT NULL,
+            password VARCHAR(255) NOT NULL,
             es_admin TINYINT(1) NOT NULL DEFAULT 0,
+            participacion DECIMAL(5,2) NOT NULL DEFAULT 100.00,
             creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE KEY uk_usuarios_email (email)
+            UNIQUE KEY uk_usuarios_usuario (usuario)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
         CREATE TABLE IF NOT EXISTS explotaciones (
@@ -133,7 +134,6 @@ function inicializarEsquema(PDO $bd): void
         CREATE TABLE IF NOT EXISTS usuario_explotacion (
             usuario_id CHAR(32) NOT NULL,
             explotacion_id CHAR(32) NOT NULL,
-            participacion DECIMAL(5,2) NOT NULL DEFAULT 100.00,
             PRIMARY KEY (usuario_id, explotacion_id),
             CONSTRAINT fk_ue_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE,
             CONSTRAINT fk_ue_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
@@ -147,8 +147,11 @@ function inicializarEsquema(PDO $bd): void
             fecha DATE NOT NULL,
             categoria VARCHAR(100) NULL,
             notas TEXT NULL,
+            pagado_por_usuario_id CHAR(32) NULL,
             KEY idx_gastos_explotacion (explotacion_id),
-            CONSTRAINT fk_gastos_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
+            KEY idx_gastos_pagado_por (pagado_por_usuario_id),
+            CONSTRAINT fk_gastos_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE,
+            CONSTRAINT fk_gastos_pagado_por FOREIGN KEY (pagado_por_usuario_id) REFERENCES usuarios (id) ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
         CREATE TABLE IF NOT EXISTS cosechas (
@@ -187,96 +190,6 @@ function hayUsuarios(): bool
     return $total > 0;
 }
 
-function migrarJsonSiExiste(string $explotacionId, string $usuarioId): bool
-{
-    if (!file_exists(RUTA_ARCHIVO_JSON_ANTIGUO)) {
-        return false;
-    }
-
-    if (!is_dir(CARPETA_DATOS)) {
-        mkdir(CARPETA_DATOS, 0755, true);
-    }
-
-    $bd = obtenerConexion();
-    $total = (int) $bd->query('SELECT COUNT(*) FROM gastos')->fetchColumn();
-    if ($total > 0) {
-        return false;
-    }
-
-    $texto = file_get_contents(RUTA_ARCHIVO_JSON_ANTIGUO);
-    $parseado = json_decode($texto ?: '{}', true);
-    if (!is_array($parseado)) {
-        return false;
-    }
-
-    $bd->beginTransaction();
-    try {
-        $stmtGasto = $bd->prepare(
-            'INSERT INTO gastos (id, explotacion_id, descripcion, importe, fecha, categoria, notas)
-             VALUES (?, ?, ?, ?, ?, ?, ?)',
-        );
-        foreach ($parseado['gastos'] ?? [] as $gasto) {
-            $stmtGasto->execute([
-                $gasto['id'] ?? generarId(),
-                $explotacionId,
-                $gasto['descripcion'],
-                (float) $gasto['importe'],
-                $gasto['fecha'],
-                $gasto['categoria'] ?? null,
-                $gasto['notas'] ?? null,
-            ]);
-        }
-
-        $stmtCosecha = $bd->prepare(
-            'INSERT INTO cosechas (id, explotacion_id, anio, kilos, fecha_registro, notas)
-             VALUES (?, ?, ?, ?, ?, ?)',
-        );
-        foreach ($parseado['cosechas'] ?? [] as $cosecha) {
-            $stmtCosecha->execute([
-                $cosecha['id'] ?? generarId(),
-                $explotacionId,
-                (int) $cosecha['anio'],
-                (float) $cosecha['kilos'],
-                $cosecha['fechaRegistro'] ?? $cosecha['fecha_registro'] ?? date('Y-m-d'),
-                $cosecha['notas'] ?? null,
-            ]);
-        }
-
-        $stmtLiq = $bd->prepare(
-            'INSERT INTO liquidaciones (id, explotacion_id, cosecha_id, kilos, precio_por_kilo, fecha, notas)
-             VALUES (?, ?, ?, ?, ?, ?, ?)',
-        );
-        foreach ($parseado['liquidaciones'] ?? [] as $liquidacion) {
-            $stmtLiq->execute([
-                $liquidacion['id'] ?? generarId(),
-                $explotacionId,
-                $liquidacion['cosechaId'] ?? $liquidacion['cosecha_id'],
-                (float) $liquidacion['kilos'],
-                (float) ($liquidacion['precioPorKilo'] ?? $liquidacion['precio_por_kilo']),
-                $liquidacion['fecha'],
-                $liquidacion['notas'] ?? null,
-            ]);
-        }
-
-        $bd->prepare(
-            'INSERT IGNORE INTO usuario_explotacion (usuario_id, explotacion_id, participacion)
-             VALUES (?, ?, 100)',
-        )->execute([$usuarioId, $explotacionId]);
-
-        $bd->commit();
-
-        rename(
-            RUTA_ARCHIVO_JSON_ANTIGUO,
-            RUTA_ARCHIVO_JSON_ANTIGUO . '.migrado',
-        );
-
-        return true;
-    } catch (Throwable $e) {
-        $bd->rollBack();
-        throw $e;
-    }
-}
-
 // --- autenticacion.php ---
 
 
@@ -309,6 +222,7 @@ function exigirUsuario(): void
     if (empty($_SESSION['usuario_id'])) {
         redirigir(url('login'));
     }
+    cargarParticipacionEnSesion();
 }
 
 function asignarPrimerOlivarSiFalta(): void
@@ -319,8 +233,8 @@ function asignarPrimerOlivarSiFalta(): void
     $olivares = explotacionesDelUsuario((string) $_SESSION['usuario_id']);
     if (count($olivares) > 0) {
         $_SESSION['explotacion_id'] = $olivares[0]['id'];
-        $_SESSION['participacion'] = (float) $olivares[0]['participacion'];
     }
+    cargarParticipacionEnSesion();
 }
 
 function exigirSesion(): void
@@ -349,7 +263,7 @@ function usuarioActual(): ?array
     }
 
     $bd = obtenerConexion();
-    $stmt = $bd->prepare('SELECT id, email, nombre, es_admin FROM usuarios WHERE id = ?');
+    $stmt = $bd->prepare('SELECT id, usuario, nombre, es_admin FROM usuarios WHERE id = ?');
     $stmt->execute([$_SESSION['usuario_id']]);
     $fila = $stmt->fetch();
 
@@ -370,8 +284,6 @@ function explotacionActiva(): ?array
         return null;
     }
 
-    $fila['participacion'] = (float) ($_SESSION['participacion'] ?? 100);
-
     return $fila;
 }
 
@@ -379,7 +291,7 @@ function explotacionesDelUsuario(string $usuarioId): array
 {
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT e.id, e.nombre, ue.participacion
+        'SELECT e.id, e.nombre
          FROM explotaciones e
          INNER JOIN usuario_explotacion ue ON ue.explotacion_id = e.id
          WHERE ue.usuario_id = ?
@@ -390,19 +302,48 @@ function explotacionesDelUsuario(string $usuarioId): array
     return $stmt->fetchAll();
 }
 
+function participacionDelUsuario(string $usuarioId): float
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT participacion FROM usuarios WHERE id = ?');
+    $stmt->execute([$usuarioId]);
+    $fila = $stmt->fetch();
+
+    return $fila ? (float) $fila['participacion'] : 100.0;
+}
+
+function cargarParticipacionEnSesion(): void
+{
+    if (empty($_SESSION['usuario_id'])) {
+        return;
+    }
+    $_SESSION['participacion'] = participacionDelUsuario((string) $_SESSION['usuario_id']);
+}
+
 function participacionActiva(): float
 {
     return (float) ($_SESSION['participacion'] ?? 100);
 }
 
-function iniciarSesion(string $email, string $password): bool
+function parteCorrespondiente(float $importe, ?float $participacion = null): float
+{
+    $p = $participacion ?? participacionActiva();
+
+    return $importe * ($p / 100);
+}
+
+function iniciarSesion(string $usuarioLogin, string $password): bool
 {
     $bd = obtenerConexion();
-    $stmt = $bd->prepare('SELECT * FROM usuarios WHERE email = ?');
-    $stmt->execute([strtolower(trim($email))]);
+    $stmt = $bd->prepare('SELECT * FROM usuarios WHERE usuario = ?');
+    $stmt->execute([trim($usuarioLogin)]);
     $usuario = $stmt->fetch();
 
-    if (!$usuario || !password_verify($password, $usuario['password_hash'])) {
+    if (!$usuario) {
+        return false;
+    }
+
+    if ($password !== (string) $usuario['password']) {
         return false;
     }
 
@@ -414,8 +355,8 @@ function iniciarSesion(string $email, string $password): bool
     $explotaciones = explotacionesDelUsuario($usuario['id']);
     if (count($explotaciones) > 0) {
         $_SESSION['explotacion_id'] = $explotaciones[0]['id'];
-        $_SESSION['participacion'] = (float) $explotaciones[0]['participacion'];
     }
+    $_SESSION['participacion'] = (float) ($usuario['participacion'] ?? 100);
 
     return true;
 }
@@ -446,42 +387,51 @@ function cambiarExplotacion(string $explotacionId): bool
 
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT participacion FROM usuario_explotacion
+        'SELECT 1 FROM usuario_explotacion
          WHERE usuario_id = ? AND explotacion_id = ?',
     );
     $stmt->execute([$_SESSION['usuario_id'], $explotacionId]);
-    $fila = $stmt->fetch();
-    if (!$fila) {
+    if (!$stmt->fetch()) {
         return false;
     }
 
     $_SESSION['explotacion_id'] = $explotacionId;
-    $_SESSION['participacion'] = (float) $fila['participacion'];
 
     return true;
 }
 
 function crearUsuario(
     string $nombre,
-    string $email,
+    string $usuarioLogin,
     string $password,
     bool $esAdmin = false,
+    float $participacion = 100,
 ): string {
     $bd = obtenerConexion();
     $id = generarId();
+    $participacion = max(1.0, min(100.0, $participacion));
     $stmt = $bd->prepare(
-        'INSERT INTO usuarios (id, email, nombre, password_hash, es_admin)
-         VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO usuarios (id, usuario, nombre, password, es_admin, participacion)
+         VALUES (?, ?, ?, ?, ?, ?)',
     );
     $stmt->execute([
         $id,
-        strtolower(trim($email)),
+        trim($usuarioLogin),
         trim($nombre),
-        password_hash($password, PASSWORD_DEFAULT),
+        $password,
         $esAdmin ? 1 : 0,
+        $participacion,
     ]);
 
     return $id;
+}
+
+function actualizarParticipacionUsuario(string $usuarioId, float $participacion): void
+{
+    $participacion = max(1.0, min(100.0, $participacion));
+    $bd = obtenerConexion();
+    $bd->prepare('UPDATE usuarios SET participacion = ? WHERE id = ?')
+        ->execute([$participacion, $usuarioId]);
 }
 
 function crearExplotacion(string $nombre): string
@@ -494,17 +444,52 @@ function crearExplotacion(string $nombre): string
     return $id;
 }
 
-function vincularUsuarioExplotacion(
-    string $usuarioId,
-    string $explotacionId,
-    float $participacion = 100,
-): void {
+function vincularUsuarioExplotacion(string $usuarioId, string $explotacionId): void
+{
     $bd = obtenerConexion();
     $bd->prepare(
-        'INSERT INTO usuario_explotacion (usuario_id, explotacion_id, participacion)
-         VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE participacion = VALUES(participacion)',
-    )->execute([$usuarioId, $explotacionId, $participacion]);
+        'INSERT IGNORE INTO usuario_explotacion (usuario_id, explotacion_id)
+         VALUES (?, ?)',
+    )->execute([$usuarioId, $explotacionId]);
+}
+
+function vincularUsuarioATodosLosOlivares(string $usuarioId): int
+{
+    $cuentaAntes = count(explotacionesDelUsuario($usuarioId));
+    foreach (listarExplotaciones() as $exp) {
+        vincularUsuarioExplotacion($usuarioId, (string) $exp['id']);
+    }
+
+    return count(explotacionesDelUsuario($usuarioId)) - $cuentaAntes;
+}
+
+/** @return list<array{id: string, nombre: string}> */
+function copropietariosDelUsuario(string $usuarioId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT DISTINCT u.id, u.nombre
+         FROM usuarios u
+         INNER JOIN usuario_explotacion ue ON ue.usuario_id = u.id
+         WHERE ue.explotacion_id IN (
+             SELECT explotacion_id FROM usuario_explotacion WHERE usuario_id = ?
+         )
+         AND u.id <> ?
+         ORDER BY u.nombre',
+    );
+    $stmt->execute([$usuarioId, $usuarioId]);
+
+    return $stmt->fetchAll();
+}
+
+function nombreUsuario(string $usuarioId): ?string
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT nombre FROM usuarios WHERE id = ?');
+    $stmt->execute([$usuarioId]);
+    $fila = $stmt->fetch();
+
+    return $fila ? (string) $fila['nombre'] : null;
 }
 
 function listarUsuarios(): array
@@ -512,7 +497,7 @@ function listarUsuarios(): array
     $bd = obtenerConexion();
 
     return $bd->query(
-        'SELECT id, email, nombre, es_admin FROM usuarios ORDER BY nombre',
+        'SELECT id, usuario, nombre, es_admin, participacion FROM usuarios ORDER BY nombre',
     )->fetchAll();
 }
 
@@ -527,7 +512,7 @@ function miembrosDeExplotacion(string $explotacionId): array
 {
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT u.id, u.nombre, u.email, ue.participacion
+        'SELECT u.id, u.nombre, u.usuario, u.participacion
          FROM usuario_explotacion ue
          INNER JOIN usuarios u ON u.id = ue.usuario_id
          WHERE ue.explotacion_id = ?
@@ -550,19 +535,94 @@ function entrarOlivar(string $explotacionId): void
     }
 }
 
-function crearOlivarYAsignarme(string $nombre, float $participacion = 100): string
+function crearOlivarYAsignarme(string $nombre): string
 {
     if (empty($_SESSION['usuario_id'])) {
         throw new RuntimeException('Sesión no válida.');
     }
     $id = crearExplotacion($nombre);
-    vincularUsuarioExplotacion((string) $_SESSION['usuario_id'], $id, $participacion);
+    vincularUsuarioExplotacion((string) $_SESSION['usuario_id'], $id);
     cambiarExplotacion($id);
 
     return $id;
 }
 
-/** @return list<array{id: string, nombre: string, participacion: float, beneficio: float, kilosPendientes: float, activo: bool}> */
+/** @return array{totalBeneficio: float, totalIngresos: float, totalGastos: float, kilosPendientesTotal: float} */
+function resumenGlobalParaUsuario(string $usuarioId): array
+{
+    $totalBeneficio = 0.0;
+    $totalIngresos = 0.0;
+    $totalGastos = 0.0;
+    $kilosPendientesTotal = 0.0;
+
+    foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        $resumen = calcularResumen(leerAlmacenDe((string) $olivar['id']));
+        $totalBeneficio += $resumen['totalBeneficio'];
+        $totalIngresos += $resumen['totalIngresos'];
+        $totalGastos += $resumen['totalGastos'];
+        $kilosPendientesTotal += $resumen['kilosPendientesTotal'];
+    }
+
+    return [
+        'totalBeneficio' => $totalBeneficio,
+        'totalIngresos' => $totalIngresos,
+        'totalGastos' => $totalGastos,
+        'kilosPendientesTotal' => $kilosPendientesTotal,
+    ];
+}
+
+/** @return array{global: array, parteIngresos: float, parteGastos: float, parteBeneficio: float, participacion: float} */
+function repartoHerenciaParaUsuario(string $usuarioId): array
+{
+    $global = resumenGlobalParaUsuario($usuarioId);
+    $participacion = participacionDelUsuario($usuarioId);
+
+    return [
+        'global' => $global,
+        'parteIngresos' => parteCorrespondiente($global['totalIngresos'], $participacion),
+        'parteGastos' => parteCorrespondiente($global['totalGastos'], $participacion),
+        'parteBeneficio' => parteCorrespondiente($global['totalBeneficio'], $participacion),
+        'participacion' => $participacion,
+    ];
+}
+
+/**
+ * Cuánto has adelantado en gastos frente a tu mitad (copropiedad).
+ *
+ * @return array{totalGastos: float, teCorrespondePagar: float, hasPagado: float, saldo: float, copropietarios: list<array{id: string, nombre: string}>}|null
+ */
+function saldoPagosGastosParaUsuario(string $usuarioId): ?array
+{
+    $participacion = participacionDelUsuario($usuarioId);
+    if ($participacion >= 100) {
+        return null;
+    }
+
+    $totalGastos = 0.0;
+    $hasPagado = 0.0;
+
+    foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        foreach (leerAlmacenDe((string) $olivar['id'])['gastos'] as $gasto) {
+            $importe = (float) $gasto['importe'];
+            $totalGastos += $importe;
+            if (($gasto['pagadoPorUsuarioId'] ?? '') === $usuarioId) {
+                $hasPagado += $importe;
+            }
+        }
+    }
+
+    $teCorrespondePagar = parteCorrespondiente($totalGastos, $participacion);
+
+    return [
+        'totalGastos' => $totalGastos,
+        'teCorrespondePagar' => $teCorrespondePagar,
+        'hasPagado' => $hasPagado,
+        'saldo' => $hasPagado - $teCorrespondePagar,
+        'copropietarios' => copropietariosDelUsuario($usuarioId),
+    ];
+}
+
+/** @return list<array{id: string, nombre: string, beneficio: float, kilosPendientes: float, activo: bool}> */
 function olivaresConResumenParaUsuario(string $usuarioId): array
 {
     $resultado = [];
@@ -572,7 +632,6 @@ function olivaresConResumenParaUsuario(string $usuarioId): array
         $resultado[] = [
             'id' => $olivar['id'],
             'nombre' => $olivar['nombre'],
-            'participacion' => (float) $olivar['participacion'],
             'beneficio' => $resumen['totalBeneficio'],
             'kilosPendientes' => $resumen['kilosPendientesTotal'],
             'activo' => ($_SESSION['explotacion_id'] ?? '') === $olivar['id'],
@@ -603,6 +662,7 @@ function filaAGasto(array $fila): array
         'fecha' => $fila['fecha'],
         'categoria' => $fila['categoria'],
         'notas' => $fila['notas'],
+        'pagadoPorUsuarioId' => $fila['pagado_por_usuario_id'] ?? null,
     ];
 }
 
@@ -669,8 +729,8 @@ function añadirGasto(array $gasto): array
     $explotacionId = idExplotacionActiva();
     $bd = obtenerConexion();
     $bd->prepare(
-        'INSERT INTO gastos (id, explotacion_id, descripcion, importe, fecha, categoria, notas)
-         VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO gastos (id, explotacion_id, descripcion, importe, fecha, categoria, notas, pagado_por_usuario_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )->execute([
         $gasto['id'],
         $explotacionId,
@@ -679,6 +739,7 @@ function añadirGasto(array $gasto): array
         $gasto['fecha'],
         $gasto['categoria'] ?? null,
         $gasto['notas'] ?? null,
+        $gasto['pagadoPorUsuarioId'] ?? null,
     ]);
 
     return $gasto;
@@ -689,7 +750,7 @@ function actualizarGasto(array $gasto): bool
     $explotacionId = idExplotacionActiva();
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'UPDATE gastos SET descripcion = ?, importe = ?, fecha = ?, categoria = ?, notas = ?
+        'UPDATE gastos SET descripcion = ?, importe = ?, fecha = ?, categoria = ?, notas = ?, pagado_por_usuario_id = ?
          WHERE id = ? AND explotacion_id = ?',
     );
     $stmt->execute([
@@ -698,6 +759,7 @@ function actualizarGasto(array $gasto): bool
         $gasto['fecha'],
         $gasto['categoria'] ?? null,
         $gasto['notas'] ?? null,
+        $gasto['pagadoPorUsuarioId'] ?? null,
         $gasto['id'],
         $explotacionId,
     ]);

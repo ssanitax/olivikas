@@ -3,33 +3,54 @@
 $almacen = leerAlmacen();
 $participacion = participacionActiva();
 $resumen = calcularResumen($almacen);
+$repartoGlobal = repartoHerenciaParaUsuario((string) $_SESSION['usuario_id']);
 $tonoBeneficio = $resumen['totalBeneficio'] >= 0 ? 'positivo' : 'negativo';
+$mitad = (int) $participacion;
 
 iniciarPagina('Resumen', 'resumen');
 $olivarActivo = explotacionActiva();
 cabeceraPagina(
     'Resumen' . ($olivarActivo !== null ? ' — ' . $olivarActivo['nombre'] : ''),
-    'Ves de un vistazo lo que entra por liquidaciones, lo que sales en gastos y los kilos que aún no has vendido.',
+    'Datos reales de este olivar. El reparto al 50 % se calcula sobre la suma de todos los olivares de la herencia.',
 );
 ?>
 <p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1.5rem">
-    <a href="<?= esc(url('olivares')) ?>">← Mis olivares</a> · cambiar de olivar sin mezclar datos
+    <a href="<?= esc(url('olivares')) ?>">← Todos los olivares</a> · comparativa y reparto de la herencia
 </p>
 
 <div class="rejilla-estadisticas">
-    <?php tarjetaEstadistica('Beneficio total', formatearEuro($resumen['totalBeneficio']), 'Ingresos por liquidaciones menos gastos', $tonoBeneficio); ?>
+    <?php tarjetaEstadistica('Beneficio (este olivar)', formatearEuro($resumen['totalBeneficio']), 'Ingresos − gastos', $tonoBeneficio); ?>
     <?php tarjetaEstadistica('Ingresos liquidados', formatearEuro($resumen['totalIngresos'])); ?>
     <?php tarjetaEstadistica('Gastos', formatearEuro($resumen['totalGastos']), null, 'negativo'); ?>
     <?php tarjetaEstadistica('Kilos pendientes', formatearKg($resumen['kilosPendientesTotal']), formatearKg($resumen['kilosLiquidadosTotal']) . ' ya vendidos', 'tierra'); ?>
 </div>
 
 <?php if ($participacion < 100): ?>
-    <p class="aviso" style="background:var(--olive-100);color:var(--olive-800)">
-        Participas al <strong><?= esc((string) $participacion) ?> %</strong> en esta explotación.
-        Tu parte del beneficio total sería
-        <strong><?= esc(formatearEuro(aplicarParticipacion($resumen['totalBeneficio'], $participacion))) ?></strong>
-        (sobre <?= esc(formatearEuro($resumen['totalBeneficio'])) ?> del olivar completo).
-    </p>
+    <section class="tarjeta bloque-mitad-herencia">
+        <h3 class="titulo-tarjeta">En este olivar — tu <?= $mitad ?> %</h3>
+        <ul class="lista-reparto">
+            <li>
+                <span>Te corresponde recibir</span>
+                <span class="importe-positivo"><?= esc(formatearEuro(parteCorrespondiente($resumen['totalIngresos'], $participacion))) ?></span>
+            </li>
+            <li>
+                <span>Te corresponde pagar (gastos)</span>
+                <span class="importe-negativo"><?= esc(formatearEuro(parteCorrespondiente($resumen['totalGastos'], $participacion))) ?></span>
+            </li>
+            <li>
+                <span>Beneficio neto a tu nombre</span>
+                <span class="<?= $resumen['totalBeneficio'] >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
+                    <?= esc(formatearEuro(parteCorrespondiente($resumen['totalBeneficio'], $participacion))) ?>
+                </span>
+            </li>
+        </ul>
+        <p class="ayuda-estadistica" style="margin-top:1rem">
+            En <strong>toda la herencia</strong> (todos los olivares): beneficio neto
+            <?= esc(formatearEuro($repartoGlobal['global']['totalBeneficio'])) ?>,
+            tu <?= $mitad ?> % =
+            <strong><?= esc(formatearEuro($repartoGlobal['parteBeneficio'])) ?></strong>.
+        </p>
+    </section>
 <?php endif; ?>
 
 <section class="tarjeta">
@@ -101,7 +122,12 @@ if (count($ultimasLiquidaciones) > 0 || count($ultimosGastos) > 0):
             <ul class="lista-registros">
                 <?php foreach ($ultimosGastos as $gasto): ?>
                     <li>
-                        <span><?= esc(formatearFecha($gasto['fecha'])) ?> · <?= esc($gasto['descripcion']) ?></span>
+                        <span>
+                            <?= esc(formatearFecha($gasto['fecha'])) ?> · <?= esc($gasto['descripcion']) ?>
+                            <?php if (!empty($gasto['pagadoPorUsuarioId'])): ?>
+                                <br><small class="texto-tierra">Pagado por <?= esc(nombreUsuario((string) $gasto['pagadoPorUsuarioId']) ?? '?') ?></small>
+                            <?php endif; ?>
+                        </span>
                         <span class="importe-negativo">−<?= esc(formatearEuro((float) $gasto['importe'])) ?></span>
                     </li>
                 <?php endforeach; ?>

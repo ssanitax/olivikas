@@ -1,38 +1,51 @@
--- Base de datos Olivikas (MySQL / MariaDB)
--- Ejecutar en phpMyAdmin o: mysql -u root -p < sql/olivikas.sql
+-- =============================================================================
+-- Olivikas — instalación completa (borra todo y crea de nuevo)
+-- =============================================================================
+-- Ejecutar como root en phpMyAdmin (pestaña SQL) o:
+--   mysql -u root -p < sql/olivikas.sql
+--
+-- Incluye: base de datos, tablas, usuario MySQL de la app (adminolivikas).
+-- Después abre la web → instalador (?p=instalador) para crear usuarios de entrada.
+-- =============================================================================
 
-CREATE DATABASE IF NOT EXISTS olivikas
+DROP DATABASE IF EXISTS olivikas;
+
+CREATE DATABASE olivikas
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
 USE olivikas;
 
-CREATE TABLE IF NOT EXISTS usuarios (
+-- -----------------------------------------------------------------------------
+-- Tablas de la aplicación
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE usuarios (
     id CHAR(32) NOT NULL PRIMARY KEY,
-    email VARCHAR(255) NOT NULL,
+    usuario VARCHAR(255) NOT NULL,
     nombre VARCHAR(255) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
+    password VARCHAR(255) NOT NULL,
     es_admin TINYINT(1) NOT NULL DEFAULT 0,
+    participacion DECIMAL(5,2) NOT NULL DEFAULT 100.00,
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uk_usuarios_email (email)
+    UNIQUE KEY uk_usuarios_usuario (usuario)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS explotaciones (
+CREATE TABLE explotaciones (
     id CHAR(32) NOT NULL PRIMARY KEY,
     nombre VARCHAR(255) NOT NULL,
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS usuario_explotacion (
+CREATE TABLE usuario_explotacion (
     usuario_id CHAR(32) NOT NULL,
     explotacion_id CHAR(32) NOT NULL,
-    participacion DECIMAL(5,2) NOT NULL DEFAULT 100.00,
     PRIMARY KEY (usuario_id, explotacion_id),
     CONSTRAINT fk_ue_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE,
     CONSTRAINT fk_ue_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS gastos (
+CREATE TABLE gastos (
     id CHAR(32) NOT NULL PRIMARY KEY,
     explotacion_id CHAR(32) NOT NULL,
     descripcion VARCHAR(500) NOT NULL,
@@ -40,11 +53,14 @@ CREATE TABLE IF NOT EXISTS gastos (
     fecha DATE NOT NULL,
     categoria VARCHAR(100) NULL,
     notas TEXT NULL,
+    pagado_por_usuario_id CHAR(32) NULL,
     KEY idx_gastos_explotacion (explotacion_id),
-    CONSTRAINT fk_gastos_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
+    KEY idx_gastos_pagado_por (pagado_por_usuario_id),
+    CONSTRAINT fk_gastos_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE,
+    CONSTRAINT fk_gastos_pagado_por FOREIGN KEY (pagado_por_usuario_id) REFERENCES usuarios (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS cosechas (
+CREATE TABLE cosechas (
     id CHAR(32) NOT NULL PRIMARY KEY,
     explotacion_id CHAR(32) NOT NULL,
     anio SMALLINT NOT NULL,
@@ -56,7 +72,7 @@ CREATE TABLE IF NOT EXISTS cosechas (
     CONSTRAINT fk_cosechas_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS liquidaciones (
+CREATE TABLE liquidaciones (
     id CHAR(32) NOT NULL PRIMARY KEY,
     explotacion_id CHAR(32) NOT NULL,
     cosecha_id CHAR(32) NOT NULL,
@@ -69,3 +85,14 @@ CREATE TABLE IF NOT EXISTS liquidaciones (
     CONSTRAINT fk_liquidaciones_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE,
     CONSTRAINT fk_liquidaciones_cosecha FOREIGN KEY (cosecha_id) REFERENCES cosechas (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- Usuario MySQL de la aplicación (debe coincidir con config.php)
+-- -----------------------------------------------------------------------------
+
+CREATE USER IF NOT EXISTS 'adminolivikas'@'localhost'
+  IDENTIFIED BY 'Olivikas_Adm1n_2026';
+
+GRANT ALL PRIVILEGES ON olivikas.* TO 'adminolivikas'@'localhost';
+
+FLUSH PRIVILEGES;

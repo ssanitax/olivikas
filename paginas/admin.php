@@ -5,18 +5,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     try {
         if ($accion === 'crear_usuario') {
+            $usuarioLogin = trim((string) ($_POST['usuario'] ?? ''));
+            $password = (string) ($_POST['password'] ?? '');
+            $nombre = trim((string) ($_POST['nombre'] ?? ''));
+            if ($usuarioLogin === '' || $password === '') {
+                throw new RuntimeException('Usuario y contraseña son obligatorios.');
+            }
+            if ($nombre === '') {
+                $nombre = $usuarioLogin;
+            }
             $id = crearUsuario(
-                (string) ($_POST['nombre'] ?? ''),
-                (string) ($_POST['email'] ?? ''),
-                (string) ($_POST['password'] ?? ''),
+                $nombre,
+                $usuarioLogin,
+                $password,
                 !empty($_POST['es_admin']),
+                (float) ($_POST['participacion'] ?? 100),
             );
             if (!empty($_POST['explotacion_id'])) {
-                vincularUsuarioExplotacion(
-                    $id,
-                    (string) $_POST['explotacion_id'],
-                    (float) ($_POST['participacion'] ?? 100),
-                );
+                vincularUsuarioExplotacion($id, (string) $_POST['explotacion_id']);
             }
             ponerMensaje('ok', 'Usuario creado.');
         }
@@ -24,22 +30,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($accion === 'crear_explotacion') {
             $id = crearExplotacion((string) ($_POST['nombre_explotacion'] ?? ''));
             if (!empty($_POST['usuario_id'])) {
-                vincularUsuarioExplotacion(
-                    (string) $_POST['usuario_id'],
-                    $id,
-                    (float) ($_POST['participacion'] ?? 100),
-                );
+                vincularUsuarioExplotacion((string) $_POST['usuario_id'], $id);
             }
-            ponerMensaje('ok', 'Explotación creada.');
+            ponerMensaje('ok', 'Olivar creado.');
         }
 
         if ($accion === 'vincular') {
             vincularUsuarioExplotacion(
                 (string) ($_POST['usuario_id'] ?? ''),
                 (string) ($_POST['explotacion_id'] ?? ''),
+            );
+            ponerMensaje('ok', 'Usuario vinculado al olivar.');
+        }
+
+        if ($accion === 'vincular_todos') {
+            $n = vincularUsuarioATodosLosOlivares((string) ($_POST['usuario_id'] ?? ''));
+            ponerMensaje('ok', $n > 0
+                ? "Acceso a {$n} olivar(es) nuevo(s). Ya ve todos los de la herencia."
+                : 'Ese usuario ya tenía acceso a todos los olivares.');
+        }
+
+        if ($accion === 'participacion_usuario') {
+            actualizarParticipacionUsuario(
+                (string) ($_POST['usuario_id'] ?? ''),
                 (float) ($_POST['participacion'] ?? 100),
             );
-            ponerMensaje('ok', 'Usuario vinculado a la explotación.');
+            ponerMensaje('ok', 'Participación actualizada.');
         }
 
         redirigir(url('admin'));
@@ -55,7 +71,7 @@ $explotaciones = listarExplotaciones();
 iniciarPagina('Administración', 'admin');
 cabeceraPagina(
     'Administración',
-    'Gestiona usuarios y explotaciones. Dos socios al 50 % deben compartir la misma explotación con participación 50.',
+    'Herencia compartida: crea un usuario por hermana (50 % cada una) y dale acceso a todos los olivares.',
 );
 ?>
 
@@ -65,29 +81,30 @@ cabeceraPagina(
         <form method="post" action="<?= esc(url('admin')) ?>">
             <input type="hidden" name="accion" value="crear_usuario">
             <label class="campo">
-                <span>Nombre</span>
-                <input type="text" name="nombre" required>
+                <span>Nombre visible (opcional)</span>
+                <input type="text" name="nombre" placeholder="Ej. María">
             </label>
             <label class="campo">
-                <span>Email</span>
-                <input type="email" name="email" required>
+                <span>Usuario (para entrar)</span>
+                <input type="text" name="usuario">
             </label>
             <label class="campo">
                 <span>Contraseña</span>
-                <input type="password" name="password" minlength="6" required>
+                <input type="text" name="password">
             </label>
             <label class="campo">
-                <span>Explotación (opcional)</span>
+                <span>Parte en la herencia (%)</span>
+                <input type="number" name="participacion" min="1" max="100" value="50" step="1">
+                <small class="ayuda-estadistica">50 para tu hermana; 100 solo si es administradora</small>
+            </label>
+            <label class="campo">
+                <span>Primer olivar (opcional)</span>
                 <select name="explotacion_id">
                     <option value="">— Sin asignar aún —</option>
                     <?php foreach ($explotaciones as $exp): ?>
                         <option value="<?= esc($exp['id']) ?>"><?= esc($exp['nombre']) ?></option>
                     <?php endforeach; ?>
                 </select>
-            </label>
-            <label class="campo">
-                <span>Participación (%)</span>
-                <input type="number" name="participacion" min="1" max="100" value="100" step="1">
             </label>
             <label class="campo">
                 <input type="checkbox" name="es_admin" value="1"> Es administrador
@@ -97,7 +114,7 @@ cabeceraPagina(
     </section>
 
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta">Nueva explotación</h3>
+        <h3 class="titulo-tarjeta">Nuevo olivar</h3>
         <form method="post" action="<?= esc(url('admin')) ?>">
             <input type="hidden" name="accion" value="crear_explotacion">
             <label class="campo">
@@ -113,19 +130,15 @@ cabeceraPagina(
                     <?php endforeach; ?>
                 </select>
             </label>
-            <label class="campo">
-                <span>Participación (%)</span>
-                <input type="number" name="participacion" min="1" max="100" value="100">
-            </label>
-            <button type="submit" class="boton boton-primario">Crear explotación</button>
+            <button type="submit" class="boton boton-primario">Crear olivar</button>
         </form>
     </section>
 </div>
 
 <section class="tarjeta" style="margin-top:2rem">
-    <h3 class="titulo-tarjeta">Vincular usuario a explotación</h3>
+    <h3 class="titulo-tarjeta">Vincular usuario a olivar</h3>
     <p class="ayuda-estadistica" style="margin-bottom:1rem">
-        Para socios al 50 %: elige la misma explotación y pon participación <strong>50</strong> en ambos usuarios.
+        Las dos hermanas deben ver los mismos olivares. Usa «Acceso a todos» en la lista de usuarios.
     </p>
     <form method="post" action="<?= esc(url('admin')) ?>" class="rejilla-campos">
         <input type="hidden" name="accion" value="vincular">
@@ -133,26 +146,56 @@ cabeceraPagina(
             <span>Usuario</span>
             <select name="usuario_id" required>
                 <?php foreach ($usuarios as $u): ?>
-                    <option value="<?= esc($u['id']) ?>"><?= esc($u['nombre']) ?> (<?= esc($u['email']) ?>)</option>
+                    <option value="<?= esc($u['id']) ?>"><?= esc($u['nombre']) ?> (<?= esc($u['usuario']) ?>)</option>
                 <?php endforeach; ?>
             </select>
         </label>
         <label class="campo">
-            <span>Explotación</span>
+            <span>Olivar</span>
             <select name="explotacion_id" required>
                 <?php foreach ($explotaciones as $exp): ?>
                     <option value="<?= esc($exp['id']) ?>"><?= esc($exp['nombre']) ?></option>
                 <?php endforeach; ?>
             </select>
         </label>
-        <label class="campo">
-            <span>Participación (%)</span>
-            <input type="number" name="participacion" min="1" max="100" value="50" required>
-        </label>
         <div class="fila-botones">
-            <button type="submit" class="boton boton-primario">Guardar vínculo</button>
+            <button type="submit" class="boton boton-primario">Vincular</button>
         </div>
     </form>
+</section>
+
+<section class="tarjeta" style="margin-top:2rem">
+    <h3 class="titulo-tarjeta">Usuarios</h3>
+    <?php if (count($usuarios) === 0): ?>
+        <p class="ayuda-estadistica">Aún no hay usuarios.</p>
+    <?php else: ?>
+        <ul class="lista-registros">
+            <?php foreach ($usuarios as $u): ?>
+                <li>
+                    <span>
+                        <?= esc($u['nombre']) ?> · <?= esc($u['usuario']) ?>
+                        <?php if ((int) $u['es_admin'] === 1): ?>
+                            <span class="texto-tierra">(admin)</span>
+                        <?php endif; ?>
+                    </span>
+                    <div class="fila-acciones-usuario">
+                        <form method="post" class="formulario-inline" style="gap:0.5rem">
+                            <input type="hidden" name="accion" value="participacion_usuario">
+                            <input type="hidden" name="usuario_id" value="<?= esc($u['id']) ?>">
+                            <input type="number" name="participacion" min="1" max="100" value="<?= esc((string) (float) $u['participacion']) ?>" style="width:4rem" title="% herencia">
+                            <span class="texto-tierra">%</span>
+                            <button type="submit" class="boton boton-secundario" style="padding:0.25rem 0.5rem;font-size:0.85rem">Guardar</button>
+                        </form>
+                        <form method="post" class="formulario-inline">
+                            <input type="hidden" name="accion" value="vincular_todos">
+                            <input type="hidden" name="usuario_id" value="<?= esc($u['id']) ?>">
+                            <button type="submit" class="boton boton-secundario" style="padding:0.25rem 0.5rem;font-size:0.85rem">Todos los olivares</button>
+                        </form>
+                    </div>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    <?php endif; ?>
 </section>
 
 <?php foreach ($explotaciones as $exp): ?>
@@ -165,8 +208,8 @@ cabeceraPagina(
             <ul class="lista-registros">
                 <?php foreach ($miembros as $m): ?>
                     <li>
-                        <span><?= esc($m['nombre']) ?> · <?= esc($m['email']) ?></span>
-                        <span class="texto-tierra"><?= (float) $m['participacion'] ?> %</span>
+                        <span><?= esc($m['nombre']) ?> · <?= esc($m['usuario']) ?></span>
+                        <span class="texto-tierra"><?= (float) $m['participacion'] ?> % del total</span>
                     </li>
                 <?php endforeach; ?>
             </ul>

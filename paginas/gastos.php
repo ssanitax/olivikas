@@ -17,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $fecha = (string) ($_POST['fecha'] ?? '');
         $categoria = trim((string) ($_POST['categoria'] ?? ''));
         $notas = trim((string) ($_POST['notas'] ?? ''));
+        $pagadoPor = trim((string) ($_POST['pagado_por_usuario_id'] ?? ''));
 
         if ($descripcion === '' || $importe <= 0 || $fecha === '') {
             throw new RuntimeException('Descripción, importe y fecha son obligatorios.');
@@ -28,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'fecha' => $fecha,
             'categoria' => $categoria !== '' ? $categoria : null,
             'notas' => $notas !== '' ? $notas : null,
+            'pagadoPorUsuarioId' => $pagadoPor !== '' ? $pagadoPor : null,
         ];
 
         if ($accion === 'guardar' && !empty($_POST['id'])) {
@@ -58,20 +60,29 @@ if (!empty($_GET['editar'])) {
 }
 
 $totalGastos = array_sum(array_map(fn ($g) => (float) $g['importe'], $gastos));
+$usuarioId = (string) $_SESSION['usuario_id'];
+$quienPuedePagar = array_merge(
+    [['id' => $usuarioId, 'nombre' => (string) ($_SESSION['usuario_nombre'] ?? 'Yo')]],
+    copropietariosDelUsuario($usuarioId),
+);
 
 $hoy = date('Y-m-d');
+$pagadoPorDefecto = $editando !== null
+    ? (string) ($editando['pagadoPorUsuarioId'] ?? $usuarioId)
+    : $usuarioId;
 $formulario = [
     'descripcion' => ($editando !== null ? $editando['descripcion'] : ''),
     'importe' => $editando !== null ? (string) $editando['importe'] : '',
     'fecha' => ($editando !== null ? substr($editando['fecha'], 0, 10) : null) ?? $hoy,
     'categoria' => ($editando !== null ? ($editando['categoria'] ?? '') : ''),
     'notas' => ($editando !== null ? ($editando['notas'] ?? '') : ''),
+    'pagado_por_usuario_id' => $pagadoPorDefecto,
 ];
 
 iniciarPagina('Gastos', 'gastos');
 cabeceraPagina(
     'Gastos',
-    'Registra cada pago con la fecha real: cuotas, labores, fitosanitarios… aunque no sea exactamente mensual.',
+    'Registra cada pago con la fecha real. Indica quién pagó para cuadrar el 50 % con tu hermana.',
 );
 ?>
 
@@ -119,6 +130,21 @@ cabeceraPagina(
                 <textarea name="notas" rows="3"><?= esc($formulario['notas']) ?></textarea>
             </label>
 
+            <?php if (count($quienPuedePagar) > 0): ?>
+                <label class="campo">
+                    <span>¿Quién pagó?</span>
+                    <select name="pagado_por_usuario_id">
+                        <option value="">— Sin indicar —</option>
+                        <?php foreach ($quienPuedePagar as $persona): ?>
+                            <option value="<?= esc($persona['id']) ?>"
+                                <?= $formulario['pagado_por_usuario_id'] === $persona['id'] ? 'selected' : '' ?>>
+                                <?= esc($persona['nombre']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+            <?php endif; ?>
+
             <div class="fila-botones">
                 <button type="submit" class="boton boton-primario">
                     <?= $editando ? 'Guardar cambios' : 'Añadir gasto' ?>
@@ -148,6 +174,9 @@ cabeceraPagina(
                                 <?= esc(formatearFecha($gasto['fecha'])) ?>
                                 <?php if (!empty($gasto['categoria'])): ?>
                                     · <?= esc($gasto['categoria']) ?>
+                                <?php endif; ?>
+                                <?php if (!empty($gasto['pagadoPorUsuarioId'])): ?>
+                                    · Pagado por <?= esc(nombreUsuario((string) $gasto['pagadoPorUsuarioId']) ?? '?') ?>
                                 <?php endif; ?>
                             </p>
                             <?php if (!empty($gasto['notas'])): ?>
