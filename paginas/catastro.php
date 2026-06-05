@@ -149,14 +149,77 @@ cabeceraPagina(
     </section>
 <?php endif; ?>
 
-<?php foreach ($olivaresCatastro as $datoOlivar):
-    $esEdicionAqui = $editando !== null && $editandoOlivarId === $datoOlivar['id'];
-    $formulario = [
-        'anio' => $esEdicionAqui ? (string) $editando['anio'] : (string) (int) date('Y'),
-        'valor' => $esEdicionAqui ? (string) $editando['valor'] : '',
-        'notas' => $esEdicionAqui ? ($editando['notas'] ?? '') : '',
-    ];
+<?php
+$olivarFormularioId = $editando !== null
+    ? $editandoOlivarId
+    : ($editandoOlivarId !== '' ? $editandoOlivarId : ($olivaresCatastro[0]['id'] ?? ''));
+$formulario = [
+    'anio' => $editando !== null ? (string) $editando['anio'] : (string) (int) date('Y'),
+    'valor' => $editando !== null ? (string) $editando['valor'] : '',
+    'notas' => ($editando !== null ? ($editando['notas'] ?? '') : ''),
+];
+$nombreOlivarEditando = '';
+foreach ($olivaresCatastro as $datoOlivar) {
+    if ($datoOlivar['id'] === $editandoOlivarId) {
+        $nombreOlivarEditando = $datoOlivar['nombre'];
+        break;
+    }
+}
 ?>
+<section class="tarjeta tarjeta-nuevo-catastro" id="nuevo-valor-catastro">
+    <h3 class="titulo-tarjeta"><?= $editando !== null ? 'Editar valor' : 'Nuevo valor anual' ?></h3>
+    <form method="post" action="<?= esc(url('catastro')) ?>">
+        <input type="hidden" name="accion" value="guardar">
+        <?php if ($editando !== null): ?>
+            <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
+            <input type="hidden" name="explotacion_id" value="<?= esc($editandoOlivarId) ?>">
+            <p class="ayuda-estadistica" style="margin-bottom:1rem">
+                Olivar: <strong><?= esc($nombreOlivarEditando) ?></strong>
+            </p>
+        <?php else: ?>
+            <label class="campo">
+                <span>Olivar</span>
+                <select name="explotacion_id" required>
+                    <?php foreach ($olivaresCatastro as $datoOlivar): ?>
+                        <option value="<?= esc($datoOlivar['id']) ?>"
+                            <?= $olivarFormularioId === $datoOlivar['id'] ? 'selected' : '' ?>>
+                            <?= esc($datoOlivar['nombre']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        <?php endif; ?>
+
+        <div class="rejilla-campos">
+            <label class="campo">
+                <span>Año</span>
+                <input type="number" name="anio" min="2000" max="2100" required
+                    value="<?= esc($formulario['anio']) ?>">
+            </label>
+            <label class="campo">
+                <span>Valor catastral (100 %)</span>
+                <input type="number" name="valor" min="0.01" step="0.01" required
+                    value="<?= esc($formulario['valor']) ?>">
+            </label>
+        </div>
+
+        <label class="campo">
+            <span>Notas (opcional)</span>
+            <textarea name="notas" rows="2" placeholder="Ej. Revisión catastral…"><?= esc($formulario['notas']) ?></textarea>
+        </label>
+
+        <div class="fila-botones">
+            <button type="submit" class="boton boton-primario">
+                <?= $editando !== null ? 'Guardar cambios' : 'Añadir valor' ?>
+            </button>
+            <?php if ($editando !== null): ?>
+                <a href="<?= esc(url('catastro')) ?>" class="boton boton-secundario">Cancelar</a>
+            <?php endif; ?>
+        </div>
+    </form>
+</section>
+
+<?php foreach ($olivaresCatastro as $datoOlivar): ?>
     <section class="tarjeta item-olivar-catastro" id="olivar-<?= esc($datoOlivar['id']) ?>">
         <div class="cabecera-tarjeta">
             <h3 class="titulo-tarjeta"><?= esc($datoOlivar['nombre']) ?></h3>
@@ -167,72 +230,32 @@ cabeceraPagina(
             <?php endif; ?>
         </div>
 
-        <div class="rejilla-dos-columnas">
-            <div>
-                <h4 class="titulo-grafica-catastro"><?= $esEdicionAqui ? 'Editar valor' : 'Nuevo valor anual' ?></h4>
-                <form method="post" action="<?= esc(url('catastro')) ?>">
-                    <input type="hidden" name="accion" value="guardar">
-                    <input type="hidden" name="explotacion_id" value="<?= esc($datoOlivar['id']) ?>">
-                    <?php if ($esEdicionAqui): ?>
-                        <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
-                    <?php endif; ?>
-
-                    <div class="rejilla-campos">
-                        <label class="campo">
-                            <span>Año</span>
-                            <input type="number" name="anio" min="2000" max="2100" required
-                                value="<?= esc($formulario['anio']) ?>">
-                        </label>
-                        <label class="campo">
-                            <span>Valor catastral (100 %)</span>
-                            <input type="number" name="valor" min="0.01" step="0.01" required
-                                value="<?= esc($formulario['valor']) ?>">
-                        </label>
-                    </div>
-
-                    <label class="campo">
-                        <span>Notas (opcional)</span>
-                        <textarea name="notas" rows="2" placeholder="Ej. Revisión catastral…"><?= esc($formulario['notas']) ?></textarea>
-                    </label>
-
-                    <div class="fila-botones">
-                        <button type="submit" class="boton boton-primario">
-                            <?= $esEdicionAqui ? 'Guardar cambios' : 'Añadir valor' ?>
-                        </button>
-                        <?php if ($esEdicionAqui): ?>
-                            <a href="<?= esc(url('catastro')) ?>" class="boton boton-secundario">Cancelar</a>
-                        <?php endif; ?>
-                    </div>
-                </form>
-            </div>
-
-            <div>
-                <h4 class="titulo-grafica-catastro">Registros</h4>
-                <?php if (count($datoOlivar['valores']) === 0): ?>
-                    <p class="ayuda-estadistica">Sin valores aún.</p>
-                <?php else: ?>
-                    <ul class="lista-registros">
-                        <?php foreach ($datoOlivar['valores'] as $registro): ?>
-                            <li>
-                                <div>
-                                    <strong><?= (int) $registro['anio'] ?></strong>
-                                    <span class="importe-positivo"><?= esc(formatearEuro((float) $registro['valor'])) ?></span>
-                                </div>
-                                <div>
-                                    <a href="<?= esc(url('catastro', ['editar' => $registro['id'], 'olivar' => $datoOlivar['id']])) ?>#olivar-<?= esc($datoOlivar['id']) ?>" class="enlace-accion">Editar</a>
-                                    <form method="post" action="<?= esc(url('catastro')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar este valor?')">
-                                        <input type="hidden" name="accion" value="borrar">
-                                        <input type="hidden" name="explotacion_id" value="<?= esc($datoOlivar['id']) ?>">
-                                        <input type="hidden" name="id" value="<?= esc($registro['id']) ?>">
-                                        <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
-                                    </form>
-                                </div>
-                            </li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
-            </div>
-        </div>
+        <?php if (count($datoOlivar['valores']) === 0): ?>
+            <p class="ayuda-estadistica">Sin valores aún.</p>
+        <?php else: ?>
+            <ul class="lista-registros">
+                <?php foreach ($datoOlivar['valores'] as $registro): ?>
+                    <li>
+                        <div>
+                            <strong><?= (int) $registro['anio'] ?></strong>
+                            <span class="importe-positivo"><?= esc(formatearEuro((float) $registro['valor'])) ?></span>
+                            <?php if (!empty($registro['notas'])): ?>
+                                <span class="ayuda-estadistica"> · <?= esc($registro['notas']) ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <div>
+                            <a href="<?= esc(url('catastro', ['editar' => $registro['id'], 'olivar' => $datoOlivar['id']])) ?>#nuevo-valor-catastro" class="enlace-accion">Editar</a>
+                            <form method="post" action="<?= esc(url('catastro')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar este valor?')">
+                                <input type="hidden" name="accion" value="borrar">
+                                <input type="hidden" name="explotacion_id" value="<?= esc($datoOlivar['id']) ?>">
+                                <input type="hidden" name="id" value="<?= esc($registro['id']) ?>">
+                                <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
+                            </form>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
 
         <?php if (count($datoOlivar['evolucion']) > 0): ?>
             <div class="tabla-contenedor" style="margin-top:1rem">
@@ -259,7 +282,7 @@ cabeceraPagina(
                                     <?= esc(formatearVariacionCatastro($fila['variacion'], $fila['variacionPct'])) ?>
                                 </td>
                                 <td>
-                                    <a href="<?= esc(url('catastro', ['editar' => $fila['id'], 'olivar' => $datoOlivar['id']])) ?>#olivar-<?= esc($datoOlivar['id']) ?>" class="enlace-accion">Editar</a>
+                                    <a href="<?= esc(url('catastro', ['editar' => $fila['id'], 'olivar' => $datoOlivar['id']])) ?>#nuevo-valor-catastro" class="enlace-accion">Editar</a>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

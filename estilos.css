@@ -764,6 +764,14 @@ legend.bloque-checkboxes-titulo {
   border-radius: 0.25rem;
 }
 
+.tarjeta-nuevo-catastro {
+  margin-bottom: 1.5rem;
+}
+
+.tarjeta-nuevo-catastro .campo select {
+  width: 100%;
+}
+
 .item-olivar-catastro {
   margin-bottom: 1.5rem;
 }
