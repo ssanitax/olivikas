@@ -22,6 +22,9 @@ cabeceraPagina(
 ?>
 <p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1rem">
     <a href="<?= esc(urlConVista('olivares')) ?>">← Mis olivares</a>
+    <?php if ($olivarActivo !== null && !empty($olivarActivo['enlace_cartografia'])): ?>
+        · <a href="<?= esc($olivarActivo['enlace_cartografia']) ?>" target="_blank" rel="noopener noreferrer">Cartografía</a>
+    <?php endif; ?>
 </p>
 <?php selectorVistaBalance('resumen'); ?>
 
@@ -56,7 +59,7 @@ cabeceraPagina(
     <?php if (count($resumen['porAnio']) === 0): ?>
         <div class="vacio">
             <p><strong>Aún no hay datos</strong></p>
-            <p>Empieza con <a href="<?= esc(urlConVista('cosechas')) ?>">cosecha</a>, <a href="<?= esc(urlConVista('gastos')) ?>">gastos</a> o <a href="<?= esc(urlConVista('liquidaciones')) ?>">liquidación</a>.</p>
+            <p>Empieza con <a href="<?= esc(urlConVista('cosechas')) ?>">cosecha</a>, <a href="<?= esc(urlConVista('gastos')) ?>">gastos</a> o <a href="<?= esc(url('liquidaciones_comunes')) ?>">venta</a>.</p>
         </div>
     <?php else: ?>
         <div class="tabla-contenedor">
@@ -106,11 +109,13 @@ if (count($ultimasLiquidaciones) > 0 || count($ultimosGastos) > 0):
             <h3 class="titulo-tarjeta">Últimas liquidaciones</h3>
             <ul class="lista-registros">
                 <?php foreach ($ultimasLiquidaciones as $liquidacion):
-                    $cosecha = buscarCosecha($liquidacion['cosechaId'], $almacen);
+                    $anioLiq = !empty($liquidacion['esParteComun'])
+                        ? (int) ($liquidacion['anio'] ?? 0)
+                        : (int) (buscarCosecha((string) ($liquidacion['cosechaId'] ?? ''), $almacen)['anio'] ?? 0);
                     $ingLiq = importeSegunVista(ingresoDeLiquidacion($liquidacion), $participacionOlivar);
                 ?>
                     <li>
-                        <span><?= esc(formatearFecha($liquidacion['fecha'])) ?> · <?= esc((string) ($cosecha !== null ? $cosecha['anio'] : '?')) ?></span>
+                        <span><?= esc(formatearFecha($liquidacion['fecha'])) ?> · <?= $anioLiq > 0 ? (int) $anioLiq : '?' ?></span>
                         <span class="importe-positivo"><?= esc(formatearEuro($ingLiq)) ?></span>
                     </li>
                 <?php endforeach; ?>

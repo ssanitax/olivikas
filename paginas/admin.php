@@ -23,7 +23,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_POST['asignar'] ?? [],
                 $_POST['parte'] ?? [],
             );
-            $id = crearOlivarComoAdmin((string) ($_POST['nombre_olivar'] ?? ''), $propietarios);
+            $id = crearOlivarComoAdmin(
+                (string) ($_POST['nombre_olivar'] ?? ''),
+                $propietarios,
+                trim((string) ($_POST['enlace_cartografia'] ?? '')),
+            );
             ponerMensaje('ok', 'Olivar creado y usuarios asignados.');
         }
 
@@ -42,6 +46,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (string) ($_POST['nombre_olivar'] ?? ''),
             );
             ponerMensaje('ok', 'Nombre del olivar actualizado.');
+        }
+
+        if ($accion === 'cartografia_olivar') {
+            actualizarCartografiaOlivar(
+                (string) ($_POST['explotacion_id'] ?? ''),
+                (string) ($_POST['enlace_cartografia'] ?? ''),
+            );
+            ponerMensaje('ok', 'Enlace de cartografía guardado.');
         }
 
         redirigir(url('admin'));
@@ -95,6 +107,10 @@ cabeceraPagina(
                 <span>Nombre del olivar</span>
                 <input type="text" name="nombre_olivar" required placeholder="Ej. Olivar del río, Finca norte…">
             </label>
+            <label class="campo">
+                <span>Enlace cartografía (opcional)</span>
+                <input type="url" name="enlace_cartografia" placeholder="https://… (Google Maps, SIGPAC, Catastro…)">
+            </label>
             <fieldset class="campo socios-olivar">
                 <legend>Usuarios con acceso y su parte (%)</legend>
                 <?php foreach ($usuarios as $u): ?>
@@ -117,16 +133,32 @@ cabeceraPagina(
 
 <?php if (count($explotaciones) > 0): ?>
     <section class="tarjeta" style="margin-top:2rem">
-        <h3 class="titulo-tarjeta">Nombres de olivares</h3>
-        <p class="ayuda-estadistica" style="margin-bottom:1rem">Cambia el nombre y pulsa Guardar en cada fila.</p>
+        <h3 class="titulo-tarjeta">Olivares: nombre y cartografía</h3>
+        <p class="ayuda-estadistica" style="margin-bottom:1rem">
+            El enlace abre el mapa en una pestaña nueva (Google Maps, visor SIGPAC, etc.).
+        </p>
         <ul class="lista-renombrar-olivares">
             <?php foreach ($explotaciones as $exp): ?>
-                <li>
+                <li style="margin-bottom:1.25rem">
                     <form method="post" action="<?= esc(url('admin')) ?>" class="form-renombrar-olivar">
                         <input type="hidden" name="accion" value="renombrar_olivar">
                         <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
-                        <input type="text" name="nombre_olivar" value="<?= esc($exp['nombre']) ?>" required>
-                        <button type="submit" class="boton boton-secundario">Guardar</button>
+                        <label class="campo">
+                            <span>Nombre</span>
+                            <input type="text" name="nombre_olivar" value="<?= esc($exp['nombre']) ?>" required>
+                        </label>
+                        <button type="submit" class="boton boton-secundario">Guardar nombre</button>
+                    </form>
+                    <form method="post" action="<?= esc(url('admin')) ?>" style="margin-top:0.5rem">
+                        <input type="hidden" name="accion" value="cartografia_olivar">
+                        <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
+                        <label class="campo">
+                            <span>Enlace cartografía</span>
+                            <input type="url" name="enlace_cartografia"
+                                value="<?= esc((string) ($exp['enlace_cartografia'] ?? '')) ?>"
+                                placeholder="https://…">
+                        </label>
+                        <button type="submit" class="boton boton-secundario">Guardar enlace</button>
                     </form>
                 </li>
             <?php endforeach; ?>

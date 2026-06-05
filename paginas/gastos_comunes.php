@@ -108,7 +108,7 @@ foreach ($misOlivares as $o) {
 iniciarPagina('Facturas comunes', 'gastos_comunes');
 cabeceraPagina(
     'Facturas comunes',
-    'Lo que os cobran junto (una factura) se registra aquí. Los kilos y las ventas siguen en cada olivar, en Cosechas y Liquidaciones.',
+    'Lo que os cobran junto (una factura) se registra aquí. Los kg van por olivar en Cosechas; las ventas conjuntas (también a trozos) en Ventas.',
 );
 ?>
 

@@ -7,7 +7,7 @@ require_once __DIR__ . '/layout.php';
 
 $pagina = (string) ($_GET['p'] ?? 'olivares');
 $permitidas = [
-    'olivares', 'resumen', 'gastos', 'gastos_comunes', 'cosechas', 'liquidaciones',
+    'olivares', 'resumen', 'gastos', 'gastos_comunes', 'cosechas', 'liquidaciones', 'liquidaciones_comunes',
     'login', 'instalador', 'admin', 'logout',
 ];
 

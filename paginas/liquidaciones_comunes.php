@@ -1,0 +1,255 @@
+<?php
+
+$usuarioId = (string) $_SESSION['usuario_id'];
+$misOlivares = explotacionesDelUsuario($usuarioId);
+$ejercicios = ejerciciosConCosechaParaUsuario($usuarioId);
+
+if (count($misOlivares) === 0) {
+    iniciarPagina('Ventas', 'liquidaciones_comunes');
+    cabeceraPagina('Ventas', 'Registra las ventas de aceituna o aceite.');
+    ?>
+    <section class="tarjeta vacio">
+        <p><strong>Aún no tienes olivares asignados</strong></p>
+        <p><a href="<?= esc(url('olivares')) ?>">Volver a olivares</a></p>
+    </section>
+    <?php
+    cerrarPagina();
+    return;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $accion = $_POST['accion'] ?? '';
+
+    try {
+        if ($accion === 'borrar') {
+            if (!borrarLiquidacionComun((string) ($_POST['id'] ?? ''), $usuarioId)) {
+                throw new RuntimeException('No se pudo borrar.');
+            }
+            ponerMensaje('ok', 'Venta borrada.');
+            redirigir(url('liquidaciones_comunes'));
+        }
+
+        $anio = (int) ($_POST['anio'] ?? 0);
+        $kilos = (float) ($_POST['kilos'] ?? 0);
+        $precioPorKilo = (float) ($_POST['precioPorKilo'] ?? 0);
+        $fecha = (string) ($_POST['fecha'] ?? '');
+        $notas = trim((string) ($_POST['notas'] ?? ''));
+        $marcados = $_POST['olivares'] ?? [];
+        if (!is_array($marcados)) {
+            $marcados = [];
+        }
+        $olivarIds = array_values(array_unique(array_map('strval', $marcados)));
+
+        if ($anio < 2000 || $kilos <= 0 || $precioPorKilo <= 0 || $fecha === '') {
+            throw new RuntimeException('Ejercicio, kilos, precio y fecha son obligatorios.');
+        }
+
+        $registro = [
+            'anio' => $anio,
+            'kilos' => $kilos,
+            'precioPorKilo' => $precioPorKilo,
+            'fecha' => $fecha,
+            'notas' => $notas !== '' ? $notas : null,
+            'olivarIds' => $olivarIds,
+        ];
+
+        if ($accion === 'guardar' && !empty($_POST['id'])) {
+            $registro['id'] = (string) $_POST['id'];
+        }
+
+        guardarLiquidacionComun($registro, $usuarioId);
+        ponerMensaje('ok', !empty($registro['id']) ? 'Venta actualizada.' : 'Venta registrada.');
+        redirigir(url('liquidaciones_comunes'));
+    } catch (Throwable $e) {
+        ponerMensaje('error', $e->getMessage());
+        redirigir(!empty($_POST['id']) ? url('liquidaciones_comunes', ['editar' => (string) $_POST['id']]) : url('liquidaciones_comunes'));
+    }
+}
+
+$ventas = liquidacionesComunesVisiblesParaUsuario($usuarioId);
+$editando = null;
+if (!empty($_GET['editar'])) {
+    $editando = buscarLiquidacionComun((string) $_GET['editar'], $usuarioId);
+}
+
+$hoy = date('Y-m-d');
+$olivaresMarcados = $editando !== null
+    ? $editando['olivarIds']
+    : array_column($misOlivares, 'id');
+$anioForm = $editando !== null
+    ? (int) $editando['anio']
+    : ($ejercicios[0] ?? (int) date('Y'));
+
+$formulario = [
+    'anio' => (string) $anioForm,
+    'kilos' => $editando !== null ? (string) $editando['kilos'] : '',
+    'precioPorKilo' => $editando !== null ? (string) $editando['precioPorKilo'] : '',
+    'fecha' => ($editando !== null ? substr($editando['fecha'], 0, 10) : null) ?? $hoy,
+    'notas' => $editando !== null ? ($editando['notas'] ?? '') : '',
+];
+
+$excluirId = $editando['id'] ?? null;
+$kilosDisponibles = kilosDisponiblesVentaComun($anioForm, $olivaresMarcados, $excluirId);
+$kilosPool = kilosCosechaPoolEjercicio($anioForm, $olivaresMarcados);
+$kilosVendidos = $kilosPool - $kilosDisponibles;
+
+$kilosForm = (float) ($formulario['kilos'] ?: 0);
+$precioForm = (float) ($formulario['precioPorKilo'] ?: 0);
+$importePreview = ($kilosForm > 0 && $precioForm > 0) ? $kilosForm * $precioForm : null;
+
+$nombresOlivar = [];
+foreach ($misOlivares as $o) {
+    $nombresOlivar[(string) $o['id']] = (string) $o['nombre'];
+}
+
+$totalIngresos = 0.0;
+foreach ($ventas as $v) {
+    $totalIngresos += ingresoDeLiquidacion($v);
+}
+
+iniciarPagina('Ventas', 'liquidaciones_comunes');
+cabeceraPagina(
+    'Ventas',
+    'Los kg se registran por olivar (Cosechas), pero se venden juntos. Puedes liquidar poco a poco: 200 kg hoy y el resto cuando queráis.',
+);
+?>
+
+<?php if (count($ejercicios) === 0): ?>
+    <section class="tarjeta vacio">
+        <p>Primero registra las <strong>cosechas</strong> (kg por olivar) en cada olivar antes de vender.</p>
+        <p><a href="<?= esc(url('olivares')) ?>">Ir a mis olivares</a></p>
+    </section>
+<?php else: ?>
+
+<div class="rejilla-dos-columnas">
+    <section class="tarjeta">
+        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar venta' : 'Nueva venta' ?></h3>
+        <form method="post" action="<?= esc(url('liquidaciones_comunes')) ?>">
+            <input type="hidden" name="accion" value="guardar">
+            <?php if ($editando): ?>
+                <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
+            <?php endif; ?>
+
+            <label class="campo">
+                <span>Ejercicio (campaña)</span>
+                <select name="anio" required>
+                    <?php foreach ($ejercicios as $ej): ?>
+                        <option value="<?= (int) $ej ?>" <?= $formulario['anio'] === (string) $ej ? 'selected' : '' ?>>
+                            <?= (int) $ej ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+
+            <fieldset class="campo" style="border:none;padding:0;margin:1rem 0">
+                <legend class="ayuda-estadistica" style="margin-bottom:0.5rem">Olivares que se venden juntos</legend>
+                <?php foreach ($misOlivares as $olivar): ?>
+                    <label style="display:block;margin:0.35rem 0">
+                        <input type="checkbox" name="olivares[]" value="<?= esc($olivar['id']) ?>"
+                            <?= in_array((string) $olivar['id'], $olivaresMarcados, true) ? 'checked' : '' ?>>
+                        <?= esc($olivar['nombre']) ?>
+                    </label>
+                <?php endforeach; ?>
+            </fieldset>
+
+            <p class="ayuda-estadistica">
+                Pool <?= (int) $anioForm ?>:
+                <strong><?= esc(formatearKg($kilosPool)) ?></strong> en cosecha ·
+                <span class="importe-positivo"><?= esc(formatearKg($kilosVendidos)) ?> vendidos</span> ·
+                <span class="texto-tierra"><?= esc(formatearKg($kilosDisponibles)) ?> disponibles</span>
+            </p>
+
+            <div class="rejilla-campos">
+                <label class="campo">
+                    <span>Kilos de esta venta</span>
+                    <input type="number" name="kilos" min="1" step="1" required
+                        <?= $kilosDisponibles > 0 ? 'max="' . (int) $kilosDisponibles . '"' : '' ?>
+                        value="<?= esc($formulario['kilos']) ?>"
+                        placeholder="Ej. 200">
+                </label>
+                <label class="campo">
+                    <span>Precio por kg (€)</span>
+                    <input type="number" name="precioPorKilo" min="0.01" step="0.01" required
+                        value="<?= esc($formulario['precioPorKilo']) ?>">
+                </label>
+            </div>
+            <small class="ayuda-estadistica">Cada venta descuenta del total conjunto; el resto queda pendiente para otra venta.</small>
+
+            <?php if ($importePreview !== null): ?>
+                <p class="preview-ingreso">
+                    Ingreso de esta venta: <strong><?= esc(formatearEuro($importePreview)) ?></strong>
+                </p>
+            <?php endif; ?>
+
+            <label class="campo">
+                <span>Fecha de venta</span>
+                <input type="date" name="fecha" required value="<?= esc($formulario['fecha']) ?>">
+            </label>
+
+            <label class="campo">
+                <span>Notas (opcional)</span>
+                <textarea name="notas" rows="2"><?= esc($formulario['notas']) ?></textarea>
+            </label>
+
+            <div class="fila-botones">
+                <button type="submit" class="boton boton-primario">
+                    <?= $editando ? 'Guardar cambios' : 'Registrar venta' ?>
+                </button>
+                <?php if ($editando): ?>
+                    <a href="<?= esc(url('liquidaciones_comunes')) ?>" class="boton boton-secundario">Cancelar</a>
+                <?php endif; ?>
+            </div>
+        </form>
+    </section>
+
+    <section class="tarjeta">
+        <div class="cabecera-tarjeta">
+            <h3 class="titulo-tarjeta">Historial de ventas</h3>
+            <span class="importe-positivo">Total: <?= esc(formatearEuro($totalIngresos)) ?></span>
+        </div>
+
+        <?php if (count($ventas) === 0): ?>
+            <p class="ayuda-estadistica">Aún no hay ventas registradas.</p>
+        <?php else: ?>
+            <ul class="lista-registros">
+                <?php foreach ($ventas as $venta): ?>
+                    <li>
+                        <div>
+                            <strong>
+                                <?= (int) $venta['anio'] ?> ·
+                                <?= esc(formatearKg((float) $venta['kilos'])) ?> a
+                                <?= esc(formatearEuro((float) $venta['precioPorKilo'])) ?>/kg
+                            </strong>
+                            <p class="ayuda-estadistica">
+                                <?= esc(formatearFecha($venta['fecha'])) ?> ·
+                                <?= esc(formatearEuro(ingresoDeLiquidacion($venta))) ?>
+                            </p>
+                            <p class="ayuda-estadistica">
+                                Olivares:
+                                <?php
+                                $nombres = array_map(
+                                    fn ($oid) => $nombresOlivar[$oid] ?? $oid,
+                                    $venta['olivarIds'],
+                                );
+                                echo esc(implode(', ', $nombres));
+                                ?>
+                            </p>
+                        </div>
+                        <div>
+                            <a href="<?= esc(url('liquidaciones_comunes', ['editar' => $venta['id']])) ?>" class="enlace-accion">Editar</a>
+                            <form method="post" action="<?= esc(url('liquidaciones_comunes')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar esta venta?')">
+                                <input type="hidden" name="accion" value="borrar">
+                                <input type="hidden" name="id" value="<?= esc($venta['id']) ?>">
+                                <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
+                            </form>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+    </section>
+</div>
+
+<?php endif; ?>
+
+<?php cerrarPagina(); ?>

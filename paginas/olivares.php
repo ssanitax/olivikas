@@ -29,7 +29,7 @@ $esAdmin = !empty($_SESSION['es_admin']);
 iniciarPagina('Olivares', 'olivares');
 cabeceraPagina(
     'Mis olivares',
-    'Los kg van por olivar (Cosechas dentro de cada uno). Lo que os cobran junto va en Facturas comunes.',
+    'Kg por olivar en Cosechas; se venden juntos en Ventas (poco a poco si hace falta). Facturas comunes en su menú.',
 );
 selectorVistaBalance('olivares');
 ?>
@@ -85,18 +85,28 @@ selectorVistaBalance('olivares');
                         <th>Tu %</th>
                         <th><?= $soloMiParte ? 'Tu beneficio' : 'Beneficio total' ?></th>
                         <th>Kg pend.</th>
+                        <th>Mapa</th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($olivares as $olivar): ?>
                         <tr>
-                            <td><strong><?= esc($olivar['nombre']) ?></strong></td>
+                            <td>
+                                <strong><?= esc($olivar['nombre']) ?></strong>
+                            </td>
                             <td class="texto-tierra"><?= (int) $olivar['participacion'] ?> %</td>
                             <td class="<?= ($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio']) >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
                                 <?= esc(formatearEuro($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio'])) ?>
                             </td>
                             <td><?= esc(formatearKg($olivar['kilosPendientes'])) ?></td>
+                            <td>
+                                <?php if (!empty($olivar['enlaceCartografia'])): ?>
+                                    <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-accion" target="_blank" rel="noopener noreferrer">Cartografía</a>
+                                <?php else: ?>
+                                    <span class="texto-tierra">—</span>
+                                <?php endif; ?>
+                            </td>
                             <td>
                                 <form method="post" class="formulario-inline">
                                     <input type="hidden" name="accion" value="entrar_olivar">
@@ -119,6 +129,9 @@ selectorVistaBalance('olivares');
                     <span class="etiqueta-activo">Activo</span>
                 <?php endif; ?>
                 <h3 class="nombre-olivar"><?= esc($olivar['nombre']) ?></h3>
+                <?php if (!empty($olivar['enlaceCartografia'])): ?>
+                    <p><a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-cartografia" target="_blank" rel="noopener noreferrer">Ver cartografía</a></p>
+                <?php endif; ?>
                 <?php if ($olivar['compartido']): ?>
                     <p class="ayuda-estadistica">Compartido · tu parte <?= (int) $olivar['participacion'] ?> %</p>
                 <?php endif; ?>

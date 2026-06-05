@@ -36,6 +36,7 @@ CREATE TABLE usuarios (
 CREATE TABLE explotaciones (
     id CHAR(32) NOT NULL PRIMARY KEY,
     nombre VARCHAR(255) NOT NULL,
+    enlace_cartografia VARCHAR(1000) NULL,
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -87,16 +88,27 @@ CREATE TABLE cosechas (
 
 CREATE TABLE liquidaciones (
     id CHAR(32) NOT NULL PRIMARY KEY,
-    explotacion_id CHAR(32) NOT NULL,
-    cosecha_id CHAR(32) NOT NULL,
+    explotacion_id CHAR(32) NULL,
+    cosecha_id CHAR(32) NULL,
+    anio SMALLINT NULL,
     kilos DECIMAL(12,2) NOT NULL,
     precio_por_kilo DECIMAL(12,4) NOT NULL,
     fecha DATE NOT NULL,
     notas TEXT NULL,
     KEY idx_liquidaciones_explotacion (explotacion_id),
     KEY idx_liquidaciones_cosecha (cosecha_id),
+    KEY idx_liquidaciones_anio (anio),
     CONSTRAINT fk_liquidaciones_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE,
     CONSTRAINT fk_liquidaciones_cosecha FOREIGN KEY (cosecha_id) REFERENCES cosechas (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE liquidacion_olivares (
+    liquidacion_id CHAR(32) NOT NULL,
+    explotacion_id CHAR(32) NOT NULL,
+    PRIMARY KEY (liquidacion_id, explotacion_id),
+    KEY idx_lo_explotacion (explotacion_id),
+    CONSTRAINT fk_lo_liquidacion FOREIGN KEY (liquidacion_id) REFERENCES liquidaciones (id) ON DELETE CASCADE,
+    CONSTRAINT fk_lo_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

@@ -127,6 +127,7 @@ function inicializarEsquema(PDO $bd): void
         CREATE TABLE IF NOT EXISTS explotaciones (
             id CHAR(32) NOT NULL PRIMARY KEY,
             nombre VARCHAR(255) NOT NULL,
+            enlace_cartografia VARCHAR(1000) NULL,
             creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -178,20 +179,65 @@ function inicializarEsquema(PDO $bd): void
 
         CREATE TABLE IF NOT EXISTS liquidaciones (
             id CHAR(32) NOT NULL PRIMARY KEY,
-            explotacion_id CHAR(32) NOT NULL,
-            cosecha_id CHAR(32) NOT NULL,
+            explotacion_id CHAR(32) NULL,
+            cosecha_id CHAR(32) NULL,
+            anio SMALLINT NULL,
             kilos DECIMAL(12,2) NOT NULL,
             precio_por_kilo DECIMAL(12,4) NOT NULL,
             fecha DATE NOT NULL,
             notas TEXT NULL,
             KEY idx_liquidaciones_explotacion (explotacion_id),
             KEY idx_liquidaciones_cosecha (cosecha_id),
+            KEY idx_liquidaciones_anio (anio),
             CONSTRAINT fk_liquidaciones_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE,
             CONSTRAINT fk_liquidaciones_cosecha FOREIGN KEY (cosecha_id) REFERENCES cosechas (id) ON DELETE RESTRICT
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+        CREATE TABLE IF NOT EXISTS liquidacion_olivares (
+            liquidacion_id CHAR(32) NOT NULL,
+            explotacion_id CHAR(32) NOT NULL,
+            PRIMARY KEY (liquidacion_id, explotacion_id),
+            KEY idx_lo_explotacion (explotacion_id),
+            CONSTRAINT fk_lo_liquidacion FOREIGN KEY (liquidacion_id) REFERENCES liquidaciones (id) ON DELETE CASCADE,
+            CONSTRAINT fk_lo_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     SQL);
 
     migrarGastosComunes($bd);
+    migrarVentasComunes($bd);
+    migrarCartografiaOlivar($bd);
+}
+
+function migrarCartografiaOlivar(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'enlace_cartografia'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE explotaciones ADD COLUMN enlace_cartografia VARCHAR(1000) NULL AFTER nombre');
+}
+
+function migrarVentasComunes(PDO $bd): void
+{
+    $tieneAnio = $bd->query("SHOW COLUMNS FROM liquidaciones LIKE 'anio'")->fetch();
+    if ($tieneAnio) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE liquidaciones MODIFY explotacion_id CHAR(32) NULL');
+    $bd->exec('ALTER TABLE liquidaciones MODIFY cosecha_id CHAR(32) NULL');
+    $bd->exec('ALTER TABLE liquidaciones ADD COLUMN anio SMALLINT NULL AFTER cosecha_id');
+    $bd->exec(<<<'SQL'
+        CREATE TABLE IF NOT EXISTS liquidacion_olivares (
+            liquidacion_id CHAR(32) NOT NULL,
+            explotacion_id CHAR(32) NOT NULL,
+            PRIMARY KEY (liquidacion_id, explotacion_id),
+            KEY idx_lo_explotacion (explotacion_id),
+            CONSTRAINT fk_lo_liquidacion FOREIGN KEY (liquidacion_id) REFERENCES liquidaciones (id) ON DELETE CASCADE,
+            CONSTRAINT fk_lo_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    SQL);
 }
 
 function migrarGastosComunes(PDO $bd): void
@@ -338,7 +384,7 @@ function explotacionActiva(): ?array
     }
 
     $bd = obtenerConexion();
-    $stmt = $bd->prepare('SELECT id, nombre FROM explotaciones WHERE id = ?');
+    $stmt = $bd->prepare('SELECT id, nombre, enlace_cartografia FROM explotaciones WHERE id = ?');
     $stmt->execute([$_SESSION['explotacion_id']]);
     $fila = $stmt->fetch();
     if (!$fila) {
@@ -352,7 +398,7 @@ function explotacionesDelUsuario(string $usuarioId): array
 {
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT e.id, e.nombre, ue.participacion
+        'SELECT e.id, e.nombre, e.enlace_cartografia, ue.participacion
          FROM explotaciones e
          INNER JOIN usuario_explotacion ue ON ue.explotacion_id = e.id
          WHERE ue.usuario_id = ?
@@ -493,12 +539,32 @@ function crearUsuario(
     return $id;
 }
 
-function crearExplotacion(string $nombre): string
+function normalizarEnlaceCartografia(string $url): ?string
+{
+    $url = trim($url);
+    if ($url === '') {
+        return null;
+    }
+    if (!preg_match('#^https?://#i', $url)) {
+        $url = 'https://' . $url;
+    }
+    if (!filter_var($url, FILTER_VALIDATE_URL)) {
+        throw new RuntimeException('El enlace de cartografía no es válido.');
+    }
+
+    return $url;
+}
+
+function crearExplotacion(string $nombre, ?string $enlaceCartografia = null): string
 {
     $bd = obtenerConexion();
     $id = generarId();
-    $bd->prepare('INSERT INTO explotaciones (id, nombre) VALUES (?, ?)')
-        ->execute([$id, trim($nombre)]);
+    $enlace = ($enlaceCartografia !== null && trim($enlaceCartografia) !== '')
+        ? normalizarEnlaceCartografia($enlaceCartografia)
+        : null;
+    $bd->prepare(
+        'INSERT INTO explotaciones (id, nombre, enlace_cartografia) VALUES (?, ?, ?)',
+    )->execute([$id, trim($nombre), $enlace]);
 
     return $id;
 }
@@ -513,6 +579,23 @@ function renombrarExplotacion(string $explotacionId, string $nombre): void
     $bd = obtenerConexion();
     $stmt = $bd->prepare('UPDATE explotaciones SET nombre = ? WHERE id = ?');
     $stmt->execute([$nombre, $explotacionId]);
+    if ($stmt->rowCount() === 0) {
+        $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
+        $existe->execute([$explotacionId]);
+        if (!$existe->fetch()) {
+            throw new RuntimeException('Olivar no encontrado.');
+        }
+    }
+}
+
+function actualizarCartografiaOlivar(string $explotacionId, string $enlaceCartografia): void
+{
+    $enlace = trim($enlaceCartografia) === ''
+        ? null
+        : normalizarEnlaceCartografia($enlaceCartografia);
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('UPDATE explotaciones SET enlace_cartografia = ? WHERE id = ?');
+    $stmt->execute([$enlace, $explotacionId]);
     if ($stmt->rowCount() === 0) {
         $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
         $existe->execute([$explotacionId]);
@@ -587,7 +670,9 @@ function listarExplotaciones(): array
 {
     $bd = obtenerConexion();
 
-    return $bd->query('SELECT id, nombre FROM explotaciones ORDER BY nombre')->fetchAll();
+    return $bd->query(
+        'SELECT id, nombre, enlace_cartografia FROM explotaciones ORDER BY nombre',
+    )->fetchAll();
 }
 
 function miembrosDeExplotacion(string $explotacionId): array
@@ -622,7 +707,7 @@ function entrarOlivar(string $explotacionId): void
  *
  * @param list<array{usuario_id: string, participacion: float}> $propietarios
  */
-function crearOlivarComoAdmin(string $nombre, array $propietarios): string
+function crearOlivarComoAdmin(string $nombre, array $propietarios, ?string $enlaceCartografia = null): string
 {
     $nombre = trim($nombre);
     if ($nombre === '') {
@@ -632,7 +717,7 @@ function crearOlivarComoAdmin(string $nombre, array $propietarios): string
         throw new RuntimeException('Marca al menos un usuario con acceso al olivar.');
     }
 
-    $id = crearExplotacion($nombre);
+    $id = crearExplotacion($nombre, $enlaceCartografia);
     foreach ($propietarios as $propietario) {
         if (empty($propietario['usuario_id'])) {
             continue;
@@ -770,6 +855,7 @@ function olivaresConResumenParaUsuario(string $usuarioId, bool $soloMiParte = fa
         $resultado[] = [
             'id' => $olivar['id'],
             'nombre' => $olivar['nombre'],
+            'enlaceCartografia' => $olivar['enlace_cartografia'] ?? null,
             'participacion' => $pct,
             'beneficio' => $beneficio,
             'beneficioMio' => parteCorrespondiente($beneficio, $pct),
@@ -1001,16 +1087,306 @@ function filaACosecha(array $fila): array
     ];
 }
 
-function filaALiquidacion(array $fila): array
+function filaALiquidacion(array $fila, array $olivarIds = []): array
 {
+    $esComun = ($fila['explotacion_id'] ?? null) === null || ($fila['explotacion_id'] ?? '') === '';
+
     return [
         'id' => $fila['id'],
-        'cosechaId' => $fila['cosecha_id'],
+        'cosechaId' => $fila['cosecha_id'] ?? null,
+        'anio' => isset($fila['anio']) ? (int) $fila['anio'] : null,
         'kilos' => (float) $fila['kilos'],
         'precioPorKilo' => (float) $fila['precio_por_kilo'],
         'fecha' => $fila['fecha'],
         'notas' => $fila['notas'],
+        'esComun' => $esComun,
+        'olivarIds' => $olivarIds,
+        'kilosTotalesComun' => $esComun ? (float) $fila['kilos'] : null,
     ];
+}
+
+/** @param list<string> $olivarIds */
+function olivaresCoinciden(array $olivarIds, array $otrosIds): bool
+{
+    $a = array_values($olivarIds);
+    $b = array_values($otrosIds);
+    sort($a);
+    sort($b);
+
+    return $a === $b;
+}
+
+/** @return list<string> */
+function olivarIdsDeLiquidacionComun(string $liquidacionId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT explotacion_id FROM liquidacion_olivares WHERE liquidacion_id = ? ORDER BY explotacion_id',
+    );
+    $stmt->execute([$liquidacionId]);
+
+    return array_column($stmt->fetchAll(), 'explotacion_id');
+}
+
+/** @param list<string> $olivarIds */
+function validarOlivaresParaVentaComun(string $usuarioId, array $olivarIds): void
+{
+    if (count($olivarIds) === 0) {
+        throw new RuntimeException('Marca al menos un olivar en la venta.');
+    }
+    foreach ($olivarIds as $olivarId) {
+        if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
+            throw new RuntimeException('No tienes acceso a uno de los olivares seleccionados.');
+        }
+    }
+}
+
+/** @param list<string> $olivarIds */
+function kilosCosechaPoolEjercicio(int $anio, array $olivarIds): float
+{
+    $total = 0.0;
+    foreach ($olivarIds as $olivarId) {
+        foreach (leerAlmacenDe($olivarId)['cosechas'] as $cosecha) {
+            if ((int) $cosecha['anio'] === $anio) {
+                $total += (float) $cosecha['kilos'];
+                break;
+            }
+        }
+    }
+
+    return $total;
+}
+
+/** @param list<string> $olivarIds */
+function kilosVendidosPoolEjercicio(int $anio, array $olivarIds, ?string $excluirId = null): float
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->query(
+        'SELECT id, anio, kilos FROM liquidaciones WHERE explotacion_id IS NULL AND anio IS NOT NULL',
+    );
+    $vendidos = 0.0;
+    foreach ($stmt->fetchAll() as $fila) {
+        if ((int) $fila['anio'] !== $anio) {
+            continue;
+        }
+        if ($excluirId !== null && (string) $fila['id'] === $excluirId) {
+            continue;
+        }
+        $ids = olivarIdsDeLiquidacionComun((string) $fila['id']);
+        if (olivaresCoinciden($olivarIds, $ids)) {
+            $vendidos += (float) $fila['kilos'];
+        }
+    }
+
+    return $vendidos;
+}
+
+/** @param list<string> $olivarIds */
+function kilosDisponiblesVentaComun(int $anio, array $olivarIds, ?string $excluirId = null): float
+{
+    $pool = kilosCosechaPoolEjercicio($anio, $olivarIds);
+    if ($pool <= 0) {
+        return 0.0;
+    }
+
+    return max(0.0, $pool - kilosVendidosPoolEjercicio($anio, $olivarIds, $excluirId));
+}
+
+function kilosLiquidacionComunEnOlivar(array $liquidacionComun, string $explotacionId): float
+{
+    if (empty($liquidacionComun['esComun']) || !in_array($explotacionId, $liquidacionComun['olivarIds'], true)) {
+        return 0.0;
+    }
+
+    $anio = (int) $liquidacionComun['anio'];
+    $olivares = $liquidacionComun['olivarIds'];
+    $kilosPorOlivar = [];
+    $sumaKilos = 0.0;
+    foreach ($olivares as $oid) {
+        $kg = 0.0;
+        foreach (leerAlmacenDe($oid)['cosechas'] as $cosecha) {
+            if ((int) $cosecha['anio'] === $anio) {
+                $kg = (float) $cosecha['kilos'];
+                break;
+            }
+        }
+        $kilosPorOlivar[$oid] = $kg;
+        $sumaKilos += $kg;
+    }
+
+    $importeKilos = (float) $liquidacionComun['kilos'];
+    if ($sumaKilos <= 0) {
+        return $importeKilos / count($olivares);
+    }
+
+    return $importeKilos * ($kilosPorOlivar[$explotacionId] / $sumaKilos);
+}
+
+/** @return list<array> */
+function partesLiquidacionesComunesEnOlivar(string $explotacionId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT l.* FROM liquidaciones l
+         INNER JOIN liquidacion_olivares lo ON lo.liquidacion_id = l.id
+         WHERE l.explotacion_id IS NULL AND lo.explotacion_id = ?
+         ORDER BY l.fecha DESC',
+    );
+    $stmt->execute([$explotacionId]);
+    $partes = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $liquidacion = filaALiquidacion($fila, olivarIdsDeLiquidacionComun((string) $fila['id']));
+        $parteKilos = kilosLiquidacionComunEnOlivar($liquidacion, $explotacionId);
+        if ($parteKilos <= 0) {
+            continue;
+        }
+        $partes[] = [
+            'id' => $liquidacion['id'] . '-parte',
+            'liquidacionComunId' => $liquidacion['id'],
+            'cosechaId' => null,
+            'anio' => (int) $liquidacion['anio'],
+            'kilos' => $parteKilos,
+            'precioPorKilo' => (float) $liquidacion['precioPorKilo'],
+            'fecha' => $liquidacion['fecha'],
+            'notas' => $liquidacion['notas'],
+            'esComun' => true,
+            'esParteComun' => true,
+            'kilosTotalesComun' => (float) $liquidacion['kilos'],
+            'olivarIds' => $liquidacion['olivarIds'],
+        ];
+    }
+
+    return $partes;
+}
+
+/** @return list<array> */
+function liquidacionesComunesVisiblesParaUsuario(string $usuarioId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT DISTINCT l.*
+         FROM liquidaciones l
+         INNER JOIN liquidacion_olivares lo ON lo.liquidacion_id = l.id
+         INNER JOIN usuario_explotacion ue ON ue.explotacion_id = lo.explotacion_id
+         WHERE l.explotacion_id IS NULL AND ue.usuario_id = ?
+         ORDER BY l.fecha DESC',
+    );
+    $stmt->execute([$usuarioId]);
+    $resultado = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $resultado[] = filaALiquidacion($fila, olivarIdsDeLiquidacionComun((string) $fila['id']));
+    }
+
+    return $resultado;
+}
+
+function buscarLiquidacionComun(string $id, string $usuarioId): ?array
+{
+    foreach (liquidacionesComunesVisiblesParaUsuario($usuarioId) as $liquidacion) {
+        if ($liquidacion['id'] === $id) {
+            return $liquidacion;
+        }
+    }
+
+    return null;
+}
+
+/** @return list<int> */
+function ejerciciosConCosechaParaUsuario(string $usuarioId): array
+{
+    $anios = [];
+    foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        foreach (leerAlmacenDe((string) $olivar['id'])['cosechas'] as $cosecha) {
+            $anios[(int) $cosecha['anio']] = true;
+        }
+    }
+    $lista = array_keys($anios);
+    rsort($lista);
+
+    return $lista;
+}
+
+/** @param list<string> $olivarIds */
+function guardarOlivaresDeLiquidacionComun(string $liquidacionId, array $olivarIds): void
+{
+    $bd = obtenerConexion();
+    $bd->prepare('DELETE FROM liquidacion_olivares WHERE liquidacion_id = ?')->execute([$liquidacionId]);
+    $stmt = $bd->prepare(
+        'INSERT INTO liquidacion_olivares (liquidacion_id, explotacion_id) VALUES (?, ?)',
+    );
+    foreach ($olivarIds as $olivarId) {
+        $stmt->execute([$liquidacionId, $olivarId]);
+    }
+}
+
+/**
+ * @param array{anio: int, kilos: float, precioPorKilo: float, fecha: string, notas?: ?string, olivarIds: list<string>, id?: string} $liquidacion
+ */
+function guardarLiquidacionComun(array $liquidacion, string $usuarioId): void
+{
+    validarOlivaresParaVentaComun($usuarioId, $liquidacion['olivarIds']);
+    $anio = (int) $liquidacion['anio'];
+    if (kilosCosechaPoolEjercicio($anio, $liquidacion['olivarIds']) <= 0) {
+        throw new RuntimeException('No hay cosecha registrada para ese ejercicio en los olivares elegidos.');
+    }
+
+    $excluir = !empty($liquidacion['id']) ? (string) $liquidacion['id'] : null;
+    $disponibles = kilosDisponiblesVentaComun($anio, $liquidacion['olivarIds'], $excluir);
+    if ((float) $liquidacion['kilos'] > $disponibles + 0.001) {
+        throw new RuntimeException(sprintf(
+            'Solo quedan %s kg por vender en el ejercicio %d (venta conjunta).',
+            number_format($disponibles, 0, ',', '.'),
+            $anio,
+        ));
+    }
+
+    $bd = obtenerConexion();
+    if (!empty($liquidacion['id'])) {
+        $existente = buscarLiquidacionComun((string) $liquidacion['id'], $usuarioId);
+        if ($existente === null) {
+            throw new RuntimeException('Venta conjunta no encontrada.');
+        }
+        $bd->prepare(
+            'UPDATE liquidaciones SET anio = ?, kilos = ?, precio_por_kilo = ?, fecha = ?, notas = ?
+             WHERE id = ? AND explotacion_id IS NULL',
+        )->execute([
+            $anio,
+            $liquidacion['kilos'],
+            $liquidacion['precioPorKilo'],
+            $liquidacion['fecha'],
+            $liquidacion['notas'] ?? null,
+            $liquidacion['id'],
+        ]);
+        guardarOlivaresDeLiquidacionComun((string) $liquidacion['id'], $liquidacion['olivarIds']);
+
+        return;
+    }
+
+    $id = generarId();
+    $bd->prepare(
+        'INSERT INTO liquidaciones (id, explotacion_id, cosecha_id, anio, kilos, precio_por_kilo, fecha, notas)
+         VALUES (?, NULL, NULL, ?, ?, ?, ?, ?)',
+    )->execute([
+        $id,
+        $anio,
+        $liquidacion['kilos'],
+        $liquidacion['precioPorKilo'],
+        $liquidacion['fecha'],
+        $liquidacion['notas'] ?? null,
+    ]);
+    guardarOlivaresDeLiquidacionComun($id, $liquidacion['olivarIds']);
+}
+
+function borrarLiquidacionComun(string $id, string $usuarioId): bool
+{
+    if (buscarLiquidacionComun($id, $usuarioId) === null) {
+        return false;
+    }
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('DELETE FROM liquidaciones WHERE id = ? AND explotacion_id IS NULL');
+    $stmt->execute([$id]);
+
+    return $stmt->rowCount() > 0;
 }
 
 /** @return array{gastos: array, cosechas: array, liquidaciones: array} */
@@ -1040,6 +1416,11 @@ function leerAlmacenDe(string $explotacionId): array
     );
     $stmtLiq->execute([$explotacionId]);
     $liquidaciones = array_map('filaALiquidacion', $stmtLiq->fetchAll());
+    $liquidaciones = array_merge($liquidaciones, partesLiquidacionesComunesEnOlivar($explotacionId));
+    usort(
+        $liquidaciones,
+        fn ($a, $b) => strcmp((string) $b['fecha'], (string) $a['fecha']),
+    );
 
     return [
         'gastos' => $gastos,
@@ -1253,6 +1634,21 @@ function borrarCosecha(string $id): bool
         );
     }
 
+    $cosecha = buscarCosecha($id);
+    if ($cosecha !== null) {
+        $stmt = $bd->prepare(
+            'SELECT 1 FROM liquidaciones l
+             INNER JOIN liquidacion_olivares lo ON lo.liquidacion_id = l.id
+             WHERE l.explotacion_id IS NULL AND l.anio = ? AND lo.explotacion_id = ?',
+        );
+        $stmt->execute([(int) $cosecha['anio'], $explotacionId]);
+        if ($stmt->fetch()) {
+            throw new RuntimeException(
+                'No se puede borrar: hay ventas conjuntas de ese ejercicio',
+            );
+        }
+    }
+
     $stmt = $bd->prepare('DELETE FROM cosechas WHERE id = ? AND explotacion_id = ?');
     $stmt->execute([$id, $explotacionId]);
 
@@ -1406,8 +1802,8 @@ function buscarLiquidacion(string $id, ?array $almacen = null): ?array
 {
     if ($almacen !== null) {
         foreach ($almacen['liquidaciones'] as $liquidacion) {
-            if ($liquidacion['id'] === $id) {
-                return $liquidacion;
+            if ($liquidacion['id'] === $id || ($liquidacion['liquidacionComunId'] ?? '') === $id) {
+                return !empty($liquidacion['esParteComun']) ? null : $liquidacion;
             }
         }
 
@@ -1481,9 +1877,15 @@ function calcularResumen(array $almacen): array
         $anios[ejercicioDeFechaGasto($gasto['fecha'], $almacen['cosechas'])] = true;
     }
     foreach ($almacen['liquidaciones'] as $liquidacion) {
-        $cosecha = buscarCosecha($liquidacion['cosechaId'], $almacen);
+        if (!empty($liquidacion['esParteComun'])) {
+            $anios[(int) ($liquidacion['anio'] ?? 0)] = true;
+            continue;
+        }
+        $cosecha = buscarCosecha((string) ($liquidacion['cosechaId'] ?? ''), $almacen);
         if ($cosecha !== null) {
             $anios[(int) $cosecha['anio']] = true;
+        } elseif (!empty($liquidacion['anio'])) {
+            $anios[(int) $liquidacion['anio']] = true;
         } else {
             $anios[(int) date('Y', strtotime($liquidacion['fecha']))] = true;
         }
@@ -1552,21 +1954,21 @@ function resumenDeAnio(int $anio, array $almacen): array
 
 function liquidacionesDeCosecha(int $anio, array $almacen): array
 {
-    $cosecha = null;
-    foreach ($almacen['cosechas'] as $c) {
-        if ((int) $c['anio'] === $anio) {
-            $cosecha = $c;
-            break;
+    $resultado = [];
+    foreach ($almacen['liquidaciones'] as $liquidacion) {
+        if (!empty($liquidacion['esParteComun'])) {
+            if ((int) ($liquidacion['anio'] ?? 0) === $anio) {
+                $resultado[] = $liquidacion;
+            }
+            continue;
+        }
+        $cosecha = buscarCosecha((string) ($liquidacion['cosechaId'] ?? ''), $almacen);
+        if ($cosecha !== null && (int) $cosecha['anio'] === $anio) {
+            $resultado[] = $liquidacion;
         }
     }
-    if ($cosecha === null) {
-        return [];
-    }
 
-    return array_values(array_filter(
-        $almacen['liquidaciones'],
-        fn ($l) => $l['cosechaId'] === $cosecha['id'],
-    ));
+    return $resultado;
 }
 
 function gastosDeAnio(int $anio, array $almacen): array
@@ -1592,13 +1994,21 @@ function kilosPendientesCosecha(array $cosecha, array $liquidaciones, ?string $e
 {
     $liquidados = 0.0;
     foreach ($liquidaciones as $liquidacion) {
-        if ($liquidacion['cosechaId'] !== $cosecha['id']) {
+        if ($excluirId !== null && (
+            $liquidacion['id'] === $excluirId
+            || ($liquidacion['liquidacionComunId'] ?? '') === $excluirId
+        )) {
             continue;
         }
-        if ($excluirId !== null && $liquidacion['id'] === $excluirId) {
+        if (!empty($liquidacion['esParteComun'])) {
+            if ((int) ($liquidacion['anio'] ?? 0) === (int) $cosecha['anio']) {
+                $liquidados += (float) $liquidacion['kilos'];
+            }
             continue;
         }
-        $liquidados += (float) $liquidacion['kilos'];
+        if (($liquidacion['cosechaId'] ?? '') === $cosecha['id']) {
+            $liquidados += (float) $liquidacion['kilos'];
+        }
     }
 
     return max(0, (float) $cosecha['kilos'] - $liquidados);

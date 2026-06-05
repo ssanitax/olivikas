@@ -340,6 +340,13 @@ body {
   font-size: 0.875rem;
 }
 
+.enlace-cartografia {
+  margin-left: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--olive-700);
+  text-decoration: underline;
+}
+
 .enlace-accion {
   font-size: 0.75rem;
   color: var(--olive-600);

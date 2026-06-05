@@ -65,7 +65,7 @@ $formulario = [
 iniciarPagina('Cosechas', 'cosechas');
 cabeceraPagina(
     'Cosechas',
-    'Los kg os los dan desglosados por olivar: regístralos aquí en cada olivar. Esa fecha cierra la campaña; la venta es opcional en Liquidaciones.',
+    'Los kg os los dan por olivar: regístralos aquí. La venta es conjunta en Ventas (puedes liquidar 200 kg y el resto después).',
 );
 selectorVistaBalance('cosechas');
 ?>

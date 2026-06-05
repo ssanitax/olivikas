@@ -9,6 +9,8 @@ Si la base **ya existe**, ejecuta solo los archivos que aún no hayas aplicado, 
 | 003 | `003_participacion_por_olivar.sql` | El % pasa a cada olivar (usuario_explotacion), no al usuario |
 | 004 | `004_ejercicio_por_cierre_cosecha.sql` | Sin SQL: gastos por ejercicio según fecha cierre de cosecha (solo actualizar PHP) |
 | 005 | `005_gastos_comunes.sql` | Facturas comunes (varios olivares) con reparto por kg o a partes iguales |
+| 006 | `006_ventas_comunes.sql` | Ventas conjuntas: kg por olivar en Cosechas, venta unificada con reparto por kg |
+| 007 | `007_enlace_cartografia_olivar.sql` | URL de cartografía por olivar (Google Maps, SIGPAC, etc.) |
 
 Si prefieres **empezar de cero**, no uses esta carpeta: ejecuta solo `sql/olivikas.sql` (borra y recrea todo).
 

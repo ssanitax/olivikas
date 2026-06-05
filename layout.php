@@ -16,7 +16,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         'gastos' => 'Gastos',
         'gastos_comunes' => 'Facturas comunes',
         'cosechas' => 'Cosechas',
-        'liquidaciones' => 'Liquidaciones',
+        'liquidaciones_comunes' => 'Ventas',
     ];
     ?>
 <!DOCTYPE html>
@@ -57,6 +57,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                         if ($participacionOlivar < 100): ?>
                             <span class="texto-tierra">(tu parte <?= esc((string) (int) $participacionOlivar) ?> %)</span>
                         <?php endif; ?>
+                        <?php enlaceCartografiaOlivar($explotacion, 'Mapa'); ?>
                     <?php endif; ?>
                 </span>
                 <div class="barra-sesion-acciones">
@@ -121,6 +122,19 @@ function cabeceraPagina(string $titulo, string $descripcion): void
         <h2 class="titulo-pagina"><?= esc($titulo) ?></h2>
         <p class="descripcion-pagina"><?= esc($descripcion) ?></p>
     </header>
+    <?php
+}
+
+function enlaceCartografiaOlivar(?array $olivar, string $etiqueta = 'Ver cartografía'): void
+{
+    $url = trim((string) ($olivar['enlace_cartografia'] ?? $olivar['enlaceCartografia'] ?? ''));
+    if ($url === '') {
+        return;
+    }
+    ?>
+    <a href="<?= esc($url) ?>" class="enlace-cartografia" target="_blank" rel="noopener noreferrer">
+        <?= esc($etiqueta) ?>
+    </a>
     <?php
 }
 
