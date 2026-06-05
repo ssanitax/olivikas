@@ -340,11 +340,25 @@ body {
   font-size: 0.875rem;
 }
 
-.enlace-cartografia {
+.enlaces-olivar-barra {
   margin-left: 0.5rem;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+}
+
+.enlace-olivar-util,
+.enlace-cartografia {
   font-size: 0.8rem;
   color: var(--olive-700);
   text-decoration: underline;
+}
+
+.enlaces-olivar-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  margin: 0.35rem 0 0.5rem;
 }
 
 .enlace-accion {
@@ -719,4 +733,13 @@ legend.bloque-checkboxes-titulo {
 .fila-dato-olivar .boton {
   flex-shrink: 0;
   margin-bottom: 0.1rem;
+}
+
+.fila-dato-olivar--dos-campos {
+  align-items: flex-end;
+}
+
+.fila-dato-olivar--dos-campos .campo-mitad {
+  flex: 1 1 10rem;
+  min-width: min(100%, 14rem);
 }

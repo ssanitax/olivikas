@@ -57,7 +57,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                         if ($participacionOlivar < 100): ?>
                             <span class="texto-tierra">(tu parte <?= esc((string) (int) $participacionOlivar) ?> %)</span>
                         <?php endif; ?>
-                        <?php enlaceCartografiaOlivar($explotacion, 'Mapa'); ?>
+                        <?php enlacesUtilidadOlivar($explotacion); ?>
                     <?php endif; ?>
                 </span>
                 <div class="barra-sesion-acciones">
@@ -125,17 +125,36 @@ function cabeceraPagina(string $titulo, string $descripcion): void
     <?php
 }
 
-function enlaceCartografiaOlivar(?array $olivar, string $etiqueta = 'Ver cartografía'): void
+function enlaceExternoOlivar(string $url, string $etiqueta): void
 {
-    $url = trim((string) ($olivar['enlace_cartografia'] ?? $olivar['enlaceCartografia'] ?? ''));
-    if ($url === '') {
+    if (trim($url) === '') {
         return;
     }
     ?>
-    <a href="<?= esc($url) ?>" class="enlace-cartografia" target="_blank" rel="noopener noreferrer">
+    <a href="<?= esc($url) ?>" class="enlace-olivar-util" target="_blank" rel="noopener noreferrer">
         <?= esc($etiqueta) ?>
     </a>
     <?php
+}
+
+function enlacesUtilidadOlivar(?array $olivar): void
+{
+    if ($olivar === null) {
+        return;
+    }
+    $cartografia = trim((string) ($olivar['enlace_cartografia'] ?? $olivar['enlaceCartografia'] ?? ''));
+    $comoLlegar = trim((string) ($olivar['enlace_como_llegar'] ?? $olivar['enlaceComoLlegar'] ?? ''));
+    if ($cartografia === '' && $comoLlegar === '') {
+        return;
+    }
+    echo '<span class="enlaces-olivar-barra">';
+    if ($cartografia !== '') {
+        enlaceExternoOlivar($cartografia, 'Mapa');
+    }
+    if ($comoLlegar !== '') {
+        enlaceExternoOlivar($comoLlegar, 'Cómo llegar');
+    }
+    echo '</span>';
 }
 
 function tarjetaEstadistica(string $etiqueta, string $valor, ?string $ayuda = null, string $tono = 'normal'): void

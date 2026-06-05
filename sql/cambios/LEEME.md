@@ -11,6 +11,8 @@ Si la base **ya existe**, ejecuta solo los archivos que aún no hayas aplicado, 
 | 005 | `005_gastos_comunes.sql` | Facturas comunes (varios olivares) con reparto por kg o a partes iguales |
 | 006 | `006_ventas_comunes.sql` | Ventas conjuntas: kg por olivar en Cosechas, venta unificada con reparto por kg |
 | 007 | `007_enlace_cartografia_olivar.sql` | URL de cartografía por olivar (Google Maps, SIGPAC, etc.) |
+| 008 | `008_enlace_como_llegar.sql` | URL de cómo llegar al olivar (Google Maps directions, etc.) |
+| 009 | `009_superficie_y_olivas.sql` | Superficie en m² y número de olivas de cada olivar |
 
 Si prefieres **empezar de cero**, no uses esta carpeta: ejecuta solo `sql/olivikas.sql` (borra y recrea todo).
 

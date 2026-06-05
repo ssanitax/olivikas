@@ -22,8 +22,24 @@ cabeceraPagina(
 ?>
 <p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1rem">
     <a href="<?= esc(urlConVista('olivares')) ?>">← Mis olivares</a>
-    <?php if ($olivarActivo !== null && !empty($olivarActivo['enlace_cartografia'])): ?>
-        · <a href="<?= esc($olivarActivo['enlace_cartografia']) ?>" target="_blank" rel="noopener noreferrer">Cartografía</a>
+    <?php if ($olivarActivo !== null): ?>
+        <?php if (!empty($olivarActivo['enlace_cartografia'])): ?>
+            · <a href="<?= esc($olivarActivo['enlace_cartografia']) ?>" target="_blank" rel="noopener noreferrer">Cartografía</a>
+        <?php endif; ?>
+        <?php if (!empty($olivarActivo['enlace_como_llegar'])): ?>
+            · <a href="<?= esc($olivarActivo['enlace_como_llegar']) ?>" target="_blank" rel="noopener noreferrer">Cómo llegar</a>
+        <?php endif; ?>
+        <?php
+        $m2Olivar = ($olivarActivo['superficie_m2'] ?? null) !== null && $olivarActivo['superficie_m2'] !== ''
+            ? (float) $olivarActivo['superficie_m2'] : null;
+        $olivasOlivar = ($olivarActivo['num_olivas'] ?? null) !== null && $olivarActivo['num_olivas'] !== ''
+            ? (int) $olivarActivo['num_olivas'] : null;
+        if ($m2Olivar !== null): ?>
+            · <?= esc(formatearSuperficieM2($m2Olivar)) ?>
+        <?php endif; ?>
+        <?php if ($olivasOlivar !== null): ?>
+            · <?= esc(formatearOlivas($olivasOlivar)) ?>
+        <?php endif; ?>
     <?php endif; ?>
 </p>
 <?php selectorVistaBalance('resumen'); ?>

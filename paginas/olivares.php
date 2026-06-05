@@ -83,9 +83,11 @@ selectorVistaBalance('olivares');
                     <tr>
                         <th>Olivar</th>
                         <th>Tu %</th>
+                        <th>m²</th>
+                        <th>Olivas</th>
                         <th><?= $soloMiParte ? 'Tu beneficio' : 'Beneficio total' ?></th>
                         <th>Kg pend.</th>
-                        <th>Mapa</th>
+                        <th>Enlaces</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -96,13 +98,26 @@ selectorVistaBalance('olivares');
                                 <strong><?= esc($olivar['nombre']) ?></strong>
                             </td>
                             <td class="texto-tierra"><?= (int) $olivar['participacion'] ?> %</td>
+                            <td class="texto-tierra"><?= esc(formatearSuperficieM2($olivar['superficieM2'] ?? null)) ?></td>
+                            <td class="texto-tierra">
+                                <?= ($olivar['numOlivas'] ?? null) !== null
+                                    ? esc(number_format($olivar['numOlivas'], 0, ',', '.'))
+                                    : '—' ?>
+                            </td>
                             <td class="<?= ($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio']) >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
                                 <?= esc(formatearEuro($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio'])) ?>
                             </td>
                             <td><?= esc(formatearKg($olivar['kilosPendientes'])) ?></td>
                             <td>
-                                <?php if (!empty($olivar['enlaceCartografia'])): ?>
-                                    <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-accion" target="_blank" rel="noopener noreferrer">Cartografía</a>
+                                <?php if (!empty($olivar['enlaceCartografia']) || !empty($olivar['enlaceComoLlegar'])): ?>
+                                    <span class="enlaces-olivar-inline" style="margin:0">
+                                        <?php if (!empty($olivar['enlaceCartografia'])): ?>
+                                            <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-accion" target="_blank" rel="noopener noreferrer">Cartografía</a>
+                                        <?php endif; ?>
+                                        <?php if (!empty($olivar['enlaceComoLlegar'])): ?>
+                                            <a href="<?= esc($olivar['enlaceComoLlegar']) ?>" class="enlace-accion" target="_blank" rel="noopener noreferrer">Cómo llegar</a>
+                                        <?php endif; ?>
+                                    </span>
                                 <?php else: ?>
                                     <span class="texto-tierra">—</span>
                                 <?php endif; ?>
@@ -129,13 +144,30 @@ selectorVistaBalance('olivares');
                     <span class="etiqueta-activo">Activo</span>
                 <?php endif; ?>
                 <h3 class="nombre-olivar"><?= esc($olivar['nombre']) ?></h3>
-                <?php if (!empty($olivar['enlaceCartografia'])): ?>
-                    <p><a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-cartografia" target="_blank" rel="noopener noreferrer">Ver cartografía</a></p>
+                <?php if (!empty($olivar['enlaceCartografia']) || !empty($olivar['enlaceComoLlegar'])): ?>
+                    <p class="enlaces-olivar-inline">
+                        <?php if (!empty($olivar['enlaceCartografia'])): ?>
+                            <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-olivar-util" target="_blank" rel="noopener noreferrer">Cartografía</a>
+                        <?php endif; ?>
+                        <?php if (!empty($olivar['enlaceComoLlegar'])): ?>
+                            <a href="<?= esc($olivar['enlaceComoLlegar']) ?>" class="enlace-olivar-util" target="_blank" rel="noopener noreferrer">Cómo llegar</a>
+                        <?php endif; ?>
+                    </p>
                 <?php endif; ?>
                 <?php if ($olivar['compartido']): ?>
                     <p class="ayuda-estadistica">Compartido · tu parte <?= (int) $olivar['participacion'] ?> %</p>
                 <?php endif; ?>
                 <dl class="mini-resumen">
+                    <?php if (($olivar['superficieM2'] ?? null) !== null || ($olivar['numOlivas'] ?? null) !== null): ?>
+                        <div>
+                            <dt>Superficie</dt>
+                            <dd class="texto-tierra"><?= esc(formatearSuperficieM2($olivar['superficieM2'] ?? null)) ?></dd>
+                        </div>
+                        <div>
+                            <dt>Olivas</dt>
+                            <dd class="texto-tierra"><?= esc(formatearOlivas($olivar['numOlivas'] ?? null)) ?></dd>
+                        </div>
+                    <?php endif; ?>
                     <div>
                         <dt><?= $soloMiParte ? 'Tu beneficio' : 'Beneficio' ?></dt>
                         <dd class="<?= ($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio']) >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">

@@ -26,6 +26,52 @@ function formatearKg(float $kilos): string
     return number_format($kilos, 0, ',', '.') . ' kg';
 }
 
+function formatearSuperficieM2(?float $metros): string
+{
+    if ($metros === null || $metros <= 0) {
+        return '—';
+    }
+
+    return number_format($metros, 0, ',', '.') . ' m²';
+}
+
+function formatearOlivas(?int $cantidad): string
+{
+    if ($cantidad === null || $cantidad <= 0) {
+        return '—';
+    }
+
+    return number_format($cantidad, 0, ',', '.') . ' olivas';
+}
+
+function parseSuperficieM2(string $valor): ?float
+{
+    $valor = trim(str_replace(',', '.', $valor));
+    if ($valor === '') {
+        return null;
+    }
+    $metros = (float) $valor;
+    if ($metros <= 0) {
+        throw new RuntimeException('Los m² deben ser mayor que 0.');
+    }
+
+    return $metros;
+}
+
+function parseNumOlivas(string $valor): ?int
+{
+    $valor = trim($valor);
+    if ($valor === '') {
+        return null;
+    }
+    $cantidad = (int) $valor;
+    if ($cantidad <= 0) {
+        throw new RuntimeException('El número de olivas debe ser mayor que 0.');
+    }
+
+    return $cantidad;
+}
+
 function formatearFecha(string $fechaIso): string
 {
     $marca = strtotime($fechaIso);
@@ -128,6 +174,9 @@ function inicializarEsquema(PDO $bd): void
             id CHAR(32) NOT NULL PRIMARY KEY,
             nombre VARCHAR(255) NOT NULL,
             enlace_cartografia VARCHAR(1000) NULL,
+            enlace_como_llegar VARCHAR(1000) NULL,
+            superficie_m2 DECIMAL(12,2) NULL,
+            num_olivas INT UNSIGNED NULL,
             creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -206,6 +255,19 @@ function inicializarEsquema(PDO $bd): void
     migrarGastosComunes($bd);
     migrarVentasComunes($bd);
     migrarCartografiaOlivar($bd);
+    migrarComoLlegarOlivar($bd);
+    migrarSuperficieOlivas($bd);
+}
+
+function migrarSuperficieOlivas(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'superficie_m2'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE explotaciones ADD COLUMN superficie_m2 DECIMAL(12,2) NULL AFTER enlace_como_llegar');
+    $bd->exec('ALTER TABLE explotaciones ADD COLUMN num_olivas INT UNSIGNED NULL AFTER superficie_m2');
 }
 
 function migrarCartografiaOlivar(PDO $bd): void
@@ -216,6 +278,16 @@ function migrarCartografiaOlivar(PDO $bd): void
     }
 
     $bd->exec('ALTER TABLE explotaciones ADD COLUMN enlace_cartografia VARCHAR(1000) NULL AFTER nombre');
+}
+
+function migrarComoLlegarOlivar(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'enlace_como_llegar'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE explotaciones ADD COLUMN enlace_como_llegar VARCHAR(1000) NULL AFTER enlace_cartografia');
 }
 
 function migrarVentasComunes(PDO $bd): void
@@ -384,7 +456,10 @@ function explotacionActiva(): ?array
     }
 
     $bd = obtenerConexion();
-    $stmt = $bd->prepare('SELECT id, nombre, enlace_cartografia FROM explotaciones WHERE id = ?');
+    $stmt = $bd->prepare(
+        'SELECT id, nombre, enlace_cartografia, enlace_como_llegar, superficie_m2, num_olivas
+         FROM explotaciones WHERE id = ?',
+    );
     $stmt->execute([$_SESSION['explotacion_id']]);
     $fila = $stmt->fetch();
     if (!$fila) {
@@ -398,7 +473,7 @@ function explotacionesDelUsuario(string $usuarioId): array
 {
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT e.id, e.nombre, e.enlace_cartografia, ue.participacion
+        'SELECT e.id, e.nombre, e.enlace_cartografia, e.enlace_como_llegar, e.superficie_m2, e.num_olivas, ue.participacion
          FROM explotaciones e
          INNER JOIN usuario_explotacion ue ON ue.explotacion_id = e.id
          WHERE ue.usuario_id = ?
@@ -539,7 +614,7 @@ function crearUsuario(
     return $id;
 }
 
-function normalizarEnlaceCartografia(string $url): ?string
+function normalizarEnlaceOlivar(string $url, string $tipo = 'enlace'): ?string
 {
     $url = trim($url);
     if ($url === '') {
@@ -549,22 +624,36 @@ function normalizarEnlaceCartografia(string $url): ?string
         $url = 'https://' . $url;
     }
     if (!filter_var($url, FILTER_VALIDATE_URL)) {
-        throw new RuntimeException('El enlace de cartografía no es válido.');
+        throw new RuntimeException('El ' . $tipo . ' no es válido.');
     }
 
     return $url;
 }
 
-function crearExplotacion(string $nombre, ?string $enlaceCartografia = null): string
+function normalizarEnlaceCartografia(string $url): ?string
 {
+    return normalizarEnlaceOlivar($url, 'enlace de cartografía');
+}
+
+function crearExplotacion(
+    string $nombre,
+    ?string $enlaceCartografia = null,
+    ?string $enlaceComoLlegar = null,
+    ?float $superficieM2 = null,
+    ?int $numOlivas = null,
+): string {
     $bd = obtenerConexion();
     $id = generarId();
-    $enlace = ($enlaceCartografia !== null && trim($enlaceCartografia) !== '')
+    $cartografia = ($enlaceCartografia !== null && trim($enlaceCartografia) !== '')
         ? normalizarEnlaceCartografia($enlaceCartografia)
         : null;
+    $comoLlegar = ($enlaceComoLlegar !== null && trim($enlaceComoLlegar) !== '')
+        ? normalizarEnlaceOlivar($enlaceComoLlegar, 'enlace de cómo llegar')
+        : null;
     $bd->prepare(
-        'INSERT INTO explotaciones (id, nombre, enlace_cartografia) VALUES (?, ?, ?)',
-    )->execute([$id, trim($nombre), $enlace]);
+        'INSERT INTO explotaciones (id, nombre, enlace_cartografia, enlace_como_llegar, superficie_m2, num_olivas)
+         VALUES (?, ?, ?, ?, ?, ?)',
+    )->execute([$id, trim($nombre), $cartografia, $comoLlegar, $superficieM2, $numOlivas]);
 
     return $id;
 }
@@ -596,6 +685,44 @@ function actualizarCartografiaOlivar(string $explotacionId, string $enlaceCartog
     $bd = obtenerConexion();
     $stmt = $bd->prepare('UPDATE explotaciones SET enlace_cartografia = ? WHERE id = ?');
     $stmt->execute([$enlace, $explotacionId]);
+    if ($stmt->rowCount() === 0) {
+        $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
+        $existe->execute([$explotacionId]);
+        if (!$existe->fetch()) {
+            throw new RuntimeException('Olivar no encontrado.');
+        }
+    }
+}
+
+function actualizarComoLlegarOlivar(string $explotacionId, string $enlaceComoLlegar): void
+{
+    $enlace = trim($enlaceComoLlegar) === ''
+        ? null
+        : normalizarEnlaceOlivar($enlaceComoLlegar, 'enlace de cómo llegar');
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('UPDATE explotaciones SET enlace_como_llegar = ? WHERE id = ?');
+    $stmt->execute([$enlace, $explotacionId]);
+    if ($stmt->rowCount() === 0) {
+        $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
+        $existe->execute([$explotacionId]);
+        if (!$existe->fetch()) {
+            throw new RuntimeException('Olivar no encontrado.');
+        }
+    }
+}
+
+function actualizarSuperficieOlivasOlivar(
+    string $explotacionId,
+    string $superficieM2,
+    string $numOlivas,
+): void {
+    $metros = parseSuperficieM2($superficieM2);
+    $olivas = parseNumOlivas($numOlivas);
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'UPDATE explotaciones SET superficie_m2 = ?, num_olivas = ? WHERE id = ?',
+    );
+    $stmt->execute([$metros, $olivas, $explotacionId]);
     if ($stmt->rowCount() === 0) {
         $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
         $existe->execute([$explotacionId]);
@@ -671,7 +798,8 @@ function listarExplotaciones(): array
     $bd = obtenerConexion();
 
     return $bd->query(
-        'SELECT id, nombre, enlace_cartografia FROM explotaciones ORDER BY nombre',
+        'SELECT id, nombre, enlace_cartografia, enlace_como_llegar, superficie_m2, num_olivas
+         FROM explotaciones ORDER BY nombre',
     )->fetchAll();
 }
 
@@ -707,8 +835,14 @@ function entrarOlivar(string $explotacionId): void
  *
  * @param list<array{usuario_id: string, participacion: float}> $propietarios
  */
-function crearOlivarComoAdmin(string $nombre, array $propietarios, ?string $enlaceCartografia = null): string
-{
+function crearOlivarComoAdmin(
+    string $nombre,
+    array $propietarios,
+    ?string $enlaceCartografia = null,
+    ?string $enlaceComoLlegar = null,
+    ?float $superficieM2 = null,
+    ?int $numOlivas = null,
+): string {
     $nombre = trim($nombre);
     if ($nombre === '') {
         throw new RuntimeException('Escribe un nombre para el olivar.');
@@ -717,7 +851,7 @@ function crearOlivarComoAdmin(string $nombre, array $propietarios, ?string $enla
         throw new RuntimeException('Marca al menos un usuario con acceso al olivar.');
     }
 
-    $id = crearExplotacion($nombre, $enlaceCartografia);
+    $id = crearExplotacion($nombre, $enlaceCartografia, $enlaceComoLlegar, $superficieM2, $numOlivas);
     foreach ($propietarios as $propietario) {
         if (empty($propietario['usuario_id'])) {
             continue;
@@ -856,6 +990,11 @@ function olivaresConResumenParaUsuario(string $usuarioId, bool $soloMiParte = fa
             'id' => $olivar['id'],
             'nombre' => $olivar['nombre'],
             'enlaceCartografia' => $olivar['enlace_cartografia'] ?? null,
+            'enlaceComoLlegar' => $olivar['enlace_como_llegar'] ?? null,
+            'superficieM2' => ($olivar['superficie_m2'] ?? null) !== null && $olivar['superficie_m2'] !== ''
+                ? (float) $olivar['superficie_m2'] : null,
+            'numOlivas' => ($olivar['num_olivas'] ?? null) !== null && $olivar['num_olivas'] !== ''
+                ? (int) $olivar['num_olivas'] : null,
             'participacion' => $pct,
             'beneficio' => $beneficio,
             'beneficioMio' => parteCorrespondiente($beneficio, $pct),
