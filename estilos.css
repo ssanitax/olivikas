@@ -509,9 +509,144 @@ body {
   color: var(--olive-800);
 }
 
+body.pagina-olivares .contenedor {
+  max-width: none;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+@media (min-width: 640px) {
+  body.pagina-olivares .contenedor {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  body.pagina-olivares .contenedor {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
+body.pagina-olivares .rejilla-olivares {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+@media (min-width: 900px) {
+  body.pagina-olivares .rejilla-olivares {
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  }
+}
+
+body.pagina-olivares .mini-resumen .dato-largo {
+  grid-column: 1 / -1;
+}
+
+body.pagina-olivares .mini-resumen .dato-largo dd {
+  word-break: break-all;
+  font-size: 0.9rem;
+}
+
+.tarjeta-comparativa {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .tarjeta-comparativa {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
+.tabla-contenedor-ancha {
+  margin-left: -0.25rem;
+  margin-right: -0.25rem;
+}
+
+@media (min-width: 640px) {
+  .tabla-contenedor-ancha {
+    margin-left: -0.5rem;
+    margin-right: -0.5rem;
+  }
+}
+
+.tabla-comparativa {
+  min-width: 0;
+  width: 100%;
+  table-layout: fixed;
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 899px) {
+  .tabla-comparativa {
+    table-layout: auto;
+    min-width: 52rem;
+  }
+}
+
+.tabla-comparativa th,
+.tabla-comparativa td {
+  padding: 0.5rem 0.35rem;
+  vertical-align: top;
+}
+
+.tabla-comparativa th:first-child,
+.tabla-comparativa td:first-child {
+  padding-left: 0;
+}
+
+.tabla-comparativa th:last-child,
 .tabla-comparativa td:last-child {
+  padding-right: 0;
   text-align: right;
   white-space: nowrap;
+}
+
+.tabla-comparativa .col-olivar {
+  width: 14%;
+}
+
+.tabla-comparativa .col-pct {
+  width: 5%;
+  white-space: nowrap;
+}
+
+.tabla-comparativa .col-num {
+  width: 8%;
+  white-space: nowrap;
+}
+
+.tabla-comparativa .col-ref {
+  width: 18%;
+  word-break: break-all;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+
+.tabla-comparativa .col-importe {
+  width: 11%;
+  white-space: nowrap;
+}
+
+.tabla-comparativa .col-accion {
+  width: 6%;
+  white-space: nowrap;
+}
+
+.tabla-comparativa .celda-anio {
+  display: block;
+  font-weight: normal;
+  font-size: 0.72rem;
+  color: var(--olive-500);
+  margin-top: 0.1rem;
+}
+
+.boton-tabla {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.8rem;
 }
 
 .fila-acciones-usuario {

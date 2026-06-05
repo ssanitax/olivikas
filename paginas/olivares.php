@@ -75,66 +75,70 @@ selectorVistaBalance('olivares');
         <?php endif; ?>
     </section>
 
-    <section class="tarjeta" style="margin-top:1.5rem">
+    <section class="tarjeta tarjeta-comparativa" style="margin-top:1.5rem">
         <h3 class="titulo-tarjeta">Comparativa por olivar</h3>
-        <div class="tabla-contenedor">
+        <div class="tabla-contenedor tabla-contenedor-ancha">
             <table class="tabla tabla-comparativa">
                 <thead>
                     <tr>
-                        <th>Olivar</th>
-                        <th>Tu %</th>
-                        <th>m²</th>
-                        <th>Olivas</th>
-                        <th>Ref. cat.</th>
-                        <th>Valor cat.</th>
-                        <th><?= $soloMiParte ? 'Tu beneficio' : 'Beneficio total' ?></th>
-                        <th>Kg pend.</th>
-                        <th>Mapa</th>
-                        <th></th>
+                        <th class="col-olivar">Olivar</th>
+                        <th class="col-pct">Tu %</th>
+                        <th class="col-num">m²</th>
+                        <th class="col-num">Olivas</th>
+                        <th class="col-ref">Ref. cat.</th>
+                        <th class="col-importe">Valor cat.</th>
+                        <th class="col-importe"><?= $soloMiParte ? 'Tu beneficio' : 'Beneficio total' ?></th>
+                        <th class="col-num">Kg pend.</th>
+                        <th class="col-accion">Mapa</th>
+                        <th class="col-accion"></th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($olivares as $olivar): ?>
                         <tr>
-                            <td>
+                            <td class="col-olivar">
                                 <strong><?= esc($olivar['nombre']) ?></strong>
                             </td>
-                            <td class="texto-tierra"><?= (int) $olivar['participacion'] ?> %</td>
-                            <td class="texto-tierra"><?= esc(formatearSuperficieM2($olivar['superficieM2'] ?? null)) ?></td>
-                            <td class="texto-tierra">
+                            <td class="col-pct texto-tierra"><?= (int) $olivar['participacion'] ?> %</td>
+                            <td class="col-num texto-tierra">
+                                <?= ($olivar['superficieM2'] ?? null) !== null && $olivar['superficieM2'] > 0
+                                    ? esc(number_format($olivar['superficieM2'], 0, ',', '.'))
+                                    : '—' ?>
+                            </td>
+                            <td class="col-num texto-tierra">
                                 <?= ($olivar['numOlivas'] ?? null) !== null
                                     ? esc(number_format($olivar['numOlivas'], 0, ',', '.'))
                                     : '—' ?>
                             </td>
-                            <td class="texto-tierra">
+                            <td class="col-ref texto-tierra">
                                 <?= !empty($olivar['referenciaCatastral'])
                                     ? esc($olivar['referenciaCatastral'])
                                     : '—' ?>
                             </td>
-                            <td class="texto-tierra">
+                            <td class="col-importe texto-tierra">
                                 <?php if (($olivar['valorCatastral'] ?? null) !== null): ?>
-                                    <?= esc(formatearEuro($olivar['valorCatastral'])) ?>
-                                    <small>(<?= (int) $olivar['anioValorCatastral'] ?>)</small>
+                                    <span class="celda-importe"><?= esc(formatearEuro($olivar['valorCatastral'])) ?></span>
+                                    <small class="celda-anio"><?= (int) $olivar['anioValorCatastral'] ?></small>
                                 <?php else: ?>
                                     —
                                 <?php endif; ?>
                             </td>
-                            <td class="<?= ($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio']) >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
+                            <td class="col-importe <?= ($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio']) >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
                                 <?= esc(formatearEuro($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio'])) ?>
                             </td>
-                            <td><?= esc(formatearKg($olivar['kilosPendientes'])) ?></td>
-                            <td>
+                            <td class="col-num"><?= esc(formatearKg($olivar['kilosPendientes'])) ?></td>
+                            <td class="col-accion">
                                 <?php if (!empty($olivar['enlaceCartografia'])): ?>
                                     <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-accion" target="_blank" rel="noopener noreferrer">Cartografía</a>
                                 <?php else: ?>
                                     <span class="texto-tierra">—</span>
                                 <?php endif; ?>
                             </td>
-                            <td>
+                            <td class="col-accion">
                                 <form method="post" class="formulario-inline">
                                     <input type="hidden" name="accion" value="entrar_olivar">
                                     <input type="hidden" name="explotacion_id" value="<?= esc($olivar['id']) ?>">
-                                    <button type="submit" class="boton boton-secundario" style="padding:0.35rem 0.75rem;font-size:0.85rem">Abrir</button>
+                                    <button type="submit" class="boton boton-secundario boton-tabla">Abrir</button>
                                 </form>
                             </td>
                         </tr>
@@ -172,13 +176,13 @@ selectorVistaBalance('olivares');
                         </div>
                     <?php endif; ?>
                     <?php if (!empty($olivar['referenciaCatastral'])): ?>
-                        <div>
+                        <div class="dato-largo">
                             <dt>Ref. catastral</dt>
                             <dd class="texto-tierra"><code class="ref-catastral"><?= esc($olivar['referenciaCatastral']) ?></code></dd>
                         </div>
                     <?php endif; ?>
                     <?php if (($olivar['valorCatastral'] ?? null) !== null): ?>
-                        <div>
+                        <div class="dato-largo">
                             <dt>Valor cat. <?= (int) $olivar['anioValorCatastral'] ?></dt>
                             <dd class="texto-tierra"><?= esc(formatearEuro($olivar['valorCatastral'])) ?></dd>
                         </div>
