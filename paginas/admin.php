@@ -159,20 +159,20 @@ cabeceraPagina(
         </p>
         <ul class="lista-renombrar-olivares">
             <?php foreach ($explotaciones as $exp): ?>
-                <li style="margin-bottom:1.25rem">
-                    <form method="post" action="<?= esc(url('admin')) ?>" class="form-renombrar-olivar">
+                <li class="item-olivar-admin">
+                    <form method="post" action="<?= esc(url('admin')) ?>" class="fila-dato-olivar">
                         <input type="hidden" name="accion" value="renombrar_olivar">
                         <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
-                        <label class="campo">
-                            <span>Nombre</span>
+                        <label class="campo campo-nombre-olivar">
+                            <span>Nombre del olivar</span>
                             <input type="text" name="nombre_olivar" value="<?= esc($exp['nombre']) ?>" required>
                         </label>
                         <button type="submit" class="boton boton-secundario">Guardar nombre</button>
                     </form>
-                    <form method="post" action="<?= esc(url('admin')) ?>" style="margin-top:0.5rem">
+                    <form method="post" action="<?= esc(url('admin')) ?>" class="fila-dato-olivar fila-dato-olivar--cartografia">
                         <input type="hidden" name="accion" value="cartografia_olivar">
                         <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
-                        <label class="campo">
+                        <label class="campo campo-enlace-olivar">
                             <span>Enlace cartografía</span>
                             <input type="url" name="enlace_cartografia"
                                 value="<?= esc((string) ($exp['enlace_cartografia'] ?? '')) ?>"
