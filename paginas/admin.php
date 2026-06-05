@@ -111,19 +111,39 @@ cabeceraPagina(
                 <span>Enlace cartografía (opcional)</span>
                 <input type="url" name="enlace_cartografia" placeholder="https://… (Google Maps, SIGPAC, Catastro…)">
             </label>
-            <fieldset class="campo socios-olivar">
-                <legend>Usuarios con acceso y su parte (%)</legend>
-                <?php foreach ($usuarios as $u): ?>
-                    <label class="fila-socio">
-                        <input type="checkbox" name="asignar[]" value="<?= esc($u['id']) ?>">
-                        <?= esc($u['nombre']) ?> (<?= esc($u['usuario']) ?>)
-                        <?php if ((int) $u['es_admin'] === 1): ?>
-                            <span class="texto-tierra">admin</span>
-                        <?php endif; ?>
-                        <input type="number" name="parte[<?= esc($u['id']) ?>]" min="1" max="100" value="50"
-                            class="input-parte-socio" title="Su % en este olivar"> %
-                    </label>
-                <?php endforeach; ?>
+            <fieldset class="campo bloque-checkboxes">
+                <legend class="bloque-checkboxes-titulo">Usuarios con acceso al olivar</legend>
+                <p class="bloque-checkboxes-ayuda">
+                    Marca <strong>Dar acceso</strong> para cada persona que entre en este olivar
+                    e indica su <strong>% en olivar</strong> (ej. 50 y 50 entre hermanas).
+                </p>
+                <div class="tabla-checkboxes tabla-checkboxes--tres">
+                    <div class="tabla-checkboxes-cabecera" aria-hidden="true">
+                        <span>Dar acceso</span>
+                        <span>Usuario</span>
+                        <span>% olivar</span>
+                    </div>
+                    <?php foreach ($usuarios as $u): ?>
+                        <label class="fila-checkbox">
+                            <span class="col-check">
+                                <input type="checkbox" name="asignar[]" value="<?= esc($u['id']) ?>"
+                                    aria-label="Dar acceso a <?= esc($u['nombre']) ?>">
+                            </span>
+                            <span class="col-etiqueta">
+                                <?= esc($u['nombre']) ?>
+                                <span class="texto-tierra">(<?= esc($u['usuario']) ?>)</span>
+                                <?php if ((int) $u['es_admin'] === 1): ?>
+                                    <span class="texto-tierra"> · admin</span>
+                                <?php endif; ?>
+                            </span>
+                            <span class="col-extra">
+                                <input type="number" name="parte[<?= esc($u['id']) ?>]" min="1" max="100" value="50"
+                                    aria-label="% de <?= esc($u['nombre']) ?> en este olivar">
+                                <span class="sufijo-unidad">%</span>
+                            </span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
             </fieldset>
             <p class="ayuda-estadistica">Ej. herencia al 50 %: marca las dos hermanas con 50 en cada una.</p>
             <button type="submit" class="boton boton-primario">Crear olivar</button>

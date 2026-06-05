@@ -140,15 +140,27 @@ cabeceraPagina(
                 </label>
             </div>
 
-            <fieldset class="campo" style="border:none;padding:0;margin:1rem 0">
-                <legend class="ayuda-estadistica" style="margin-bottom:0.5rem">Olivares incluidos en la factura</legend>
-                <?php foreach ($misOlivares as $olivar): ?>
-                    <label style="display:block;margin:0.35rem 0">
-                        <input type="checkbox" name="olivares[]" value="<?= esc($olivar['id']) ?>"
-                            <?= in_array((string) $olivar['id'], $olivaresMarcados, true) ? 'checked' : '' ?>>
-                        <?= esc($olivar['nombre']) ?>
-                    </label>
-                <?php endforeach; ?>
+            <fieldset class="campo bloque-checkboxes">
+                <legend class="bloque-checkboxes-titulo">Olivares incluidos en la factura</legend>
+                <p class="bloque-checkboxes-ayuda">
+                    Marca <strong>Incluir</strong> en cada olivar al que afecte este cargo conjunto.
+                </p>
+                <div class="tabla-checkboxes">
+                    <div class="tabla-checkboxes-cabecera" aria-hidden="true">
+                        <span>Incluir</span>
+                        <span>Olivar</span>
+                    </div>
+                    <?php foreach ($misOlivares as $olivar): ?>
+                        <label class="fila-checkbox">
+                            <span class="col-check">
+                                <input type="checkbox" name="olivares[]" value="<?= esc($olivar['id']) ?>"
+                                    <?= in_array((string) $olivar['id'], $olivaresMarcados, true) ? 'checked' : '' ?>
+                                    aria-label="Incluir <?= esc($olivar['nombre']) ?>">
+                            </span>
+                            <span class="col-etiqueta"><?= esc($olivar['nombre']) ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
             </fieldset>
 
             <label class="campo">
