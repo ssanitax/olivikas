@@ -152,6 +152,195 @@ function enlacesUtilidadOlivar(?array $olivar): void
     echo '</span>';
 }
 
+function etiquetaEjeEuroGrafica(float $importe): string
+{
+    if ($importe >= 1000000) {
+        return number_format($importe / 1000000, 1, ',', '.') . ' M€';
+    }
+    if ($importe >= 1000) {
+        return number_format($importe / 1000, 0, ',', '.') . ' k€';
+    }
+
+    return number_format($importe, 0, ',', '.') . ' €';
+}
+
+/**
+ * @param list<array{etiqueta: string, valor: float}> $puntos
+ */
+function svgGraficaLineal(array $puntos, string $color = '#556339'): string
+{
+    if (count($puntos) < 2) {
+        return '';
+    }
+
+    $ancho = 600;
+    $alto = 240;
+    $padIzq = 58;
+    $padDer = 20;
+    $padArriba = 18;
+    $padAbajo = 40;
+    $plotAncho = $ancho - $padIzq - $padDer;
+    $plotAlto = $alto - $padArriba - $padAbajo;
+
+    $valores = array_column($puntos, 'valor');
+    $minValor = min($valores);
+    $maxValor = max($valores);
+    $rango = $maxValor - $minValor;
+    if ($rango < 0.01) {
+        $minValor *= 0.9;
+        $maxValor *= 1.1;
+        $rango = $maxValor - $minValor;
+    }
+
+    $total = count($puntos);
+    $coordenadas = [];
+    foreach ($puntos as $indice => $punto) {
+        $x = $padIzq + ($total === 1 ? $plotAncho / 2 : ($indice / ($total - 1)) * $plotAncho);
+        $y = $padArriba + $plotAlto - ((($punto['valor'] - $minValor) / $rango) * $plotAlto);
+        $coordenadas[] = [
+            'x' => round($x, 1),
+            'y' => round($y, 1),
+            'etiqueta' => $punto['etiqueta'],
+            'valor' => $punto['valor'],
+        ];
+    }
+
+    $segmentos = [];
+    foreach ($coordenadas as $coord) {
+        $segmentos[] = $coord['x'] . ',' . $coord['y'];
+    }
+    $linea = 'M ' . implode(' L ', $segmentos);
+
+    $html = '<div class="grafica-lineal" role="img" aria-label="Gráfica lineal de evolución">';
+    $html .= '<svg viewBox="0 0 ' . $ancho . ' ' . $alto . '" preserveAspectRatio="xMidYMid meet">';
+
+    for ($i = 0; $i <= 4; $i++) {
+        $valorEje = $minValor + ($rango * $i / 4);
+        $y = $padArriba + $plotAlto - (($valorEje - $minValor) / $rango) * $plotAlto;
+        $html .= '<line x1="' . $padIzq . '" y1="' . round($y, 1) . '" x2="' . ($ancho - $padDer)
+            . '" y2="' . round($y, 1) . '" class="grafica-grid" />';
+        $html .= '<text x="' . ($padIzq - 8) . '" y="' . round($y + 4, 1)
+            . '" class="grafica-eje-y" text-anchor="end">'
+            . esc(etiquetaEjeEuroGrafica($valorEje)) . '</text>';
+    }
+
+    $html .= '<path d="' . $linea . '" class="grafica-linea" stroke="' . esc($color) . '" fill="none" />';
+
+    foreach ($coordenadas as $coord) {
+        $html .= '<circle cx="' . $coord['x'] . '" cy="' . $coord['y'] . '" r="4" fill="' . esc($color) . '" />';
+        $html .= '<text x="' . $coord['x'] . '" y="' . ($alto - 12) . '" class="grafica-eje-x" text-anchor="middle">'
+            . esc($coord['etiqueta']) . '</text>';
+    }
+
+    $html .= '</svg></div>';
+
+    return $html;
+}
+
+/**
+ * @param list<array{nombre: string, puntos: list<array{etiqueta: string, valor: float}>}> $series
+ */
+function svgGraficaLinealMultiserie(array $series): string
+{
+    $seriesConDatos = array_values(array_filter($series, fn (array $s) => count($s['puntos']) >= 2));
+    if (count($seriesConDatos) === 0) {
+        return '';
+    }
+
+    $colores = ['#556339', '#6d4828', '#6f8050', '#8a9a6e', '#434d2e', '#b3bf9a'];
+    $anios = [];
+    foreach ($seriesConDatos as $serie) {
+        foreach ($serie['puntos'] as $punto) {
+            $anios[(int) $punto['etiqueta']] = true;
+        }
+    }
+    $listaAnios = array_keys($anios);
+    sort($listaAnios, SORT_NUMERIC);
+    if (count($listaAnios) < 2) {
+        return '';
+    }
+
+    $ancho = 600;
+    $alto = 260;
+    $padIzq = 58;
+    $padDer = 20;
+    $padArriba = 18;
+    $padAbajo = 56;
+    $plotAncho = $ancho - $padIzq - $padDer;
+    $plotAlto = $alto - $padArriba - $padAbajo;
+
+    $minValor = INF;
+    $maxValor = -INF;
+    foreach ($seriesConDatos as $serie) {
+        foreach ($serie['puntos'] as $punto) {
+            $minValor = min($minValor, $punto['valor']);
+            $maxValor = max($maxValor, $punto['valor']);
+        }
+    }
+    $rango = $maxValor - $minValor;
+    if ($rango < 0.01) {
+        $minValor *= 0.9;
+        $maxValor *= 1.1;
+        $rango = $maxValor - $minValor;
+    }
+
+    $html = '<div class="grafica-lineal grafica-lineal--multiserie" role="img" aria-label="Comparativa por olivar">';
+    $html .= '<svg viewBox="0 0 ' . $ancho . ' ' . $alto . '" preserveAspectRatio="xMidYMid meet">';
+
+    for ($i = 0; $i <= 4; $i++) {
+        $valorEje = $minValor + ($rango * $i / 4);
+        $y = $padArriba + $plotAlto - (($valorEje - $minValor) / $rango) * $plotAlto;
+        $html .= '<line x1="' . $padIzq . '" y1="' . round($y, 1) . '" x2="' . ($ancho - $padDer)
+            . '" y2="' . round($y, 1) . '" class="grafica-grid" />';
+        $html .= '<text x="' . ($padIzq - 8) . '" y="' . round($y + 4, 1)
+            . '" class="grafica-eje-y" text-anchor="end">'
+            . esc(etiquetaEjeEuroGrafica($valorEje)) . '</text>';
+    }
+
+    $totalAnios = count($listaAnios);
+    foreach ($listaAnios as $indice => $anio) {
+        $x = $padIzq + ($totalAnios === 1 ? $plotAncho / 2 : ($indice / ($totalAnios - 1)) * $plotAncho);
+        $html .= '<text x="' . round($x, 1) . '" y="' . ($alto - 34) . '" class="grafica-eje-x" text-anchor="middle">'
+            . esc((string) $anio) . '</text>';
+    }
+
+    foreach ($seriesConDatos as $indiceSerie => $serie) {
+        $color = $colores[$indiceSerie % count($colores)];
+        $porAnio = [];
+        foreach ($serie['puntos'] as $punto) {
+            $porAnio[(int) $punto['etiqueta']] = (float) $punto['valor'];
+        }
+
+        $segmentos = [];
+        foreach ($listaAnios as $indice => $anio) {
+            if (!isset($porAnio[$anio])) {
+                continue;
+            }
+            $x = $padIzq + ($totalAnios === 1 ? $plotAncho / 2 : ($indice / ($totalAnios - 1)) * $plotAncho);
+            $y = $padArriba + $plotAlto - ((($porAnio[$anio] - $minValor) / $rango) * $plotAlto);
+            $segmentos[] = ['x' => round($x, 1), 'y' => round($y, 1)];
+        }
+
+        if (count($segmentos) >= 2) {
+            $linea = 'M ' . implode(' L ', array_map(fn (array $c) => $c['x'] . ',' . $c['y'], $segmentos));
+            $html .= '<path d="' . $linea . '" class="grafica-linea" stroke="' . esc($color) . '" fill="none" />';
+        }
+        foreach ($segmentos as $coord) {
+            $html .= '<circle cx="' . $coord['x'] . '" cy="' . $coord['y'] . '" r="3.5" fill="' . esc($color) . '" />';
+        }
+    }
+
+    $html .= '</svg><ul class="grafica-leyenda">';
+    foreach ($seriesConDatos as $indiceSerie => $serie) {
+        $color = $colores[$indiceSerie % count($colores)];
+        $html .= '<li><span class="grafica-leyenda-muestra" style="background:' . esc($color) . '"></span>'
+            . esc($serie['nombre']) . '</li>';
+    }
+    $html .= '</ul></div>';
+
+    return $html;
+}
+
 function tarjetaEstadistica(string $etiqueta, string $valor, ?string $ayuda = null, string $tono = 'normal'): void
 {
     ?>

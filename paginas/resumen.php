@@ -4,6 +4,11 @@ $almacen = leerAlmacen();
 $participacionOlivar = participacionActiva();
 $resumen = calcularResumen($almacen);
 $ultimoCatastro = ultimoValorCatastral($almacen);
+$personalCatastro = valorCatastralPersonalUltimo(
+    $almacen,
+    (string) $_SESSION['usuario_id'],
+    $participacionOlivar,
+);
 $soloMiParte = esVistaMiParte();
 $global = resumenGlobalParaUsuario((string) $_SESSION['usuario_id'], $soloMiParte);
 
@@ -42,7 +47,11 @@ cabeceraPagina(
             · Ref. cat. <code class="ref-catastral"><?= esc($olivarActivo['referencia_catastral']) ?></code>
         <?php endif; ?>
         <?php if ($ultimoCatastro !== null): ?>
-            · Valor cat. <?= (int) $ultimoCatastro['anio'] ?>: <?= esc(formatearEuro((float) $ultimoCatastro['valor'])) ?>
+            · Valor cat. <?= (int) $ultimoCatastro['anio'] ?> (100 %):
+            <?= esc(formatearEuro((float) $ultimoCatastro['valor'])) ?>
+            <?php if ($personalCatastro !== null && $participacionOlivar < 100): ?>
+                · tuyo: <?= esc(formatearEuro($personalCatastro['valor'])) ?>
+            <?php endif; ?>
             (<a href="<?= esc(url('catastro')) ?>">ver histórico</a>)
         <?php endif; ?>
     <?php endif; ?>
@@ -88,7 +97,7 @@ cabeceraPagina(
                 <thead>
                     <tr>
                         <th>Ejercicio</th><th>Cosecha</th><th>Cierre</th><th>Liquidado</th><th>Pendiente</th>
-                        <th>Valor cat.</th><th>Ingresos</th><th>Gastos</th><th>Beneficio</th>
+                        <th>Valor cat. (100 %)</th><th>Ingresos</th><th>Gastos</th><th>Beneficio</th>
                     </tr>
                 </thead>
                 <tbody>

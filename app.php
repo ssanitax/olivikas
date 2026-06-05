@@ -270,6 +270,27 @@ function inicializarEsquema(PDO $bd): void
     migrarCartografiaOlivar($bd);
     migrarSuperficieOlivas($bd);
     migrarReferenciaCatastral($bd);
+    migrarValorCatastralPersona($bd);
+}
+
+function migrarValorCatastralPersona(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW TABLES LIKE 'valores_catastrales_persona'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec(<<<'SQL'
+        CREATE TABLE valores_catastrales_persona (
+            valor_catastral_id CHAR(32) NOT NULL,
+            usuario_id CHAR(32) NOT NULL,
+            valor DECIMAL(14,2) NOT NULL,
+            PRIMARY KEY (valor_catastral_id, usuario_id),
+            KEY idx_vcp_usuario (usuario_id),
+            CONSTRAINT fk_vcp_vc FOREIGN KEY (valor_catastral_id) REFERENCES valores_catastrales (id) ON DELETE CASCADE,
+            CONSTRAINT fk_vcp_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    SQL);
 }
 
 function migrarReferenciaCatastral(PDO $bd): void
@@ -1308,14 +1329,58 @@ function filaACosecha(array $fila): array
     ];
 }
 
-function filaAValorCatastral(array $fila): array
+/** @param list<array{usuarioId: string, nombre: string, participacion: float, valor: float}> $partes */
+function filaAValorCatastral(array $fila, array $partes = []): array
 {
     return [
         'id' => $fila['id'],
         'anio' => (int) $fila['anio'],
         'valor' => (float) $fila['valor'],
         'notas' => $fila['notas'],
+        'partes' => $partes,
     ];
+}
+
+/** @param list<array<string, mixed>> $registros */
+function adjuntarPartesValoresCatastrales(array $registros): array
+{
+    if ($registros === []) {
+        return [];
+    }
+
+    $bd = obtenerConexion();
+    $ids = array_column($registros, 'id');
+    $marcadores = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $bd->prepare(
+        "SELECT vcp.valor_catastral_id, vcp.usuario_id, vcp.valor, u.nombre, ue.participacion
+         FROM valores_catastrales_persona vcp
+         INNER JOIN valores_catastrales vc ON vc.id = vcp.valor_catastral_id
+         INNER JOIN usuarios u ON u.id = vcp.usuario_id
+         INNER JOIN usuario_explotacion ue ON ue.usuario_id = vcp.usuario_id AND ue.explotacion_id = vc.explotacion_id
+         WHERE vcp.valor_catastral_id IN ($marcadores)
+         ORDER BY u.nombre",
+    );
+    $stmt->execute($ids);
+
+    $partesPorRegistro = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $partesPorRegistro[$fila['valor_catastral_id']][] = [
+            'usuarioId' => (string) $fila['usuario_id'],
+            'nombre' => (string) $fila['nombre'],
+            'participacion' => (float) $fila['participacion'],
+            'valor' => (float) $fila['valor'],
+        ];
+    }
+
+    $resultado = [];
+    foreach ($registros as $fila) {
+        $resultado[] = filaAValorCatastral(
+            $fila,
+            $partesPorRegistro[$fila['id']] ?? [],
+        );
+    }
+
+    return $resultado;
 }
 
 function filaALiquidacion(array $fila, array $olivarIds = []): array
@@ -1646,7 +1711,7 @@ function leerAlmacenDe(string $explotacionId): array
         'SELECT * FROM valores_catastrales WHERE explotacion_id = ? ORDER BY anio DESC',
     );
     $stmtCatastro->execute([$explotacionId]);
-    $valoresCatastrales = array_map('filaAValorCatastral', $stmtCatastro->fetchAll());
+    $valoresCatastrales = adjuntarPartesValoresCatastrales($stmtCatastro->fetchAll());
 
     $stmtLiq = $bd->prepare(
         'SELECT * FROM liquidaciones WHERE explotacion_id = ? ORDER BY fecha DESC',
@@ -1919,6 +1984,10 @@ function añadirValorCatastral(array $registro): array
         $registro['notas'] ?? null,
     ]);
 
+    if (!empty($registro['partes'])) {
+        guardarPartesValorCatastral((string) $registro['id'], $registro['partes']);
+    }
+
     return $registro;
 }
 
@@ -1949,7 +2018,86 @@ function actualizarValorCatastral(array $registro): bool
         $explotacionId,
     ]);
 
-    return $stmt->rowCount() > 0;
+    if (!empty($registro['partes'])) {
+        guardarPartesValorCatastral((string) $registro['id'], $registro['partes']);
+    }
+
+    if ($stmt->rowCount() > 0) {
+        return true;
+    }
+
+    $existe = $bd->prepare(
+        'SELECT 1 FROM valores_catastrales WHERE id = ? AND explotacion_id = ?',
+    );
+    $existe->execute([$registro['id'], $explotacionId]);
+
+    return (bool) $existe->fetch();
+}
+
+/** @param list<array{usuario_id: string, valor: float}> $partes */
+function guardarPartesValorCatastral(string $valorCatastralId, array $partes): void
+{
+    $bd = obtenerConexion();
+    $bd->prepare('DELETE FROM valores_catastrales_persona WHERE valor_catastral_id = ?')
+        ->execute([$valorCatastralId]);
+
+    $stmt = $bd->prepare(
+        'INSERT INTO valores_catastrales_persona (valor_catastral_id, usuario_id, valor)
+         VALUES (?, ?, ?)',
+    );
+    foreach ($partes as $parte) {
+        if (empty($parte['usuario_id']) || (float) ($parte['valor'] ?? 0) <= 0) {
+            continue;
+        }
+        $stmt->execute([
+            $valorCatastralId,
+            (string) $parte['usuario_id'],
+            (float) $parte['valor'],
+        ]);
+    }
+}
+
+/**
+ * @param list<array{id: string, nombre: string, participacion: float}> $miembros
+ * @return list<array{usuario_id: string, valor: float}>
+ */
+function partesValorCatastralDesdePost(array $valoresPost, array $miembros, float $valorTotal): array
+{
+    $partes = [];
+    foreach ($miembros as $miembro) {
+        $usuarioId = (string) $miembro['id'];
+        $raw = trim(str_replace(',', '.', (string) ($valoresPost[$usuarioId] ?? '')));
+        if ($raw === '') {
+            $valor = parteCorrespondiente($valorTotal, (float) $miembro['participacion']);
+        } else {
+            $valor = (float) $raw;
+            if ($valor <= 0) {
+                throw new RuntimeException(
+                    'El valor de ' . $miembro['nombre'] . ' debe ser mayor que 0.',
+                );
+            }
+        }
+        $partes[] = [
+            'usuario_id' => $usuarioId,
+            'valor' => $valor,
+        ];
+    }
+
+    return $partes;
+}
+
+function valorCatastralPersonalUltimo(array $almacen, string $usuarioId, float $participacion): ?array
+{
+    $ultimo = ultimoValorCatastral($almacen);
+    if ($ultimo === null) {
+        return null;
+    }
+
+    return [
+        'anio' => (int) $ultimo['anio'],
+        'valor' => valorCatastralParteEnRegistro($ultimo, $usuarioId, $participacion),
+        'valorTotal' => (float) $ultimo['valor'],
+    ];
 }
 
 function borrarValorCatastral(string $id): bool
@@ -2125,7 +2273,22 @@ function buscarValorCatastral(string $id, ?array $almacen = null): ?array
     $stmt->execute([$id, idExplotacionActiva()]);
     $fila = $stmt->fetch();
 
-    return $fila ? filaAValorCatastral($fila) : null;
+    if (!$fila) {
+        return null;
+    }
+
+    return adjuntarPartesValoresCatastrales([$fila])[0];
+}
+
+function valorCatastralParteEnRegistro(array $registro, string $usuarioId, float $participacion): float
+{
+    foreach ($registro['partes'] ?? [] as $parte) {
+        if (($parte['usuarioId'] ?? '') === $usuarioId) {
+            return (float) $parte['valor'];
+        }
+    }
+
+    return parteCorrespondiente((float) $registro['valor'], $participacion);
 }
 
 function valorCatastralDeAnio(int $anio, array $almacen): ?float
@@ -2146,6 +2309,163 @@ function ultimoValorCatastral(array $almacen): ?array
     }
 
     return $almacen['valoresCatastrales'][0];
+}
+
+function formatearVariacionCatastro(?float $variacion, ?float $pct): string
+{
+    if ($variacion === null) {
+        return '—';
+    }
+
+    $signo = $variacion > 0 ? '+' : '';
+    $texto = $signo . formatearEuro($variacion);
+    if ($pct !== null) {
+        $signoPct = $pct > 0 ? '+' : '';
+        $texto .= ' (' . $signoPct . number_format($pct, 1, ',', '.') . ' %)';
+    }
+
+    return $texto;
+}
+
+/** @return list<array{anio: int, valor: float, id: string, notas: ?string, variacion: ?float, variacionPct: ?float}> */
+function evolucionCatastroPorAnio(array $valoresCatastrales): array
+{
+    $copia = $valoresCatastrales;
+    usort($copia, fn (array $a, array $b) => (int) $a['anio'] <=> (int) $b['anio']);
+
+    $resultado = [];
+    $anterior = null;
+    foreach ($copia as $registro) {
+        $valor = (float) $registro['valor'];
+        $variacion = $anterior !== null ? $valor - $anterior : null;
+        $variacionPct = ($anterior !== null && $anterior > 0)
+            ? ($variacion / $anterior) * 100
+            : null;
+        $resultado[] = [
+            'anio' => (int) $registro['anio'],
+            'valor' => $valor,
+            'id' => (string) $registro['id'],
+            'notas' => $registro['notas'] ?? null,
+            'partes' => $registro['partes'] ?? [],
+            'variacion' => $variacion,
+            'variacionPct' => $variacionPct,
+        ];
+        $anterior = $valor;
+    }
+
+    return $resultado;
+}
+
+/**
+ * @return array{
+ *     olivares: list<array{id: string, nombre: string}>,
+ *     porAnio: list<array{
+ *         anio: int,
+ *         total: float,
+ *         numOlivares: int,
+ *         desglose: list<array{id: string, nombre: string, valor: float}>,
+ *         variacion: ?float,
+ *         variacionPct: ?float
+ *     }>,
+ *     totalActual: float,
+ *     totalPersonalActual: float,
+ *     seriesPorOlivar: list<array{id: string, nombre: string, puntos: list<array{etiqueta: string, valor: float}>}>
+ * }
+ */
+function resumenCatastroTodosOlivares(string $usuarioId): array
+{
+    $olivares = explotacionesDelUsuario($usuarioId);
+    $porOlivar = [];
+    $aniosSet = [];
+
+    foreach ($olivares as $olivar) {
+        $almacen = leerAlmacenDe((string) $olivar['id']);
+        $porAnioOlivar = [];
+        foreach ($almacen['valoresCatastrales'] as $registro) {
+            $anio = (int) $registro['anio'];
+            $porAnioOlivar[$anio] = (float) $registro['valor'];
+            $aniosSet[$anio] = true;
+        }
+        $porOlivar[] = [
+            'id' => (string) $olivar['id'],
+            'nombre' => (string) $olivar['nombre'],
+            'porAnio' => $porAnioOlivar,
+            'ultimo' => ultimoValorCatastral($almacen),
+        ];
+    }
+
+    $anios = array_keys($aniosSet);
+    sort($anios, SORT_NUMERIC);
+
+    $porAnio = [];
+    $totalAnterior = null;
+    foreach ($anios as $anio) {
+        $desglose = [];
+        $total = 0.0;
+        foreach ($porOlivar as $datoOlivar) {
+            if (!isset($datoOlivar['porAnio'][$anio])) {
+                continue;
+            }
+            $valor = (float) $datoOlivar['porAnio'][$anio];
+            $desglose[] = [
+                'id' => $datoOlivar['id'],
+                'nombre' => $datoOlivar['nombre'],
+                'valor' => $valor,
+            ];
+            $total += $valor;
+        }
+
+        $variacion = $totalAnterior !== null ? $total - $totalAnterior : null;
+        $variacionPct = ($totalAnterior !== null && $totalAnterior > 0)
+            ? ($variacion / $totalAnterior) * 100
+            : null;
+
+        $porAnio[] = [
+            'anio' => $anio,
+            'total' => $total,
+            'numOlivares' => count($desglose),
+            'desglose' => $desglose,
+            'variacion' => $variacion,
+            'variacionPct' => $variacionPct,
+        ];
+        $totalAnterior = $total;
+    }
+
+    $totalActual = 0.0;
+    $totalPersonalActual = 0.0;
+    $seriesPorOlivar = [];
+    foreach ($porOlivar as $datoOlivar) {
+        if ($datoOlivar['ultimo'] !== null) {
+            $totalActual += (float) $datoOlivar['ultimo']['valor'];
+            $pct = participacionEnOlivar($usuarioId, $datoOlivar['id']);
+            $totalPersonalActual += valorCatastralParteEnRegistro($datoOlivar['ultimo'], $usuarioId, $pct);
+        }
+
+        $puntos = [];
+        foreach ($datoOlivar['porAnio'] as $anio => $valor) {
+            $puntos[] = ['etiqueta' => (string) $anio, 'valor' => (float) $valor];
+        }
+        usort($puntos, fn (array $a, array $b) => (int) $a['etiqueta'] <=> (int) $b['etiqueta']);
+        if (count($puntos) >= 2) {
+            $seriesPorOlivar[] = [
+                'id' => $datoOlivar['id'],
+                'nombre' => $datoOlivar['nombre'],
+                'puntos' => $puntos,
+            ];
+        }
+    }
+
+    return [
+        'olivares' => array_map(
+            fn (array $o) => ['id' => $o['id'], 'nombre' => $o['nombre']],
+            $porOlivar,
+        ),
+        'porAnio' => $porAnio,
+        'totalActual' => $totalActual,
+        'totalPersonalActual' => $totalPersonalActual,
+        'seriesPorOlivar' => $seriesPorOlivar,
+        'numOlivares' => count($olivares),
+    ];
 }
 
 function buscarLiquidacion(string $id, ?array $almacen = null): ?array
