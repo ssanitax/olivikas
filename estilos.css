@@ -695,9 +695,20 @@ legend.bloque-checkboxes-titulo {
   background: var(--olive-50);
   border: 1px solid var(--olive-200);
   border-radius: 0.75rem;
+}
+
+.form-datos-olivar {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.form-datos-olivar .campo {
+  margin-bottom: 0;
+}
+
+.form-datos-olivar .fila-botones {
+  margin-top: 0.25rem;
 }
 
 .fila-dato-olivar {

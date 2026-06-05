@@ -743,6 +743,42 @@ function actualizarSuperficieOlivasOlivar(
     }
 }
 
+function actualizarDatosOlivar(
+    string $explotacionId,
+    string $nombre,
+    string $enlaceCartografia,
+    string $referenciaCatastral,
+    string $superficieM2,
+    string $numOlivas,
+): void {
+    $nombre = trim($nombre);
+    if ($nombre === '') {
+        throw new RuntimeException('El nombre del olivar no puede estar vacío.');
+    }
+
+    $enlace = trim($enlaceCartografia) === ''
+        ? null
+        : normalizarEnlaceCartografia($enlaceCartografia);
+    $referencia = parseReferenciaCatastral($referenciaCatastral);
+    $metros = parseSuperficieM2($superficieM2);
+    $olivas = parseNumOlivas($numOlivas);
+
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'UPDATE explotaciones
+         SET nombre = ?, enlace_cartografia = ?, referencia_catastral = ?, superficie_m2 = ?, num_olivas = ?
+         WHERE id = ?',
+    );
+    $stmt->execute([$nombre, $enlace, $referencia, $metros, $olivas, $explotacionId]);
+    if ($stmt->rowCount() === 0) {
+        $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
+        $existe->execute([$explotacionId]);
+        if (!$existe->fetch()) {
+            throw new RuntimeException('Olivar no encontrado.');
+        }
+    }
+}
+
 function vincularUsuarioExplotacion(
     string $usuarioId,
     string $explotacionId,
@@ -755,6 +791,36 @@ function vincularUsuarioExplotacion(
          VALUES (?, ?, ?)
          ON DUPLICATE KEY UPDATE participacion = VALUES(participacion)',
     )->execute([$usuarioId, $explotacionId, $participacion]);
+}
+
+/** @param list<array{usuario_id: string, participacion: float}> $propietarios */
+function actualizarPropietariosOlivar(string $explotacionId, array $propietarios): void
+{
+    if (count($propietarios) === 0) {
+        throw new RuntimeException('Marca al menos un usuario con acceso al olivar.');
+    }
+
+    $bd = obtenerConexion();
+    $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
+    $existe->execute([$explotacionId]);
+    if (!$existe->fetch()) {
+        throw new RuntimeException('Olivar no encontrado.');
+    }
+
+    $ids = array_map(fn (array $p) => (string) $p['usuario_id'], $propietarios);
+    $marcadores = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $bd->prepare(
+        "DELETE FROM usuario_explotacion WHERE explotacion_id = ? AND usuario_id NOT IN ($marcadores)",
+    );
+    $stmt->execute(array_merge([$explotacionId], $ids));
+
+    foreach ($propietarios as $propietario) {
+        vincularUsuarioExplotacion(
+            (string) $propietario['usuario_id'],
+            $explotacionId,
+            max(1.0, min(100.0, (float) $propietario['participacion'])),
+        );
+    }
 }
 
 /** @return list<array{id: string, nombre: string, usuario: string}> */

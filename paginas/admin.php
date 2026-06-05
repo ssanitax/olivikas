@@ -34,46 +34,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ponerMensaje('ok', 'Olivar creado y usuarios asignados.');
         }
 
-        if ($accion === 'vincular') {
-            vincularUsuarioExplotacion(
-                (string) ($_POST['usuario_id'] ?? ''),
-                (string) ($_POST['explotacion_id'] ?? ''),
-                (float) ($_POST['participacion'] ?? 100),
-            );
-            ponerMensaje('ok', 'Usuario vinculado al olivar.');
-        }
-
-        if ($accion === 'renombrar_olivar') {
-            renombrarExplotacion(
-                (string) ($_POST['explotacion_id'] ?? ''),
+        if ($accion === 'guardar_datos_olivar') {
+            $explotacionId = (string) ($_POST['explotacion_id'] ?? '');
+            actualizarDatosOlivar(
+                $explotacionId,
                 (string) ($_POST['nombre_olivar'] ?? ''),
-            );
-            ponerMensaje('ok', 'Nombre del olivar actualizado.');
-        }
-
-        if ($accion === 'cartografia_olivar') {
-            actualizarCartografiaOlivar(
-                (string) ($_POST['explotacion_id'] ?? ''),
                 (string) ($_POST['enlace_cartografia'] ?? ''),
-            );
-            ponerMensaje('ok', 'Enlace de cartografía guardado.');
-        }
-
-        if ($accion === 'superficie_olivar') {
-            actualizarSuperficieOlivasOlivar(
-                (string) ($_POST['explotacion_id'] ?? ''),
+                (string) ($_POST['referencia_catastral'] ?? ''),
                 (string) ($_POST['superficie_m2'] ?? ''),
                 (string) ($_POST['num_olivas'] ?? ''),
             );
-            ponerMensaje('ok', 'Superficie y olivas guardadas.');
-        }
-
-        if ($accion === 'referencia_catastral_olivar') {
-            actualizarReferenciaCatastralOlivar(
-                (string) ($_POST['explotacion_id'] ?? ''),
-                (string) ($_POST['referencia_catastral'] ?? ''),
+            actualizarPropietariosOlivar(
+                $explotacionId,
+                propietariosDesdePost($_POST['asignar'] ?? [], $_POST['parte'] ?? []),
             );
-            ponerMensaje('ok', 'Referencia catastral guardada.');
+            ponerMensaje('ok', 'Datos del olivar guardados.');
         }
 
         redirigir(url('admin'));
@@ -190,112 +165,105 @@ cabeceraPagina(
     <section class="tarjeta" style="margin-top:2rem">
         <h3 class="titulo-tarjeta">Olivares: datos</h3>
         <p class="ayuda-estadistica" style="margin-bottom:1rem">
-            Nombre, cartografía, referencia catastral, superficie y número de olivas.
+            Modifica datos, dueños y % de cada olivar; pulsa <strong>Guardar cambios</strong> en su tarjeta.
         </p>
         <ul class="lista-renombrar-olivares">
-            <?php foreach ($explotaciones as $exp): ?>
+            <?php foreach ($explotaciones as $exp):
+                $miembros = miembrosDeExplotacion($exp['id']);
+                $partePorUsuario = [];
+                foreach ($miembros as $m) {
+                    $partePorUsuario[$m['id']] = (float) $m['participacion'];
+                }
+            ?>
                 <li class="item-olivar-admin">
-                    <form method="post" action="<?= esc(url('admin')) ?>" class="fila-dato-olivar">
-                        <input type="hidden" name="accion" value="renombrar_olivar">
+                    <form method="post" action="<?= esc(url('admin')) ?>" class="form-datos-olivar">
+                        <input type="hidden" name="accion" value="guardar_datos_olivar">
                         <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
-                        <label class="campo campo-nombre-olivar">
+                        <label class="campo">
                             <span>Nombre del olivar</span>
                             <input type="text" name="nombre_olivar" value="<?= esc($exp['nombre']) ?>" required>
                         </label>
-                        <button type="submit" class="boton boton-secundario">Guardar nombre</button>
-                    </form>
-                    <form method="post" action="<?= esc(url('admin')) ?>" class="fila-dato-olivar">
-                        <input type="hidden" name="accion" value="cartografia_olivar">
-                        <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
-                        <label class="campo campo-enlace-olivar">
+                        <label class="campo">
                             <span>Enlace cartografía</span>
                             <input type="url" name="enlace_cartografia"
                                 value="<?= esc((string) ($exp['enlace_cartografia'] ?? '')) ?>"
-                                placeholder="https://…">
+                                placeholder="https://… (Google Maps, SIGPAC, Catastro…)">
                         </label>
-                        <button type="submit" class="boton boton-secundario">Guardar cartografía</button>
-                    </form>
-                    <form method="post" action="<?= esc(url('admin')) ?>" class="fila-dato-olivar">
-                        <input type="hidden" name="accion" value="referencia_catastral_olivar">
-                        <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
-                        <label class="campo campo-enlace-olivar">
+                        <label class="campo">
                             <span>Referencia catastral</span>
                             <input type="text" name="referencia_catastral" maxlength="30"
                                 value="<?= esc((string) ($exp['referencia_catastral'] ?? '')) ?>"
                                 placeholder="Ej. 1234567VK1234S0001WX" autocapitalize="characters" spellcheck="false">
                         </label>
-                        <button type="submit" class="boton boton-secundario">Guardar referencia</button>
-                    </form>
-                    <form method="post" action="<?= esc(url('admin')) ?>" class="fila-dato-olivar fila-dato-olivar--dos-campos">
-                        <input type="hidden" name="accion" value="superficie_olivar">
-                        <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
-                        <label class="campo campo-mitad">
-                            <span>Superficie (m²)</span>
-                            <input type="number" name="superficie_m2" min="1" step="1"
-                                value="<?= ($exp['superficie_m2'] ?? null) !== null && $exp['superficie_m2'] !== ''
-                                    ? esc((string) (int) (float) $exp['superficie_m2']) : '' ?>">
-                        </label>
-                        <label class="campo campo-mitad">
-                            <span>Número de olivas</span>
-                            <input type="number" name="num_olivas" min="1" step="1"
-                                value="<?= ($exp['num_olivas'] ?? null) !== null && $exp['num_olivas'] !== ''
-                                    ? esc((string) (int) $exp['num_olivas']) : '' ?>">
-                        </label>
-                        <button type="submit" class="boton boton-secundario">Guardar m² y olivas</button>
+                        <div class="rejilla-campos">
+                            <label class="campo">
+                                <span>Superficie (m²)</span>
+                                <input type="number" name="superficie_m2" min="1" step="1"
+                                    value="<?= ($exp['superficie_m2'] ?? null) !== null && $exp['superficie_m2'] !== ''
+                                        ? esc((string) (int) (float) $exp['superficie_m2']) : '' ?>">
+                            </label>
+                            <label class="campo">
+                                <span>Número de olivas</span>
+                                <input type="number" name="num_olivas" min="1" step="1"
+                                    value="<?= ($exp['num_olivas'] ?? null) !== null && $exp['num_olivas'] !== ''
+                                        ? esc((string) (int) $exp['num_olivas']) : '' ?>">
+                            </label>
+                        </div>
+                        <?php if (count($usuarios) > 0): ?>
+                            <fieldset class="campo bloque-checkboxes">
+                                <legend class="bloque-checkboxes-titulo">Dueños / usuarios con acceso</legend>
+                                <?php if (count($miembros) > 0): ?>
+                                    <p class="bloque-checkboxes-ayuda">
+                                        <?php
+                                        $nombresDueños = array_map(
+                                            fn (array $m) => $m['nombre'] . ' (' . (int) $m['participacion'] . ' %)',
+                                            $miembros,
+                                        );
+                                        echo esc(implode(' · ', $nombresDueños));
+                                        ?>
+                                    </p>
+                                <?php endif; ?>
+                                <div class="tabla-checkboxes tabla-checkboxes--tres">
+                                    <div class="tabla-checkboxes-cabecera" aria-hidden="true">
+                                        <span>Acceso</span>
+                                        <span>Usuario</span>
+                                        <span>% olivar</span>
+                                    </div>
+                                    <?php foreach ($usuarios as $u):
+                                        $tieneAcceso = isset($partePorUsuario[$u['id']]);
+                                    ?>
+                                        <label class="fila-checkbox">
+                                            <span class="col-check">
+                                                <input type="checkbox" name="asignar[]" value="<?= esc($u['id']) ?>"
+                                                    <?= $tieneAcceso ? 'checked' : '' ?>
+                                                    aria-label="Dar acceso a <?= esc($u['nombre']) ?>">
+                                            </span>
+                                            <span class="col-etiqueta">
+                                                <?= esc($u['nombre']) ?>
+                                                <span class="texto-tierra">(<?= esc($u['usuario']) ?>)</span>
+                                                <?php if ((int) $u['es_admin'] === 1): ?>
+                                                    <span class="texto-tierra"> · admin</span>
+                                                <?php endif; ?>
+                                            </span>
+                                            <span class="col-extra">
+                                                <input type="number" name="parte[<?= esc($u['id']) ?>]" min="1" max="100"
+                                                    value="<?= $tieneAcceso ? (int) $partePorUsuario[$u['id']] : 50 ?>"
+                                                    aria-label="% de <?= esc($u['nombre']) ?> en este olivar">
+                                                <span class="sufijo-unidad">%</span>
+                                            </span>
+                                        </label>
+                                    <?php endforeach; ?>
+                                </div>
+                            </fieldset>
+                        <?php endif; ?>
+                        <div class="fila-botones">
+                            <button type="submit" class="boton boton-primario">Guardar cambios</button>
+                        </div>
                     </form>
                 </li>
             <?php endforeach; ?>
         </ul>
     </section>
-
-    <section class="tarjeta" style="margin-top:2rem">
-        <h3 class="titulo-tarjeta">Añadir usuario a un olivar ya creado</h3>
-        <form method="post" action="<?= esc(url('admin')) ?>" class="rejilla-campos">
-            <input type="hidden" name="accion" value="vincular">
-            <label class="campo">
-                <span>Usuario</span>
-                <select name="usuario_id" required>
-                    <?php foreach ($usuarios as $u): ?>
-                        <option value="<?= esc($u['id']) ?>"><?= esc($u['nombre']) ?> (<?= esc($u['usuario']) ?>)</option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label class="campo">
-                <span>Olivar</span>
-                <select name="explotacion_id" required>
-                    <?php foreach ($explotaciones as $exp): ?>
-                        <option value="<?= esc($exp['id']) ?>"><?= esc($exp['nombre']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label class="campo">
-                <span>Su parte en ese olivar (%)</span>
-                <input type="number" name="participacion" min="1" max="100" value="50">
-            </label>
-            <div class="fila-botones">
-                <button type="submit" class="boton boton-primario">Vincular</button>
-            </div>
-        </form>
-    </section>
-
-    <?php foreach ($explotaciones as $exp): ?>
-        <section class="tarjeta" style="margin-top:1.5rem">
-            <h3 class="titulo-tarjeta"><?= esc($exp['nombre']) ?></h3>
-            <?php $miembros = miembrosDeExplotacion($exp['id']); ?>
-            <?php if (count($miembros) === 0): ?>
-                <p class="ayuda-estadistica">Sin usuarios asignados.</p>
-            <?php else: ?>
-                <ul class="lista-registros">
-                    <?php foreach ($miembros as $m): ?>
-                        <li>
-                            <span><?= esc($m['nombre']) ?> · <?= esc($m['usuario']) ?></span>
-                            <span class="texto-tierra"><?= (float) $m['participacion'] ?> %</span>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            <?php endif; ?>
-        </section>
-    <?php endforeach; ?>
 <?php endif; ?>
 
 <?php cerrarPagina(); ?>
