@@ -87,7 +87,7 @@ selectorVistaBalance('olivares');
                         <th>Olivas</th>
                         <th><?= $soloMiParte ? 'Tu beneficio' : 'Beneficio total' ?></th>
                         <th>Kg pend.</th>
-                        <th>Enlaces</th>
+                        <th>Mapa</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -109,15 +109,8 @@ selectorVistaBalance('olivares');
                             </td>
                             <td><?= esc(formatearKg($olivar['kilosPendientes'])) ?></td>
                             <td>
-                                <?php if (!empty($olivar['enlaceCartografia']) || !empty($olivar['enlaceComoLlegar'])): ?>
-                                    <span class="enlaces-olivar-inline" style="margin:0">
-                                        <?php if (!empty($olivar['enlaceCartografia'])): ?>
-                                            <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-accion" target="_blank" rel="noopener noreferrer">Cartografía</a>
-                                        <?php endif; ?>
-                                        <?php if (!empty($olivar['enlaceComoLlegar'])): ?>
-                                            <a href="<?= esc($olivar['enlaceComoLlegar']) ?>" class="enlace-accion" target="_blank" rel="noopener noreferrer">Cómo llegar</a>
-                                        <?php endif; ?>
-                                    </span>
+                                <?php if (!empty($olivar['enlaceCartografia'])): ?>
+                                    <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-accion" target="_blank" rel="noopener noreferrer">Cartografía</a>
                                 <?php else: ?>
                                     <span class="texto-tierra">—</span>
                                 <?php endif; ?>
@@ -144,14 +137,9 @@ selectorVistaBalance('olivares');
                     <span class="etiqueta-activo">Activo</span>
                 <?php endif; ?>
                 <h3 class="nombre-olivar"><?= esc($olivar['nombre']) ?></h3>
-                <?php if (!empty($olivar['enlaceCartografia']) || !empty($olivar['enlaceComoLlegar'])): ?>
-                    <p class="enlaces-olivar-inline">
-                        <?php if (!empty($olivar['enlaceCartografia'])): ?>
-                            <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-olivar-util" target="_blank" rel="noopener noreferrer">Cartografía</a>
-                        <?php endif; ?>
-                        <?php if (!empty($olivar['enlaceComoLlegar'])): ?>
-                            <a href="<?= esc($olivar['enlaceComoLlegar']) ?>" class="enlace-olivar-util" target="_blank" rel="noopener noreferrer">Cómo llegar</a>
-                        <?php endif; ?>
+                <?php if (!empty($olivar['enlaceCartografia'])): ?>
+                    <p>
+                        <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-olivar-util" target="_blank" rel="noopener noreferrer">Ver cartografía</a>
                     </p>
                 <?php endif; ?>
                 <?php if ($olivar['compartido']): ?>

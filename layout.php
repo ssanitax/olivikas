@@ -143,17 +143,11 @@ function enlacesUtilidadOlivar(?array $olivar): void
         return;
     }
     $cartografia = trim((string) ($olivar['enlace_cartografia'] ?? $olivar['enlaceCartografia'] ?? ''));
-    $comoLlegar = trim((string) ($olivar['enlace_como_llegar'] ?? $olivar['enlaceComoLlegar'] ?? ''));
-    if ($cartografia === '' && $comoLlegar === '') {
+    if ($cartografia === '') {
         return;
     }
     echo '<span class="enlaces-olivar-barra">';
-    if ($cartografia !== '') {
-        enlaceExternoOlivar($cartografia, 'Mapa');
-    }
-    if ($comoLlegar !== '') {
-        enlaceExternoOlivar($comoLlegar, 'Cómo llegar');
-    }
+    enlaceExternoOlivar($cartografia, 'Mapa');
     echo '</span>';
 }
 

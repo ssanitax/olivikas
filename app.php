@@ -174,7 +174,6 @@ function inicializarEsquema(PDO $bd): void
             id CHAR(32) NOT NULL PRIMARY KEY,
             nombre VARCHAR(255) NOT NULL,
             enlace_cartografia VARCHAR(1000) NULL,
-            enlace_como_llegar VARCHAR(1000) NULL,
             superficie_m2 DECIMAL(12,2) NULL,
             num_olivas INT UNSIGNED NULL,
             creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -255,7 +254,6 @@ function inicializarEsquema(PDO $bd): void
     migrarGastosComunes($bd);
     migrarVentasComunes($bd);
     migrarCartografiaOlivar($bd);
-    migrarComoLlegarOlivar($bd);
     migrarSuperficieOlivas($bd);
 }
 
@@ -266,7 +264,10 @@ function migrarSuperficieOlivas(PDO $bd): void
         return;
     }
 
-    $bd->exec('ALTER TABLE explotaciones ADD COLUMN superficie_m2 DECIMAL(12,2) NULL AFTER enlace_como_llegar');
+    $despues = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'enlace_como_llegar'")->fetch()
+        ? 'enlace_como_llegar'
+        : 'enlace_cartografia';
+    $bd->exec('ALTER TABLE explotaciones ADD COLUMN superficie_m2 DECIMAL(12,2) NULL AFTER ' . $despues);
     $bd->exec('ALTER TABLE explotaciones ADD COLUMN num_olivas INT UNSIGNED NULL AFTER superficie_m2');
 }
 
@@ -278,16 +279,6 @@ function migrarCartografiaOlivar(PDO $bd): void
     }
 
     $bd->exec('ALTER TABLE explotaciones ADD COLUMN enlace_cartografia VARCHAR(1000) NULL AFTER nombre');
-}
-
-function migrarComoLlegarOlivar(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'enlace_como_llegar'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE explotaciones ADD COLUMN enlace_como_llegar VARCHAR(1000) NULL AFTER enlace_cartografia');
 }
 
 function migrarVentasComunes(PDO $bd): void
@@ -457,7 +448,7 @@ function explotacionActiva(): ?array
 
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT id, nombre, enlace_cartografia, enlace_como_llegar, superficie_m2, num_olivas
+        'SELECT id, nombre, enlace_cartografia, superficie_m2, num_olivas
          FROM explotaciones WHERE id = ?',
     );
     $stmt->execute([$_SESSION['explotacion_id']]);
@@ -473,7 +464,7 @@ function explotacionesDelUsuario(string $usuarioId): array
 {
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT e.id, e.nombre, e.enlace_cartografia, e.enlace_como_llegar, e.superficie_m2, e.num_olivas, ue.participacion
+        'SELECT e.id, e.nombre, e.enlace_cartografia, e.superficie_m2, e.num_olivas, ue.participacion
          FROM explotaciones e
          INNER JOIN usuario_explotacion ue ON ue.explotacion_id = e.id
          WHERE ue.usuario_id = ?
@@ -638,7 +629,6 @@ function normalizarEnlaceCartografia(string $url): ?string
 function crearExplotacion(
     string $nombre,
     ?string $enlaceCartografia = null,
-    ?string $enlaceComoLlegar = null,
     ?float $superficieM2 = null,
     ?int $numOlivas = null,
 ): string {
@@ -647,13 +637,10 @@ function crearExplotacion(
     $cartografia = ($enlaceCartografia !== null && trim($enlaceCartografia) !== '')
         ? normalizarEnlaceCartografia($enlaceCartografia)
         : null;
-    $comoLlegar = ($enlaceComoLlegar !== null && trim($enlaceComoLlegar) !== '')
-        ? normalizarEnlaceOlivar($enlaceComoLlegar, 'enlace de cómo llegar')
-        : null;
     $bd->prepare(
-        'INSERT INTO explotaciones (id, nombre, enlace_cartografia, enlace_como_llegar, superficie_m2, num_olivas)
-         VALUES (?, ?, ?, ?, ?, ?)',
-    )->execute([$id, trim($nombre), $cartografia, $comoLlegar, $superficieM2, $numOlivas]);
+        'INSERT INTO explotaciones (id, nombre, enlace_cartografia, superficie_m2, num_olivas)
+         VALUES (?, ?, ?, ?, ?)',
+    )->execute([$id, trim($nombre), $cartografia, $superficieM2, $numOlivas]);
 
     return $id;
 }
@@ -684,23 +671,6 @@ function actualizarCartografiaOlivar(string $explotacionId, string $enlaceCartog
         : normalizarEnlaceCartografia($enlaceCartografia);
     $bd = obtenerConexion();
     $stmt = $bd->prepare('UPDATE explotaciones SET enlace_cartografia = ? WHERE id = ?');
-    $stmt->execute([$enlace, $explotacionId]);
-    if ($stmt->rowCount() === 0) {
-        $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
-        $existe->execute([$explotacionId]);
-        if (!$existe->fetch()) {
-            throw new RuntimeException('Olivar no encontrado.');
-        }
-    }
-}
-
-function actualizarComoLlegarOlivar(string $explotacionId, string $enlaceComoLlegar): void
-{
-    $enlace = trim($enlaceComoLlegar) === ''
-        ? null
-        : normalizarEnlaceOlivar($enlaceComoLlegar, 'enlace de cómo llegar');
-    $bd = obtenerConexion();
-    $stmt = $bd->prepare('UPDATE explotaciones SET enlace_como_llegar = ? WHERE id = ?');
     $stmt->execute([$enlace, $explotacionId]);
     if ($stmt->rowCount() === 0) {
         $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
@@ -798,7 +768,7 @@ function listarExplotaciones(): array
     $bd = obtenerConexion();
 
     return $bd->query(
-        'SELECT id, nombre, enlace_cartografia, enlace_como_llegar, superficie_m2, num_olivas
+        'SELECT id, nombre, enlace_cartografia, superficie_m2, num_olivas
          FROM explotaciones ORDER BY nombre',
     )->fetchAll();
 }
@@ -839,7 +809,6 @@ function crearOlivarComoAdmin(
     string $nombre,
     array $propietarios,
     ?string $enlaceCartografia = null,
-    ?string $enlaceComoLlegar = null,
     ?float $superficieM2 = null,
     ?int $numOlivas = null,
 ): string {
@@ -851,7 +820,7 @@ function crearOlivarComoAdmin(
         throw new RuntimeException('Marca al menos un usuario con acceso al olivar.');
     }
 
-    $id = crearExplotacion($nombre, $enlaceCartografia, $enlaceComoLlegar, $superficieM2, $numOlivas);
+    $id = crearExplotacion($nombre, $enlaceCartografia, $superficieM2, $numOlivas);
     foreach ($propietarios as $propietario) {
         if (empty($propietario['usuario_id'])) {
             continue;
@@ -990,7 +959,6 @@ function olivaresConResumenParaUsuario(string $usuarioId, bool $soloMiParte = fa
             'id' => $olivar['id'],
             'nombre' => $olivar['nombre'],
             'enlaceCartografia' => $olivar['enlace_cartografia'] ?? null,
-            'enlaceComoLlegar' => $olivar['enlace_como_llegar'] ?? null,
             'superficieM2' => ($olivar['superficie_m2'] ?? null) !== null && $olivar['superficie_m2'] !== ''
                 ? (float) $olivar['superficie_m2'] : null,
             'numOlivas' => ($olivar['num_olivas'] ?? null) !== null && $olivar['num_olivas'] !== ''

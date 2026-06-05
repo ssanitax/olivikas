@@ -26,9 +26,6 @@ cabeceraPagina(
         <?php if (!empty($olivarActivo['enlace_cartografia'])): ?>
             · <a href="<?= esc($olivarActivo['enlace_cartografia']) ?>" target="_blank" rel="noopener noreferrer">Cartografía</a>
         <?php endif; ?>
-        <?php if (!empty($olivarActivo['enlace_como_llegar'])): ?>
-            · <a href="<?= esc($olivarActivo['enlace_como_llegar']) ?>" target="_blank" rel="noopener noreferrer">Cómo llegar</a>
-        <?php endif; ?>
         <?php
         $m2Olivar = ($olivarActivo['superficie_m2'] ?? null) !== null && $olivarActivo['superficie_m2'] !== ''
             ? (float) $olivarActivo['superficie_m2'] : null;

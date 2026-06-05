@@ -27,7 +27,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (string) ($_POST['nombre_olivar'] ?? ''),
                 $propietarios,
                 trim((string) ($_POST['enlace_cartografia'] ?? '')),
-                trim((string) ($_POST['enlace_como_llegar'] ?? '')),
                 parseSuperficieM2((string) ($_POST['superficie_m2'] ?? '')),
                 parseNumOlivas((string) ($_POST['num_olivas'] ?? '')),
             );
@@ -57,14 +56,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (string) ($_POST['enlace_cartografia'] ?? ''),
             );
             ponerMensaje('ok', 'Enlace de cartografía guardado.');
-        }
-
-        if ($accion === 'como_llegar_olivar') {
-            actualizarComoLlegarOlivar(
-                (string) ($_POST['explotacion_id'] ?? ''),
-                (string) ($_POST['enlace_como_llegar'] ?? ''),
-            );
-            ponerMensaje('ok', 'Enlace de cómo llegar guardado.');
         }
 
         if ($accion === 'superficie_olivar') {
@@ -131,10 +122,6 @@ cabeceraPagina(
                 <span>Enlace cartografía (opcional)</span>
                 <input type="url" name="enlace_cartografia" placeholder="https://… (Google Maps, SIGPAC, Catastro…)">
             </label>
-            <label class="campo">
-                <span>Enlace cómo llegar (opcional)</span>
-                <input type="url" name="enlace_como_llegar" placeholder="https://… (ruta en Google Maps, Waze…)">
-            </label>
             <div class="rejilla-campos">
                 <label class="campo">
                     <span>Superficie (m²)</span>
@@ -189,7 +176,7 @@ cabeceraPagina(
     <section class="tarjeta" style="margin-top:2rem">
         <h3 class="titulo-tarjeta">Olivares: datos</h3>
         <p class="ayuda-estadistica" style="margin-bottom:1rem">
-            Nombre, enlaces (mapa y ruta), superficie y número de olivas.
+            Nombre, cartografía, superficie y número de olivas.
         </p>
         <ul class="lista-renombrar-olivares">
             <?php foreach ($explotaciones as $exp): ?>
@@ -213,17 +200,6 @@ cabeceraPagina(
                                 placeholder="https://…">
                         </label>
                         <button type="submit" class="boton boton-secundario">Guardar cartografía</button>
-                    </form>
-                    <form method="post" action="<?= esc(url('admin')) ?>" class="fila-dato-olivar">
-                        <input type="hidden" name="accion" value="como_llegar_olivar">
-                        <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
-                        <label class="campo campo-enlace-olivar">
-                            <span>Enlace cómo llegar</span>
-                            <input type="url" name="enlace_como_llegar"
-                                value="<?= esc((string) ($exp['enlace_como_llegar'] ?? '')) ?>"
-                                placeholder="https://…">
-                        </label>
-                        <button type="submit" class="boton boton-secundario">Guardar ruta</button>
                     </form>
                     <form method="post" action="<?= esc(url('admin')) ?>" class="fila-dato-olivar fila-dato-olivar--dos-campos">
                         <input type="hidden" name="accion" value="superficie_olivar">

@@ -37,7 +37,6 @@ CREATE TABLE explotaciones (
     id CHAR(32) NOT NULL PRIMARY KEY,
     nombre VARCHAR(255) NOT NULL,
     enlace_cartografia VARCHAR(1000) NULL,
-    enlace_como_llegar VARCHAR(1000) NULL,
     superficie_m2 DECIMAL(12,2) NULL,
     num_olivas INT UNSIGNED NULL,
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP

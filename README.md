@@ -52,7 +52,7 @@ Cada vez que cambie el modelo en el código, se añadirá un `004_…`, `005_…
 
 **Ventas:** los **kg** se anotan **por olivar** en **Cosechas**, pero se **venden juntos** en **Ventas**. Puedes liquidar **poco a poco** (200 kg ahora, el resto después); cada olivar recibe su parte según sus kg.
 
-**Datos por olivar:** en **Admin** — cartografía, cómo llegar, **superficie (m²)** y **número de olivas**; visibles en Olivares y Resumen.
+**Datos por olivar:** en **Admin** — cartografía, **superficie (m²)** y **número de olivas**; visibles en Olivares y Resumen.
 
 ## URLs
 
