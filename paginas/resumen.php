@@ -4,11 +4,6 @@ $almacen = leerAlmacen();
 $participacionOlivar = participacionActiva();
 $resumen = calcularResumen($almacen);
 $ultimoCatastro = ultimoValorCatastral($almacen);
-$personalCatastro = valorCatastralPersonalUltimo(
-    $almacen,
-    (string) $_SESSION['usuario_id'],
-    $participacionOlivar,
-);
 $soloMiParte = esVistaMiParte();
 $global = resumenGlobalParaUsuario((string) $_SESSION['usuario_id'], $soloMiParte);
 
@@ -49,9 +44,6 @@ cabeceraPagina(
         <?php if ($ultimoCatastro !== null): ?>
             · Valor cat. <?= (int) $ultimoCatastro['anio'] ?> (100 %):
             <?= esc(formatearEuro((float) $ultimoCatastro['valor'])) ?>
-            <?php if ($personalCatastro !== null && $participacionOlivar < 100): ?>
-                · tuyo: <?= esc(formatearEuro($personalCatastro['valor'])) ?>
-            <?php endif; ?>
             (<a href="<?= esc(url('catastro')) ?>">ver histórico</a>)
         <?php endif; ?>
     <?php endif; ?>

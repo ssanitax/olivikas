@@ -1,10 +1,5 @@
 <?php
 
-$explotacionId = idExplotacionActiva();
-$miembros = miembrosDeExplotacion($explotacionId);
-$usuarioId = (string) $_SESSION['usuario_id'];
-$participacionUsuario = participacionEnOlivar($usuarioId, $explotacionId);
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = $_POST['accion'] ?? '';
 
@@ -20,18 +15,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $notas = trim((string) ($_POST['notas'] ?? ''));
 
         if ($anio < 2000 || $valor <= 0) {
-            throw new RuntimeException('Año y valor total de la finca son obligatorios.');
+            throw new RuntimeException('Año y valor catastral son obligatorios.');
         }
 
         $registro = [
             'anio' => $anio,
             'valor' => $valor,
             'notas' => $notas !== '' ? $notas : null,
-            'partes' => partesValorCatastralDesdePost(
-                is_array($_POST['valor_persona'] ?? null) ? $_POST['valor_persona'] : [],
-                $miembros,
-                $valor,
-            ),
         ];
 
         if ($accion === 'guardar' && !empty($_POST['id'])) {
@@ -62,7 +52,6 @@ if (!empty($_GET['editar'])) {
     $editando = buscarValorCatastral((string) $_GET['editar'], $almacen);
 }
 
-$valorTotalForm = $editando !== null ? (float) $editando['valor'] : 0.0;
 $formulario = [
     'anio' => $editando !== null ? (string) $editando['anio'] : (string) (int) date('Y'),
     'valor' => $editando !== null ? (string) $editando['valor'] : '',
@@ -71,8 +60,9 @@ $formulario = [
 
 $evolucionOlivar = evolucionCatastroPorAnio($valores);
 $ultimoOlivar = ultimoValorCatastral($almacen);
-$personalOlivar = valorCatastralPersonalUltimo($almacen, $usuarioId, $participacionUsuario);
-$resumenGlobal = resumenCatastroTodosOlivares($usuarioId);
+$resumenGlobal = resumenCatastroTodosOlivares((string) $_SESSION['usuario_id']);
+
+$nombreOlivarActivo = $olivarActivo !== null ? (string) $olivarActivo['nombre'] : 'Este olivar';
 
 $puntosOlivar = array_map(
     fn (array $fila) => ['etiqueta' => (string) $fila['anio'], 'valor' => $fila['valor']],
@@ -82,21 +72,12 @@ $puntosTotal = array_map(
     fn (array $fila) => ['etiqueta' => (string) $fila['anio'], 'valor' => $fila['total']],
     $resumenGlobal['porAnio'],
 );
-$puntosPersonal = puntosCatastroPersonalUsuario(
-    $evolucionOlivar,
-    $almacen,
-    $usuarioId,
-    $participacionUsuario,
-);
-$seriesDueños = seriesCatastroPorDueños($evolucionOlivar, $miembros, $almacen);
-$hayGraficas = count($puntosOlivar) > 0
-    || count($puntosPersonal) > 0
-    || count($puntosTotal) > 0;
+$hayGraficas = count($puntosOlivar) > 0 || count($puntosTotal) > 0;
 
 iniciarPagina('Catastro', 'catastro');
 cabeceraPagina(
     'Valor catastral',
-    'El valor del olivar es el 100 % de la finca (no se divide como ingresos o gastos). Puedes indicar el valor de cada dueño.',
+    'Valor completo de cada olivar (100 % de la finca) y la suma de todos tus olivares.',
 );
 ?>
 <?php if ($olivarActivo !== null && !empty($olivarActivo['referencia_catastral'])): ?>
@@ -109,37 +90,19 @@ cabeceraPagina(
 <div class="rejilla-estadisticas">
     <?php
     tarjetaEstadistica(
-        'Finca (100 %)',
+        $nombreOlivarActivo,
         $ultimoOlivar !== null
             ? formatearEuro((float) $ultimoOlivar['valor'])
             : '—',
-        $ultimoOlivar !== null ? 'Año ' . (int) $ultimoOlivar['anio'] . ' · este olivar' : 'Sin datos aún',
+        $ultimoOlivar !== null ? 'Año ' . (int) $ultimoOlivar['anio'] . ' · 100 % finca' : 'Sin datos aún',
         'tierra',
     );
     tarjetaEstadistica(
-        'Tu valor en este olivar',
-        $personalOlivar !== null
-            ? formatearEuro($personalOlivar['valor'])
-            : '—',
-        $personalOlivar !== null
-            ? 'Año ' . (int) $personalOlivar['anio'] . ' · según tu ' . (int) $participacionUsuario . ' % o valor indicado'
-            : 'Sin datos aún',
-        'tierra',
-    );
-    tarjetaEstadistica(
-        'Suma fincas (100 %)',
+        'Suma de tus olivares',
         $resumenGlobal['totalActual'] > 0
             ? formatearEuro($resumenGlobal['totalActual'])
             : '—',
-        'Total catastral de tus olivares (valor completo de cada finca)',
-        'tierra',
-    );
-    tarjetaEstadistica(
-        'Tu suma personal',
-        $resumenGlobal['totalPersonalActual'] > 0
-            ? formatearEuro($resumenGlobal['totalPersonalActual'])
-            : '—',
-        'Tu parte en cada olivar (valores indicados o según %)',
+        'Suma del valor catastral (100 %) de cada finca',
         'tierra',
     );
     ?>
@@ -154,40 +117,24 @@ cabeceraPagina(
         <div class="rejilla-graficas-catastro">
             <?php if (count($puntosOlivar) > 0): ?>
                 <?php bloqueGraficaCatastro(
-                    'Finca — 100 %',
+                    $nombreOlivarActivo,
                     $puntosOlivar,
                     '#556339',
-                    'Valor catastral total de este olivar.',
+                    'Valor catastral de este olivar (100 %).',
                 ); ?>
-            <?php endif; ?>
-            <?php if (count($puntosPersonal) > 0): ?>
-                <?php bloqueGraficaCatastro(
-                    'Tu valor en este olivar',
-                    $puntosPersonal,
-                    '#6d4828',
-                    'Tu parte (valor indicado o según tu %).',
-                ); ?>
-            <?php endif; ?>
-            <?php if (count($seriesDueños) > 1): ?>
-                <div class="bloque-grafica-catastro bloque-grafica-catastro--ancha">
-                    <h4 class="titulo-grafica-catastro">Por dueño — este olivar</h4>
-                    <p class="ayuda-estadistica">Comparativa del valor de cada persona en este olivar.</p>
-                    <?= svgGraficaLinealMultiserie($seriesDueños) ?>
-                    <?= avisoGraficaCatastro(count($puntosOlivar)) ?>
-                </div>
             <?php endif; ?>
             <?php if (count($puntosTotal) > 0): ?>
                 <?php bloqueGraficaCatastro(
-                    'Suma de tus fincas (100 %)',
+                    'Total — todos tus olivares',
                     $puntosTotal,
-                    '#434d2e',
-                    'Suma del valor completo de cada olivar tuyo.',
+                    '#6d4828',
+                    'Suma del valor completo de cada olivar.',
                 ); ?>
             <?php endif; ?>
             <?php if (count($resumenGlobal['seriesPorOlivar']) > 1): ?>
                 <div class="bloque-grafica-catastro bloque-grafica-catastro--ancha">
-                    <h4 class="titulo-grafica-catastro">Por olivar — 100 %</h4>
-                    <p class="ayuda-estadistica">Cada línea es un olivar distinto.</p>
+                    <h4 class="titulo-grafica-catastro">Comparativa por olivar</h4>
+                    <p class="ayuda-estadistica">Cada línea es un olivar distinto (100 % de cada finca).</p>
                     <?= svgGraficaLinealMultiserie($resumenGlobal['seriesPorOlivar']) ?>
                     <?= avisoGraficaCatastro(count($puntosTotal)) ?>
                 </div>
@@ -212,46 +159,11 @@ cabeceraPagina(
                         value="<?= esc($formulario['anio']) ?>">
                 </label>
                 <label class="campo">
-                    <span>Valor total de la finca (100 %)</span>
+                    <span>Valor catastral (100 %)</span>
                     <input type="number" name="valor" min="0.01" step="0.01" required
                         value="<?= esc($formulario['valor']) ?>">
                 </label>
             </div>
-
-            <?php if (count($miembros) > 0): ?>
-                <fieldset class="campo bloque-partes-catastro">
-                    <legend class="bloque-checkboxes-titulo">Valor por dueño</legend>
-                    <p class="bloque-checkboxes-ayuda">
-                        Opcional: indica el valor de cada persona. Si lo dejas vacío, se calcula según su % en el olivar.
-                    </p>
-                    <?php foreach ($miembros as $miembro):
-                        $valorGuardado = '';
-                        if ($editando !== null) {
-                            foreach ($editando['partes'] ?? [] as $parte) {
-                                if (($parte['usuarioId'] ?? '') === $miembro['id']) {
-                                    $valorGuardado = (string) $parte['valor'];
-                                    break;
-                                }
-                            }
-                        }
-                        $sugerido = parteCorrespondiente(
-                            $valorTotalForm > 0 ? $valorTotalForm : (float) ($formulario['valor'] ?: 0),
-                            (float) $miembro['participacion'],
-                        );
-                    ?>
-                        <label class="campo fila-parte-catastro">
-                            <span>
-                                <?= esc($miembro['nombre']) ?>
-                                <span class="texto-tierra">(<?= (int) $miembro['participacion'] ?> %)</span>
-                            </span>
-                            <input type="number" name="valor_persona[<?= esc($miembro['id']) ?>]"
-                                min="0.01" step="0.01"
-                                value="<?= esc($valorGuardado) ?>"
-                                placeholder="<?= $sugerido > 0 ? esc((string) round($sugerido, 2)) : 'Según %' ?>">
-                        </label>
-                    <?php endforeach; ?>
-                </fieldset>
-            <?php endif; ?>
 
             <label class="campo">
                 <span>Notas (opcional)</span>
@@ -282,24 +194,7 @@ cabeceraPagina(
                             <strong style="font-size:1.25rem"><?= (int) $registro['anio'] ?></strong>
                             <p class="importe-positivo" style="font-size:1.1rem;margin:0.25rem 0">
                                 <?= esc(formatearEuro((float) $registro['valor'])) ?>
-                                <span class="texto-tierra"> · 100 % finca</span>
                             </p>
-                            <?php if (count($miembros) > 0): ?>
-                                <p class="ayuda-estadistica">
-                                    <?php
-                                    $partesTexto = [];
-                                    foreach ($miembros as $miembro) {
-                                        $partesTexto[] = $miembro['nombre'] . ': '
-                                            . formatearEuro(valorCatastralParteEnRegistro(
-                                                $registro,
-                                                (string) $miembro['id'],
-                                                (float) $miembro['participacion'],
-                                            ));
-                                    }
-                                    echo esc(implode(' · ', $partesTexto));
-                                    ?>
-                                </p>
-                            <?php endif; ?>
                             <?php if (!empty($registro['notas'])): ?>
                                 <p class="ayuda-estadistica"><?= esc($registro['notas']) ?></p>
                             <?php endif; ?>
@@ -322,8 +217,8 @@ cabeceraPagina(
 <?php if (count($evolucionOlivar) > 0): ?>
     <section class="tarjeta" style="margin-top:1.5rem">
         <div class="cabecera-tarjeta">
-            <h3 class="titulo-tarjeta">Este olivar — comparativa por años</h3>
-            <p class="ayuda-estadistica">Tabla del valor total de la finca (100 %). Las gráficas están arriba.</p>
+            <h3 class="titulo-tarjeta"><?= esc($nombreOlivarActivo) ?> — por años</h3>
+            <p class="ayuda-estadistica">Valor catastral completo de la finca (100 %).</p>
         </div>
 
         <div class="tabla-contenedor" style="margin-top:1rem">
@@ -331,33 +226,21 @@ cabeceraPagina(
                 <thead>
                     <tr>
                         <th>Año</th>
-                        <th>Total finca (100 %)</th>
-                        <?php foreach ($miembros as $miembro): ?>
-                            <th><?= esc($miembro['nombre']) ?></th>
-                        <?php endforeach; ?>
+                        <th>Valor (100 %)</th>
                         <th>Vs año anterior</th>
                         <th></th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($evolucionOlivar as $fila):
-                        $registroCompleto = buscarValorCatastral($fila['id'], $almacen) ?? $fila;
+                    <?php foreach ($evolucionOlivar as $fila): ?>
+                        <?php
                         $tonoVar = $fila['variacion'] === null
                             ? ''
                             : ($fila['variacion'] >= 0 ? 'importe-positivo' : 'importe-negativo');
-                    ?>
+                        ?>
                         <tr>
                             <td><strong><?= (int) $fila['anio'] ?></strong></td>
                             <td><?= esc(formatearEuro($fila['valor'])) ?></td>
-                            <?php foreach ($miembros as $miembro): ?>
-                                <td class="texto-tierra">
-                                    <?= esc(formatearEuro(valorCatastralParteEnRegistro(
-                                        $registroCompleto,
-                                        (string) $miembro['id'],
-                                        (float) $miembro['participacion'],
-                                    ))) ?>
-                                </td>
-                            <?php endforeach; ?>
                             <td class="<?= esc($tonoVar) ?>">
                                 <?= esc(formatearVariacionCatastro($fila['variacion'], $fila['variacionPct'])) ?>
                             </td>
@@ -375,10 +258,8 @@ cabeceraPagina(
 <?php if (count($resumenGlobal['porAnio']) > 0): ?>
     <section class="tarjeta" style="margin-top:1.5rem">
         <div class="cabecera-tarjeta">
-            <h3 class="titulo-tarjeta">Suma de todos tus olivares</h3>
-            <p class="ayuda-estadistica">
-                Suma del valor catastral completo (100 %) de cada finca. Tu suma personal está arriba en las tarjetas.
-            </p>
+            <h3 class="titulo-tarjeta">Total — todos tus olivares</h3>
+            <p class="ayuda-estadistica">Suma del valor catastral (100 %) de cada finca.</p>
         </div>
 
         <div class="tabla-contenedor" style="margin-top:1rem">
@@ -386,7 +267,7 @@ cabeceraPagina(
                 <thead>
                     <tr>
                         <th>Año</th>
-                        <th>Total fincas</th>
+                        <th>Total</th>
                         <th>Vs año anterior</th>
                         <?php if ($resumenGlobal['numOlivares'] > 1): ?>
                             <?php foreach ($resumenGlobal['olivares'] as $olivar): ?>
