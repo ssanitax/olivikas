@@ -114,7 +114,8 @@ cabeceraPagina(
             <div class="rejilla-campos">
                 <label class="campo">
                     <span>Superficie (m²)</span>
-                    <input type="number" name="superficie_m2" min="1" step="1" placeholder="Ej. 12500">
+                    <input type="text" name="superficie_m2" inputmode="decimal"
+                        placeholder="Ej. 12.500 o 12500,5" autocomplete="off">
                 </label>
                 <label class="campo">
                     <span>Número de olivas</span>
@@ -198,9 +199,11 @@ cabeceraPagina(
                         <div class="rejilla-campos">
                             <label class="campo">
                                 <span>Superficie (m²)</span>
-                                <input type="number" name="superficie_m2" min="1" step="1"
-                                    value="<?= ($exp['superficie_m2'] ?? null) !== null && $exp['superficie_m2'] !== ''
-                                        ? esc((string) (int) (float) $exp['superficie_m2']) : '' ?>">
+                                <input type="text" name="superficie_m2" inputmode="decimal" autocomplete="off"
+                                    value="<?= esc(formatearSuperficieM2Campo(
+                                        ($exp['superficie_m2'] ?? null) !== null && $exp['superficie_m2'] !== ''
+                                            ? (float) $exp['superficie_m2'] : null,
+                                    )) ?>">
                             </label>
                             <label class="campo">
                                 <span>Número de olivas</span>

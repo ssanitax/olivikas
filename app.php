@@ -44,12 +44,35 @@ function formatearOlivas(?int $cantidad): string
     return number_format($cantidad, 0, ',', '.') . ' olivas';
 }
 
+function formatearSuperficieM2Campo(?float $metros): string
+{
+    if ($metros === null || $metros <= 0) {
+        return '';
+    }
+
+    $decimales = fmod($metros, 1.0) === 0.0 ? 0 : 2;
+
+    return number_format($metros, $decimales, ',', '.');
+}
+
 function parseSuperficieM2(string $valor): ?float
 {
-    $valor = trim(str_replace(',', '.', $valor));
+    $valor = trim(str_replace(' ', '', $valor));
     if ($valor === '') {
         return null;
     }
+
+    if (str_contains($valor, ',')) {
+        $valor = str_replace('.', '', $valor);
+        $valor = str_replace(',', '.', $valor);
+    } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $valor)) {
+        $valor = str_replace('.', '', $valor);
+    }
+
+    if (!is_numeric($valor)) {
+        throw new RuntimeException('Los m² no son un número válido.');
+    }
+
     $metros = (float) $valor;
     if ($metros <= 0) {
         throw new RuntimeException('Los m² deben ser mayor que 0.');
