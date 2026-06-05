@@ -640,7 +640,7 @@ function crearOlivarComoAdmin(string $nombre, array $propietarios): string
         vincularUsuarioExplotacion(
             (string) $propietario['usuario_id'],
             $id,
-            max(1.0, min(100.0, (float) $propietario['participacion']),
+            max(1.0, min(100.0, (float) $propietario['participacion'])),
         );
     }
 
