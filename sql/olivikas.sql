@@ -39,6 +39,7 @@ CREATE TABLE explotaciones (
     enlace_cartografia VARCHAR(1000) NULL,
     superficie_m2 DECIMAL(12,2) NULL,
     num_olivas INT UNSIGNED NULL,
+    referencia_catastral VARCHAR(30) NULL,
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -86,6 +87,17 @@ CREATE TABLE cosechas (
     UNIQUE KEY uk_cosechas_explotacion_anio (explotacion_id, anio),
     KEY idx_cosechas_explotacion (explotacion_id),
     CONSTRAINT fk_cosechas_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE valores_catastrales (
+    id CHAR(32) NOT NULL PRIMARY KEY,
+    explotacion_id CHAR(32) NOT NULL,
+    anio SMALLINT NOT NULL,
+    valor DECIMAL(14,2) NOT NULL,
+    notas TEXT NULL,
+    UNIQUE KEY uk_vc_explotacion_anio (explotacion_id, anio),
+    KEY idx_vc_explotacion (explotacion_id),
+    CONSTRAINT fk_vc_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE liquidaciones (

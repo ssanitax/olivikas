@@ -85,6 +85,8 @@ selectorVistaBalance('olivares');
                         <th>Tu %</th>
                         <th>m²</th>
                         <th>Olivas</th>
+                        <th>Ref. cat.</th>
+                        <th>Valor cat.</th>
                         <th><?= $soloMiParte ? 'Tu beneficio' : 'Beneficio total' ?></th>
                         <th>Kg pend.</th>
                         <th>Mapa</th>
@@ -103,6 +105,19 @@ selectorVistaBalance('olivares');
                                 <?= ($olivar['numOlivas'] ?? null) !== null
                                     ? esc(number_format($olivar['numOlivas'], 0, ',', '.'))
                                     : '—' ?>
+                            </td>
+                            <td class="texto-tierra">
+                                <?= !empty($olivar['referenciaCatastral'])
+                                    ? esc($olivar['referenciaCatastral'])
+                                    : '—' ?>
+                            </td>
+                            <td class="texto-tierra">
+                                <?php if (($olivar['valorCatastral'] ?? null) !== null): ?>
+                                    <?= esc(formatearEuro($olivar['valorCatastral'])) ?>
+                                    <small>(<?= (int) $olivar['anioValorCatastral'] ?>)</small>
+                                <?php else: ?>
+                                    —
+                                <?php endif; ?>
                             </td>
                             <td class="<?= ($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio']) >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
                                 <?= esc(formatearEuro($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio'])) ?>
@@ -154,6 +169,18 @@ selectorVistaBalance('olivares');
                         <div>
                             <dt>Olivas</dt>
                             <dd class="texto-tierra"><?= esc(formatearOlivas($olivar['numOlivas'] ?? null)) ?></dd>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (!empty($olivar['referenciaCatastral'])): ?>
+                        <div>
+                            <dt>Ref. catastral</dt>
+                            <dd class="texto-tierra"><code class="ref-catastral"><?= esc($olivar['referenciaCatastral']) ?></code></dd>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (($olivar['valorCatastral'] ?? null) !== null): ?>
+                        <div>
+                            <dt>Valor cat. <?= (int) $olivar['anioValorCatastral'] ?></dt>
+                            <dd class="texto-tierra"><?= esc(formatearEuro($olivar['valorCatastral'])) ?></dd>
                         </div>
                     <?php endif; ?>
                     <div>

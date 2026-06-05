@@ -3,6 +3,7 @@
 $almacen = leerAlmacen();
 $participacionOlivar = participacionActiva();
 $resumen = calcularResumen($almacen);
+$ultimoCatastro = ultimoValorCatastral($almacen);
 $soloMiParte = esVistaMiParte();
 $global = resumenGlobalParaUsuario((string) $_SESSION['usuario_id'], $soloMiParte);
 
@@ -36,6 +37,13 @@ cabeceraPagina(
         <?php endif; ?>
         <?php if ($olivasOlivar !== null): ?>
             · <?= esc(formatearOlivas($olivasOlivar)) ?>
+        <?php endif; ?>
+        <?php if (!empty($olivarActivo['referencia_catastral'])): ?>
+            · Ref. cat. <code class="ref-catastral"><?= esc($olivarActivo['referencia_catastral']) ?></code>
+        <?php endif; ?>
+        <?php if ($ultimoCatastro !== null): ?>
+            · Valor cat. <?= (int) $ultimoCatastro['anio'] ?>: <?= esc(formatearEuro((float) $ultimoCatastro['valor'])) ?>
+            (<a href="<?= esc(url('catastro')) ?>">ver histórico</a>)
         <?php endif; ?>
     <?php endif; ?>
 </p>
@@ -80,7 +88,7 @@ cabeceraPagina(
                 <thead>
                     <tr>
                         <th>Ejercicio</th><th>Cosecha</th><th>Cierre</th><th>Liquidado</th><th>Pendiente</th>
-                        <th>Ingresos</th><th>Gastos</th><th>Beneficio</th>
+                        <th>Valor cat.</th><th>Ingresos</th><th>Gastos</th><th>Beneficio</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -98,6 +106,9 @@ cabeceraPagina(
                             </td>
                             <td><?= $fila['kilosLiquidados'] > 0 ? esc(formatearKg($fila['kilosLiquidados'])) : '—' ?></td>
                             <td class="texto-tierra"><?= $fila['kilosPendientes'] > 0 ? esc(formatearKg($fila['kilosPendientes'])) : '—' ?></td>
+                            <td class="texto-tierra">
+                                <?= $fila['valorCatastral'] !== null ? esc(formatearEuro($fila['valorCatastral'])) : '—' ?>
+                            </td>
                             <td><?= esc(formatearEuro($ing)) ?></td>
                             <td class="importe-negativo"><?= esc(formatearEuro($gas)) ?></td>
                             <td class="<?= $ben >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">

@@ -72,6 +72,19 @@ function parseNumOlivas(string $valor): ?int
     return $cantidad;
 }
 
+function parseReferenciaCatastral(string $valor): ?string
+{
+    $valor = strtoupper(preg_replace('/\s+/', '', trim($valor)) ?? '');
+    if ($valor === '') {
+        return null;
+    }
+    if (strlen($valor) < 10 || strlen($valor) > 30) {
+        throw new RuntimeException('La referencia catastral debe tener entre 10 y 30 caracteres.');
+    }
+
+    return $valor;
+}
+
 function formatearFecha(string $fechaIso): string
 {
     $marca = strtotime($fechaIso);
@@ -176,6 +189,7 @@ function inicializarEsquema(PDO $bd): void
             enlace_cartografia VARCHAR(1000) NULL,
             superficie_m2 DECIMAL(12,2) NULL,
             num_olivas INT UNSIGNED NULL,
+            referencia_catastral VARCHAR(30) NULL,
             creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -255,6 +269,17 @@ function inicializarEsquema(PDO $bd): void
     migrarVentasComunes($bd);
     migrarCartografiaOlivar($bd);
     migrarSuperficieOlivas($bd);
+    migrarReferenciaCatastral($bd);
+}
+
+function migrarReferenciaCatastral(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'referencia_catastral'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE explotaciones ADD COLUMN referencia_catastral VARCHAR(30) NULL AFTER num_olivas');
 }
 
 function migrarSuperficieOlivas(PDO $bd): void
@@ -448,7 +473,7 @@ function explotacionActiva(): ?array
 
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT id, nombre, enlace_cartografia, superficie_m2, num_olivas
+        'SELECT id, nombre, enlace_cartografia, superficie_m2, num_olivas, referencia_catastral
          FROM explotaciones WHERE id = ?',
     );
     $stmt->execute([$_SESSION['explotacion_id']]);
@@ -464,7 +489,7 @@ function explotacionesDelUsuario(string $usuarioId): array
 {
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT e.id, e.nombre, e.enlace_cartografia, e.superficie_m2, e.num_olivas, ue.participacion
+        'SELECT e.id, e.nombre, e.enlace_cartografia, e.superficie_m2, e.num_olivas, e.referencia_catastral, ue.participacion
          FROM explotaciones e
          INNER JOIN usuario_explotacion ue ON ue.explotacion_id = e.id
          WHERE ue.usuario_id = ?
@@ -631,6 +656,7 @@ function crearExplotacion(
     ?string $enlaceCartografia = null,
     ?float $superficieM2 = null,
     ?int $numOlivas = null,
+    ?string $referenciaCatastral = null,
 ): string {
     $bd = obtenerConexion();
     $id = generarId();
@@ -638,9 +664,9 @@ function crearExplotacion(
         ? normalizarEnlaceCartografia($enlaceCartografia)
         : null;
     $bd->prepare(
-        'INSERT INTO explotaciones (id, nombre, enlace_cartografia, superficie_m2, num_olivas)
-         VALUES (?, ?, ?, ?, ?)',
-    )->execute([$id, trim($nombre), $cartografia, $superficieM2, $numOlivas]);
+        'INSERT INTO explotaciones (id, nombre, enlace_cartografia, superficie_m2, num_olivas, referencia_catastral)
+         VALUES (?, ?, ?, ?, ?, ?)',
+    )->execute([$id, trim($nombre), $cartografia, $superficieM2, $numOlivas, $referenciaCatastral]);
 
     return $id;
 }
@@ -672,6 +698,21 @@ function actualizarCartografiaOlivar(string $explotacionId, string $enlaceCartog
     $bd = obtenerConexion();
     $stmt = $bd->prepare('UPDATE explotaciones SET enlace_cartografia = ? WHERE id = ?');
     $stmt->execute([$enlace, $explotacionId]);
+    if ($stmt->rowCount() === 0) {
+        $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
+        $existe->execute([$explotacionId]);
+        if (!$existe->fetch()) {
+            throw new RuntimeException('Olivar no encontrado.');
+        }
+    }
+}
+
+function actualizarReferenciaCatastralOlivar(string $explotacionId, string $referenciaCatastral): void
+{
+    $referencia = parseReferenciaCatastral($referenciaCatastral);
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('UPDATE explotaciones SET referencia_catastral = ? WHERE id = ?');
+    $stmt->execute([$referencia, $explotacionId]);
     if ($stmt->rowCount() === 0) {
         $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
         $existe->execute([$explotacionId]);
@@ -768,7 +809,7 @@ function listarExplotaciones(): array
     $bd = obtenerConexion();
 
     return $bd->query(
-        'SELECT id, nombre, enlace_cartografia, superficie_m2, num_olivas
+        'SELECT id, nombre, enlace_cartografia, superficie_m2, num_olivas, referencia_catastral
          FROM explotaciones ORDER BY nombre',
     )->fetchAll();
 }
@@ -811,6 +852,7 @@ function crearOlivarComoAdmin(
     ?string $enlaceCartografia = null,
     ?float $superficieM2 = null,
     ?int $numOlivas = null,
+    ?string $referenciaCatastral = null,
 ): string {
     $nombre = trim($nombre);
     if ($nombre === '') {
@@ -820,7 +862,7 @@ function crearOlivarComoAdmin(
         throw new RuntimeException('Marca al menos un usuario con acceso al olivar.');
     }
 
-    $id = crearExplotacion($nombre, $enlaceCartografia, $superficieM2, $numOlivas);
+    $id = crearExplotacion($nombre, $enlaceCartografia, $superficieM2, $numOlivas, $referenciaCatastral);
     foreach ($propietarios as $propietario) {
         if (empty($propietario['usuario_id'])) {
             continue;
@@ -953,6 +995,7 @@ function olivaresConResumenParaUsuario(string $usuarioId, bool $soloMiParte = fa
     foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
         $almacen = leerAlmacenDe((string) $olivar['id']);
         $resumen = calcularResumen($almacen);
+        $ultimoCatastro = ultimoValorCatastral($almacen);
         $pct = (float) $olivar['participacion'];
         $beneficio = $resumen['totalBeneficio'];
         $resultado[] = [
@@ -963,10 +1006,15 @@ function olivaresConResumenParaUsuario(string $usuarioId, bool $soloMiParte = fa
                 ? (float) $olivar['superficie_m2'] : null,
             'numOlivas' => ($olivar['num_olivas'] ?? null) !== null && $olivar['num_olivas'] !== ''
                 ? (int) $olivar['num_olivas'] : null,
+            'referenciaCatastral' => ($olivar['referencia_catastral'] ?? null) !== null
+                && trim((string) $olivar['referencia_catastral']) !== ''
+                ? (string) $olivar['referencia_catastral'] : null,
             'participacion' => $pct,
             'beneficio' => $beneficio,
             'beneficioMio' => parteCorrespondiente($beneficio, $pct),
             'kilosPendientes' => $resumen['kilosPendientesTotal'],
+            'valorCatastral' => $ultimoCatastro !== null ? (float) $ultimoCatastro['valor'] : null,
+            'anioValorCatastral' => $ultimoCatastro !== null ? (int) $ultimoCatastro['anio'] : null,
             'activo' => ($_SESSION['explotacion_id'] ?? '') === $olivar['id'],
             'compartido' => $pct < 100,
         ];
@@ -1190,6 +1238,16 @@ function filaACosecha(array $fila): array
         'anio' => (int) $fila['anio'],
         'kilos' => (float) $fila['kilos'],
         'fechaRegistro' => $fila['fecha_registro'],
+        'notas' => $fila['notas'],
+    ];
+}
+
+function filaAValorCatastral(array $fila): array
+{
+    return [
+        'id' => $fila['id'],
+        'anio' => (int) $fila['anio'],
+        'valor' => (float) $fila['valor'],
         'notas' => $fila['notas'],
     ];
 }
@@ -1496,7 +1554,7 @@ function borrarLiquidacionComun(string $id, string $usuarioId): bool
     return $stmt->rowCount() > 0;
 }
 
-/** @return array{gastos: array, cosechas: array, liquidaciones: array} */
+/** @return array{gastos: array, cosechas: array, liquidaciones: array, valoresCatastrales: array} */
 function leerAlmacenDe(string $explotacionId): array
 {
     $bd = obtenerConexion();
@@ -1518,6 +1576,12 @@ function leerAlmacenDe(string $explotacionId): array
     $stmtCosechas->execute([$explotacionId]);
     $cosechas = array_map('filaACosecha', $stmtCosechas->fetchAll());
 
+    $stmtCatastro = $bd->prepare(
+        'SELECT * FROM valores_catastrales WHERE explotacion_id = ? ORDER BY anio DESC',
+    );
+    $stmtCatastro->execute([$explotacionId]);
+    $valoresCatastrales = array_map('filaAValorCatastral', $stmtCatastro->fetchAll());
+
     $stmtLiq = $bd->prepare(
         'SELECT * FROM liquidaciones WHERE explotacion_id = ? ORDER BY fecha DESC',
     );
@@ -1533,6 +1597,7 @@ function leerAlmacenDe(string $explotacionId): array
         'gastos' => $gastos,
         'cosechas' => $cosechas,
         'liquidaciones' => $liquidaciones,
+        'valoresCatastrales' => $valoresCatastrales,
     ];
 }
 
@@ -1762,6 +1827,76 @@ function borrarCosecha(string $id): bool
     return $stmt->rowCount() > 0;
 }
 
+function añadirValorCatastral(array $registro): array
+{
+    $explotacionId = idExplotacionActiva();
+    $bd = obtenerConexion();
+
+    $stmt = $bd->prepare(
+        'SELECT 1 FROM valores_catastrales WHERE explotacion_id = ? AND anio = ?',
+    );
+    $stmt->execute([$explotacionId, (int) $registro['anio']]);
+    if ($stmt->fetch()) {
+        throw new RuntimeException(
+            'Ya existe un valor catastral para el año ' . $registro['anio'],
+        );
+    }
+
+    $bd->prepare(
+        'INSERT INTO valores_catastrales (id, explotacion_id, anio, valor, notas)
+         VALUES (?, ?, ?, ?, ?)',
+    )->execute([
+        $registro['id'],
+        $explotacionId,
+        (int) $registro['anio'],
+        $registro['valor'],
+        $registro['notas'] ?? null,
+    ]);
+
+    return $registro;
+}
+
+function actualizarValorCatastral(array $registro): bool
+{
+    $explotacionId = idExplotacionActiva();
+    $bd = obtenerConexion();
+
+    $stmt = $bd->prepare(
+        'SELECT 1 FROM valores_catastrales WHERE explotacion_id = ? AND anio = ? AND id != ?',
+    );
+    $stmt->execute([$explotacionId, (int) $registro['anio'], $registro['id']]);
+    if ($stmt->fetch()) {
+        throw new RuntimeException(
+            'Ya existe un valor catastral para el año ' . $registro['anio'],
+        );
+    }
+
+    $stmt = $bd->prepare(
+        'UPDATE valores_catastrales SET anio = ?, valor = ?, notas = ?
+         WHERE id = ? AND explotacion_id = ?',
+    );
+    $stmt->execute([
+        (int) $registro['anio'],
+        $registro['valor'],
+        $registro['notas'] ?? null,
+        $registro['id'],
+        $explotacionId,
+    ]);
+
+    return $stmt->rowCount() > 0;
+}
+
+function borrarValorCatastral(string $id): bool
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'DELETE FROM valores_catastrales WHERE id = ? AND explotacion_id = ?',
+    );
+    $stmt->execute([$id, idExplotacionActiva()]);
+
+    return $stmt->rowCount() > 0;
+}
+
 function añadirLiquidacion(array $liquidacion): array
 {
     $explotacionId = idExplotacionActiva();
@@ -1905,6 +2040,48 @@ function buscarCosecha(string $id, ?array $almacen = null): ?array
     return $fila ? filaACosecha($fila) : null;
 }
 
+function buscarValorCatastral(string $id, ?array $almacen = null): ?array
+{
+    if ($almacen !== null) {
+        foreach ($almacen['valoresCatastrales'] as $registro) {
+            if ($registro['id'] === $id) {
+                return $registro;
+            }
+        }
+
+        return null;
+    }
+
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT * FROM valores_catastrales WHERE id = ? AND explotacion_id = ?',
+    );
+    $stmt->execute([$id, idExplotacionActiva()]);
+    $fila = $stmt->fetch();
+
+    return $fila ? filaAValorCatastral($fila) : null;
+}
+
+function valorCatastralDeAnio(int $anio, array $almacen): ?float
+{
+    foreach ($almacen['valoresCatastrales'] as $registro) {
+        if ((int) $registro['anio'] === $anio) {
+            return (float) $registro['valor'];
+        }
+    }
+
+    return null;
+}
+
+function ultimoValorCatastral(array $almacen): ?array
+{
+    if (count($almacen['valoresCatastrales']) === 0) {
+        return null;
+    }
+
+    return $almacen['valoresCatastrales'][0];
+}
+
 function buscarLiquidacion(string $id, ?array $almacen = null): ?array
 {
     if ($almacen !== null) {
@@ -1979,6 +2156,9 @@ function calcularResumen(array $almacen): array
 
     foreach ($almacen['cosechas'] as $cosecha) {
         $anios[(int) $cosecha['anio']] = true;
+    }
+    foreach ($almacen['valoresCatastrales'] as $registro) {
+        $anios[(int) $registro['anio']] = true;
     }
     foreach ($almacen['gastos'] as $gasto) {
         $anios[ejercicioDeFechaGasto($gasto['fecha'], $almacen['cosechas'])] = true;
@@ -2056,6 +2236,7 @@ function resumenDeAnio(int $anio, array $almacen): array
         'gastos' => $gastos,
         'beneficio' => $ingresos - $gastos,
         'precioMedioKg' => $kilosLiquidados > 0 ? $ingresos / $kilosLiquidados : null,
+        'valorCatastral' => valorCatastralDeAnio($anio, $almacen),
     ];
 }
 

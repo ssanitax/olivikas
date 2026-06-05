@@ -13,6 +13,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
     $menu = [
         'olivares' => 'Olivares',
         'resumen' => 'Resumen',
+        'catastro' => 'Catastro',
         'gastos' => 'Gastos',
         'gastos_comunes' => 'Facturas comunes',
         'cosechas' => 'Cosechas',

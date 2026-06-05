@@ -13,6 +13,8 @@ Si la base **ya existe**, ejecuta solo los archivos que aún no hayas aplicado, 
 | 007 | `007_enlace_cartografia_olivar.sql` | URL de cartografía por olivar (Google Maps, SIGPAC, etc.) |
 | 008 | `008_enlace_como_llegar.sql` | *(Obsoleto)* Ya no se usa en la app; puedes omitirlo |
 | 009 | `009_superficie_y_olivas.sql` | Superficie en m² y número de olivas de cada olivar |
+| 010 | `010_valor_catastral.sql` | Valor catastral por olivar y año (actualización anual) |
+| 011 | `011_referencia_catastral.sql` | Referencia catastral por olivar |
 
 Si prefieres **empezar de cero**, no uses esta carpeta: ejecuta solo `sql/olivikas.sql` (borra y recrea todo).
 

@@ -29,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 trim((string) ($_POST['enlace_cartografia'] ?? '')),
                 parseSuperficieM2((string) ($_POST['superficie_m2'] ?? '')),
                 parseNumOlivas((string) ($_POST['num_olivas'] ?? '')),
+                parseReferenciaCatastral((string) ($_POST['referencia_catastral'] ?? '')),
             );
             ponerMensaje('ok', 'Olivar creado y usuarios asignados.');
         }
@@ -65,6 +66,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (string) ($_POST['num_olivas'] ?? ''),
             );
             ponerMensaje('ok', 'Superficie y olivas guardadas.');
+        }
+
+        if ($accion === 'referencia_catastral_olivar') {
+            actualizarReferenciaCatastralOlivar(
+                (string) ($_POST['explotacion_id'] ?? ''),
+                (string) ($_POST['referencia_catastral'] ?? ''),
+            );
+            ponerMensaje('ok', 'Referencia catastral guardada.');
         }
 
         redirigir(url('admin'));
@@ -122,6 +131,11 @@ cabeceraPagina(
                 <span>Enlace cartografía (opcional)</span>
                 <input type="url" name="enlace_cartografia" placeholder="https://… (Google Maps, SIGPAC, Catastro…)">
             </label>
+            <label class="campo">
+                <span>Referencia catastral (opcional)</span>
+                <input type="text" name="referencia_catastral" maxlength="30"
+                    placeholder="Ej. 1234567VK1234S0001WX" autocapitalize="characters" spellcheck="false">
+            </label>
             <div class="rejilla-campos">
                 <label class="campo">
                     <span>Superficie (m²)</span>
@@ -176,7 +190,7 @@ cabeceraPagina(
     <section class="tarjeta" style="margin-top:2rem">
         <h3 class="titulo-tarjeta">Olivares: datos</h3>
         <p class="ayuda-estadistica" style="margin-bottom:1rem">
-            Nombre, cartografía, superficie y número de olivas.
+            Nombre, cartografía, referencia catastral, superficie y número de olivas.
         </p>
         <ul class="lista-renombrar-olivares">
             <?php foreach ($explotaciones as $exp): ?>
@@ -200,6 +214,17 @@ cabeceraPagina(
                                 placeholder="https://…">
                         </label>
                         <button type="submit" class="boton boton-secundario">Guardar cartografía</button>
+                    </form>
+                    <form method="post" action="<?= esc(url('admin')) ?>" class="fila-dato-olivar">
+                        <input type="hidden" name="accion" value="referencia_catastral_olivar">
+                        <input type="hidden" name="explotacion_id" value="<?= esc($exp['id']) ?>">
+                        <label class="campo campo-enlace-olivar">
+                            <span>Referencia catastral</span>
+                            <input type="text" name="referencia_catastral" maxlength="30"
+                                value="<?= esc((string) ($exp['referencia_catastral'] ?? '')) ?>"
+                                placeholder="Ej. 1234567VK1234S0001WX" autocapitalize="characters" spellcheck="false">
+                        </label>
+                        <button type="submit" class="boton boton-secundario">Guardar referencia</button>
                     </form>
                     <form method="post" action="<?= esc(url('admin')) ?>" class="fila-dato-olivar fila-dato-olivar--dos-campos">
                         <input type="hidden" name="accion" value="superficie_olivar">
