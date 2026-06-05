@@ -21,9 +21,93 @@ function formatearEuro(float $importe): string
     return number_format($importe, 2, ',', '.') . ' €';
 }
 
+/** @return list<string> */
+function categoriasGasto(): array
+{
+    return ['', 'Labores', 'Fertilizantes', 'Fitosanitarios', 'Regadíos', 'Maquinaria', 'Seguros', 'Cuotas', 'Otros'];
+}
+
+function normalizarRepartoGastoComun(string $reparto): string
+{
+    return match ($reparto) {
+        'igual', 'olivas' => $reparto,
+        default => 'kilos',
+    };
+}
+
+function etiquetaRepartoGastoComun(string $reparto): string
+{
+    return match ($reparto) {
+        'igual' => 'igual',
+        'olivas' => 'por olivas',
+        default => 'por kg',
+    };
+}
+
+function numOlivasDeExplotacion(string $explotacionId): int
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT num_olivas FROM explotaciones WHERE id = ?');
+    $stmt->execute([$explotacionId]);
+    $fila = $stmt->fetch();
+    if (!$fila || ($fila['num_olivas'] ?? null) === null || $fila['num_olivas'] === '') {
+        return 0;
+    }
+
+    return (int) $fila['num_olivas'];
+}
+
 function formatearKg(float $kilos): string
 {
     return number_format($kilos, 0, ',', '.') . ' kg';
+}
+
+function formatearLitros(?float $litros): string
+{
+    if ($litros === null || $litros <= 0) {
+        return '—';
+    }
+
+    $decimales = fmod($litros, 1.0) === 0.0 ? 0 : 2;
+
+    return number_format($litros, $decimales, ',', '.') . ' L';
+}
+
+function formatearLitrosCampo(?float $litros): string
+{
+    if ($litros === null || $litros <= 0) {
+        return '';
+    }
+
+    $decimales = fmod($litros, 1.0) === 0.0 ? 0 : 2;
+
+    return number_format($litros, $decimales, ',', '.');
+}
+
+function parseLitrosAceite(string $valor): ?float
+{
+    $valor = trim(str_replace(' ', '', $valor));
+    if ($valor === '') {
+        return null;
+    }
+
+    if (str_contains($valor, ',')) {
+        $valor = str_replace('.', '', $valor);
+        $valor = str_replace(',', '.', $valor);
+    } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $valor)) {
+        $valor = str_replace('.', '', $valor);
+    }
+
+    if (!is_numeric($valor)) {
+        throw new RuntimeException('Los litros de aceite no son un número válido.');
+    }
+
+    $litros = (float) $valor;
+    if ($litros <= 0) {
+        throw new RuntimeException('Los litros de aceite deben ser mayor que 0.');
+    }
+
+    return $litros;
 }
 
 function formatearSuperficieM2(?float $metros): string
@@ -288,6 +372,7 @@ function inicializarEsquema(PDO $bd): void
             explotacion_id CHAR(32) NOT NULL,
             anio SMALLINT NOT NULL,
             kilos DECIMAL(12,2) NOT NULL,
+            litros_aceite DECIMAL(12,2) NULL,
             fecha_registro DATE NOT NULL,
             notas TEXT NULL,
             UNIQUE KEY uk_cosechas_explotacion_anio (explotacion_id, anio),
@@ -330,7 +415,18 @@ function inicializarEsquema(PDO $bd): void
     migrarGastoPdf($bd);
     migrarSubvenciones($bd);
     migrarPagoCadaUno($bd);
+    migrarLitrosAceiteCosecha($bd);
     migrarValorCatastralPersona($bd);
+}
+
+function migrarLitrosAceiteCosecha(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM cosechas LIKE 'litros_aceite'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE cosechas ADD COLUMN litros_aceite DECIMAL(12,2) NULL AFTER kilos');
 }
 
 function migrarPagoCadaUno(PDO $bd): void
@@ -1528,7 +1624,7 @@ function buscarGastoComun(string $id, string $usuarioId): ?array
 }
 
 /**
- * Cuánto del gasto común se imputa a un olivar en un ejercicio (según reparto y kg de cosecha).
+ * Cuánto del gasto común se imputa a un olivar en un ejercicio (reparto por kg, olivas o partes iguales).
  */
 function importeGastoComunEnOlivar(array $gastoComun, string $explotacionId, int $ejercicio): float
 {
@@ -1547,6 +1643,21 @@ function importeGastoComunEnOlivar(array $gastoComun, string $explotacionId, int
 
     if ($reparto === 'igual') {
         return $importe / count($olivares);
+    }
+
+    if ($reparto === 'olivas') {
+        $olivasPorOlivar = [];
+        $sumaOlivas = 0;
+        foreach ($olivares as $oid) {
+            $olivas = numOlivasDeExplotacion($oid);
+            $olivasPorOlivar[$oid] = $olivas;
+            $sumaOlivas += $olivas;
+        }
+        if ($sumaOlivas <= 0) {
+            return $importe / count($olivares);
+        }
+
+        return $importe * ($olivasPorOlivar[$explotacionId] / $sumaOlivas);
     }
 
     $kilosPorOlivar = [];
@@ -1635,6 +1746,9 @@ function filaACosecha(array $fila): array
         'id' => $fila['id'],
         'anio' => (int) $fila['anio'],
         'kilos' => (float) $fila['kilos'],
+        'litrosAceite' => isset($fila['litros_aceite']) && $fila['litros_aceite'] !== null
+            ? (float) $fila['litros_aceite']
+            : null,
         'fechaRegistro' => $fila['fecha_registro'],
         'notas' => $fila['notas'],
     ];
@@ -2341,7 +2455,7 @@ function guardarOlivaresDeGastoComun(string $gastoId, array $olivarIds): void
 function guardarGastoComun(array $gasto, string $usuarioId): string
 {
     validarOlivaresParaGastoComun($usuarioId, $gasto['olivarIds']);
-    $reparto = $gasto['reparto'] === 'igual' ? 'igual' : 'kilos';
+    $reparto = normalizarRepartoGastoComun($gasto['reparto']);
     $bd = obtenerConexion();
 
     if (!empty($gasto['id'])) {
@@ -2414,13 +2528,14 @@ function añadirCosecha(array $cosecha): array
     }
 
     $bd->prepare(
-        'INSERT INTO cosechas (id, explotacion_id, anio, kilos, fecha_registro, notas)
-         VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO cosechas (id, explotacion_id, anio, kilos, litros_aceite, fecha_registro, notas)
+         VALUES (?, ?, ?, ?, ?, ?, ?)',
     )->execute([
         $cosecha['id'],
         $explotacionId,
         (int) $cosecha['anio'],
         $cosecha['kilos'],
+        $cosecha['litrosAceite'] ?? null,
         $cosecha['fechaRegistro'],
         $cosecha['notas'] ?? null,
     ]);
@@ -2444,12 +2559,13 @@ function actualizarCosecha(array $cosecha): bool
     }
 
     $stmt = $bd->prepare(
-        'UPDATE cosechas SET anio = ?, kilos = ?, fecha_registro = ?, notas = ?
+        'UPDATE cosechas SET anio = ?, kilos = ?, litros_aceite = ?, fecha_registro = ?, notas = ?
          WHERE id = ? AND explotacion_id = ?',
     );
     $stmt->execute([
         (int) $cosecha['anio'],
         $cosecha['kilos'],
+        $cosecha['litrosAceite'] ?? null,
         $cosecha['fechaRegistro'],
         $cosecha['notas'] ?? null,
         $cosecha['id'],
@@ -3232,6 +3348,9 @@ function resumenDeAnio(int $anio, array $almacen): array
     $subvencionesDelAnio = subvencionesDeAnio($anio, $almacen);
 
     $kilosCosecha = $cosecha !== null ? (float) $cosecha['kilos'] : 0.0;
+    $litrosAceite = $cosecha !== null && ($cosecha['litrosAceite'] ?? null) !== null
+        ? (float) $cosecha['litrosAceite']
+        : null;
     $kilosLiquidados = 0.0;
     $ingresosVentas = 0.0;
     foreach ($liquidacionesDelAnio as $liquidacion) {
@@ -3255,6 +3374,10 @@ function resumenDeAnio(int $anio, array $almacen): array
         'anio' => $anio,
         'fechaCierre' => $cosecha !== null ? (string) $cosecha['fechaRegistro'] : null,
         'kilosCosecha' => $kilosCosecha,
+        'litrosAceite' => $litrosAceite,
+        'rendimientoLitrosKg' => $litrosAceite !== null && $kilosCosecha > 0
+            ? $litrosAceite / $kilosCosecha
+            : null,
         'kilosLiquidados' => $kilosLiquidados,
         'kilosPendientes' => max(0, $kilosCosecha - $kilosLiquidados),
         'ingresosVentas' => $ingresosVentas,

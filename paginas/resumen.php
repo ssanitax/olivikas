@@ -90,7 +90,7 @@ cabeceraPagina(
             <table class="tabla">
                 <thead>
                     <tr>
-                        <th>Ejercicio</th><th>Cosecha</th><th>Cierre</th><th>Liquidado</th><th>Pendiente</th>
+                        <th>Ejercicio</th><th>Cosecha</th><th>Aceite</th><th>Cierre</th><th>Liquidado</th><th>Pendiente</th>
                         <th>Valor cat. (100 %)</th><th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Beneficio</th>
                     </tr>
                 </thead>
@@ -105,6 +105,16 @@ cabeceraPagina(
                         <tr>
                             <td><strong><?= (int) $fila['anio'] ?></strong></td>
                             <td><?= $fila['kilosCosecha'] > 0 ? esc(formatearKg($fila['kilosCosecha'])) : '—' ?></td>
+                            <td class="texto-tierra">
+                                <?php if (($fila['litrosAceite'] ?? null) !== null): ?>
+                                    <?= esc(formatearLitros((float) $fila['litrosAceite'])) ?>
+                                    <?php if (($fila['rendimientoLitrosKg'] ?? null) !== null): ?>
+                                        <br><small><?= esc(number_format((float) $fila['rendimientoLitrosKg'], 2, ',', '.')) ?> L/kg</small>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    —
+                                <?php endif; ?>
+                            </td>
                             <td class="texto-tierra">
                                 <?= !empty($fila['fechaCierre']) ? esc(formatearFecha($fila['fechaCierre'])) : '—' ?>
                             </td>

@@ -85,6 +85,7 @@ CREATE TABLE cosechas (
     explotacion_id CHAR(32) NOT NULL,
     anio SMALLINT NOT NULL,
     kilos DECIMAL(12,2) NOT NULL,
+    litros_aceite DECIMAL(12,2) NULL,
     fecha_registro DATE NOT NULL,
     notas TEXT NULL,
     UNIQUE KEY uk_cosechas_explotacion_anio (explotacion_id, anio),

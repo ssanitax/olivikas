@@ -1,6 +1,6 @@
 <?php
 
-$categorias = ['', 'Labores', 'Fertilizantes', 'Fitosanitarios', 'Maquinaria', 'Seguros', 'Cuotas', 'Otros'];
+$categorias = categoriasGasto();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = $_POST['accion'] ?? '';

@@ -1,6 +1,6 @@
 <?php
 
-$categorias = ['', 'Labores', 'Fertilizantes', 'Fitosanitarios', 'Maquinaria', 'Seguros', 'Cuotas', 'Otros'];
+$categorias = categoriasGasto();
 $usuarioId = (string) $_SESSION['usuario_id'];
 $misOlivares = explotacionesDelUsuario($usuarioId);
 
@@ -172,8 +172,14 @@ cabeceraPagina(
                     <option value="igual" <?= $formulario['reparto'] === 'igual' ? 'selected' : '' ?>>
                         A partes iguales
                     </option>
+                    <option value="olivas" <?= $formulario['reparto'] === 'olivas' ? 'selected' : '' ?>>
+                        Según número de olivas de cada olivar
+                    </option>
                 </select>
-                <small class="ayuda-estadistica">El ejercicio de cada olivar depende de su fecha de cierre en Cosechas</small>
+                <small class="ayuda-estadistica">
+                    Por kg: según la cosecha del ejercicio (cierre en Cosechas).
+                    Por olivas: usa el dato de Admin; si falta en algún olivar, se reparte a partes iguales.
+                </small>
             </label>
 
             <label class="campo">
@@ -254,7 +260,7 @@ cabeceraPagina(
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($gasto['fecha'])) ?> ·
                                 <?= esc(formatearEuro((float) $gasto['importe'])) ?> total ·
-                                reparto <?= $gasto['reparto'] === 'igual' ? 'igual' : 'por kg' ?>
+                                reparto <?= esc(etiquetaRepartoGastoComun((string) ($gasto['reparto'] ?? 'kilos'))) ?>
                                 <?php
                                 $etiquetaPago = etiquetaPagoGasto($gasto);
                                 if ($etiquetaPago !== null): ?>

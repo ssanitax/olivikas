@@ -20,6 +20,7 @@ Si la base **ya existe**, ejecuta solo los archivos que aún no hayas aplicado, 
 | 014 | `014_gasto_pdf.sql` | PDF de factura asociado a gastos y facturas comunes |
 | 015 | `015_subvenciones.sql` | Subvenciones / ayudas por olivar (ingreso, con PDF opcional) |
 | 016 | `016_pago_cada_uno.sql` | Opción «cada uno lo suyo» en quién pagó el gasto |
+| 017 | `017_litros_aceite_cosecha.sql` | Litros de aceite en cada cosecha (opcional) |
 
 Si prefieres **empezar de cero**, no uses esta carpeta: ejecuta solo `sql/olivikas.sql` (borra y recrea todo).
 

@@ -49,7 +49,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         </header>
 
         <?php if ($usuario !== null): ?>
-            <?php $paginaTodosOlivares = in_array($paginaActiva, ['catastro', 'olivares'], true); ?>
+            <?php $paginaTodosOlivares = in_array($paginaActiva, ['catastro', 'olivares', 'gastos_comunes'], true); ?>
             <div class="barra-sesion">
                 <span>
                     <strong><?= esc($usuario['nombre']) ?></strong>

@@ -41,7 +41,7 @@ if ($pagina === 'subvenciones_pdf') {
     servirPdfSubvencion((string) ($_GET['id'] ?? ''));
 }
 
-if ($pagina === 'olivares' || $pagina === 'catastro') {
+if ($pagina === 'olivares' || $pagina === 'catastro' || $pagina === 'gastos_comunes') {
     exigirUsuario();
 } elseif ($pagina === 'admin') {
     exigirAdmin();

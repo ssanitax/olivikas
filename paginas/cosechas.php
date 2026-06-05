@@ -12,6 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $anio = (int) ($_POST['anio'] ?? 0);
         $kilos = (float) ($_POST['kilos'] ?? 0);
+        $litrosAceite = parseLitrosAceite((string) ($_POST['litrosAceite'] ?? ''));
         $fechaRegistro = (string) ($_POST['fechaRegistro'] ?? '');
         $notas = trim((string) ($_POST['notas'] ?? ''));
 
@@ -22,6 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $registro = [
             'anio' => $anio,
             'kilos' => $kilos,
+            'litrosAceite' => $litrosAceite,
             'fechaRegistro' => $fechaRegistro,
             'notas' => $notas !== '' ? $notas : null,
         ];
@@ -58,6 +60,9 @@ $hoy = date('Y-m-d');
 $formulario = [
     'anio' => $editando !== null ? (string) $editando['anio'] : (string) (int) date('Y'),
     'kilos' => $editando !== null ? (string) $editando['kilos'] : '',
+    'litrosAceite' => $editando !== null
+        ? formatearLitrosCampo($editando['litrosAceite'] ?? null)
+        : '',
     'fechaRegistro' => ($editando !== null ? substr($editando['fechaRegistro'], 0, 10) : null) ?? $hoy,
     'notas' => ($editando !== null ? ($editando['notas'] ?? '') : ''),
 ];
@@ -65,7 +70,7 @@ $formulario = [
 iniciarPagina('Cosechas', 'cosechas');
 cabeceraPagina(
     'Cosechas',
-    'Los kg os los dan por olivar: regístralos aquí. La venta es conjunta en Ventas (puedes liquidar 200 kg y el resto después).',
+    'Los kg y litros de aceite os los dan por olivar: regístralos aquí. La venta es conjunta en Ventas (puedes liquidar 200 kg y el resto después).',
 );
 selectorVistaBalance('cosechas');
 ?>
@@ -89,6 +94,12 @@ selectorVistaBalance('cosechas');
                     <span>Kilos (aprox.)</span>
                     <input type="number" name="kilos" min="1" step="1" required
                         value="<?= esc($formulario['kilos']) ?>">
+                </label>
+                <label class="campo">
+                    <span>Litros de aceite (opcional)</span>
+                    <input type="text" name="litrosAceite" inputmode="decimal"
+                        placeholder="Ej. 850 o 850,5"
+                        value="<?= esc($formulario['litrosAceite']) ?>">
                 </label>
             </div>
 
@@ -130,8 +141,12 @@ selectorVistaBalance('cosechas');
                         <div>
                             <strong style="font-size:1.25rem"><?= (int) $cosecha['anio'] ?></strong>
                             <p class="ayuda-estadistica">
-                                <?= esc(formatearKg((float) $cosecha['kilos'])) ?> en cosecha ·
-                                cierre <?= esc(formatearFecha($cosecha['fechaRegistro'])) ?>
+                                <?= esc(formatearKg((float) $cosecha['kilos'])) ?> en cosecha
+                                <?php if (($cosecha['litrosAceite'] ?? null) !== null): ?>
+                                    · <?= esc(formatearLitros((float) $cosecha['litrosAceite'])) ?> de aceite
+                                    · <?= esc(number_format((float) $cosecha['litrosAceite'] / (float) $cosecha['kilos'], 2, ',', '.')) ?> L/kg
+                                <?php endif; ?>
+                                · cierre <?= esc(formatearFecha($cosecha['fechaRegistro'])) ?>
                             </p>
                             <p>
                                 <span class="importe-positivo"><?= esc(formatearKg($liquidados)) ?> liquidados</span>
