@@ -159,8 +159,10 @@ if (count($ultimasLiquidaciones) > 0 || count($ultimosGastos) > 0):
                     <li>
                         <span>
                             <?= esc(formatearFecha($gasto['fecha'])) ?> · <?= esc($gasto['descripcion']) ?>
-                            <?php if (!empty($gasto['pagadoPorUsuarioId'])): ?>
-                                <br><small class="texto-tierra">Pagado por <?= esc(nombreUsuario((string) $gasto['pagadoPorUsuarioId']) ?? '?') ?></small>
+                            <?php
+                            $etiquetaPago = etiquetaPagoGasto($gasto);
+                            if ($etiquetaPago !== null): ?>
+                                <br><small class="texto-tierra">Pagado: <?= esc($etiquetaPago) ?></small>
                             <?php endif; ?>
                         </span>
                         <span class="importe-negativo">−<?= esc(formatearEuro(importeSegunVista((float) $gasto['importe'], $participacionOlivar))) ?></span>

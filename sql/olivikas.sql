@@ -63,6 +63,7 @@ CREATE TABLE gastos (
     notas TEXT NULL,
     archivo_pdf VARCHAR(255) NULL,
     pagado_por_usuario_id CHAR(32) NULL,
+    pago_cada_uno TINYINT(1) NOT NULL DEFAULT 0,
     reparto VARCHAR(20) NULL,
     KEY idx_gastos_explotacion (explotacion_id),
     KEY idx_gastos_pagado_por (pagado_por_usuario_id),

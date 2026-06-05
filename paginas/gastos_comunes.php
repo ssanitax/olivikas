@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $fecha = (string) ($_POST['fecha'] ?? '');
         $categoria = trim((string) ($_POST['categoria'] ?? ''));
         $notas = trim((string) ($_POST['notas'] ?? ''));
-        $pagadoPor = trim((string) ($_POST['pagado_por_usuario_id'] ?? ''));
+        $pago = pagoGastoDesdePost((string) ($_POST['modo_pago'] ?? ''));
         $reparto = (string) ($_POST['reparto'] ?? 'kilos');
         $marcados = $_POST['olivares'] ?? [];
         if (!is_array($marcados)) {
@@ -56,7 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'fecha' => $fecha,
             'categoria' => $categoria !== '' ? $categoria : null,
             'notas' => $notas !== '' ? $notas : null,
-            'pagadoPorUsuarioId' => $pagadoPor !== '' ? $pagadoPor : null,
+            'pagadoPorUsuarioId' => $pago['pagadoPorUsuarioId'],
+            'pagoCadaUno' => $pago['pagoCadaUno'],
             'reparto' => $reparto,
             'olivarIds' => $olivarIds,
         ];
@@ -89,9 +90,7 @@ $formulario = [
     'fecha' => ($editando !== null ? substr($editando['fecha'], 0, 10) : null) ?? $hoy,
     'categoria' => $editando !== null ? ($editando['categoria'] ?? '') : '',
     'notas' => $editando !== null ? ($editando['notas'] ?? '') : '',
-    'pagado_por_usuario_id' => $editando !== null
-        ? (string) ($editando['pagadoPorUsuarioId'] ?? $usuarioId)
-        : $usuarioId,
+    'modo_pago' => modoPagoGastoFormulario($editando),
     'reparto' => $editando !== null ? ($editando['reparto'] ?? 'kilos') : 'kilos',
 ];
 
@@ -190,15 +189,23 @@ cabeceraPagina(
 
             <label class="campo">
                 <span>¿Quién pagó?</span>
-                <select name="pagado_por_usuario_id">
+                <select name="modo_pago">
                     <option value="">— Sin indicar —</option>
+                    <?php if (count($usuariosPago) > 1): ?>
+                        <option value="cada_uno" <?= $formulario['modo_pago'] === 'cada_uno' ? 'selected' : '' ?>>
+                            Cada uno lo suyo
+                        </option>
+                    <?php endif; ?>
                     <?php foreach ($usuariosPago as $persona): ?>
                         <option value="<?= esc($persona['id']) ?>"
-                            <?= $formulario['pagado_por_usuario_id'] === $persona['id'] ? 'selected' : '' ?>>
+                            <?= $formulario['modo_pago'] === $persona['id'] ? 'selected' : '' ?>>
                             <?= esc($persona['nombre']) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
+                <?php if (count($usuariosPago) > 1): ?>
+                    <small class="ayuda-estadistica">Si cada persona pagó lo que le tocaba, no queda deuda entre socios.</small>
+                <?php endif; ?>
             </label>
 
             <label class="campo">
@@ -248,6 +255,11 @@ cabeceraPagina(
                                 <?= esc(formatearFecha($gasto['fecha'])) ?> ·
                                 <?= esc(formatearEuro((float) $gasto['importe'])) ?> total ·
                                 reparto <?= $gasto['reparto'] === 'igual' ? 'igual' : 'por kg' ?>
+                                <?php
+                                $etiquetaPago = etiquetaPagoGasto($gasto);
+                                if ($etiquetaPago !== null): ?>
+                                    · Pagado: <?= esc($etiquetaPago) ?>
+                                <?php endif; ?>
                             </p>
                             <p class="ayuda-estadistica">
                                 Olivares:

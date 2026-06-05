@@ -266,6 +266,7 @@ function inicializarEsquema(PDO $bd): void
             notas TEXT NULL,
             archivo_pdf VARCHAR(255) NULL,
             pagado_por_usuario_id CHAR(32) NULL,
+            pago_cada_uno TINYINT(1) NOT NULL DEFAULT 0,
             reparto VARCHAR(20) NULL,
             KEY idx_gastos_explotacion (explotacion_id),
             KEY idx_gastos_pagado_por (pagado_por_usuario_id),
@@ -328,7 +329,18 @@ function inicializarEsquema(PDO $bd): void
     migrarMoteOlivar($bd);
     migrarGastoPdf($bd);
     migrarSubvenciones($bd);
+    migrarPagoCadaUno($bd);
     migrarValorCatastralPersona($bd);
+}
+
+function migrarPagoCadaUno(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM gastos LIKE 'pago_cada_uno'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE gastos ADD COLUMN pago_cada_uno TINYINT(1) NOT NULL DEFAULT 0 AFTER pagado_por_usuario_id');
 }
 
 function migrarSubvenciones(PDO $bd): void
@@ -1154,9 +1166,7 @@ function saldoPagosGastosParaUsuario(string $usuarioId): ?array
             $importe = (float) $gasto['importe'];
             $totalGastos += $importe;
             $teCorrespondePagar += $importe * ($pct / 100);
-            if (($gasto['pagadoPorUsuarioId'] ?? '') === $usuarioId) {
-                $hasPagado += $importe;
-            }
+            $hasPagado += importePagadoPorUsuarioEnGasto($gasto, $usuarioId, $pct);
         }
     }
 
@@ -1164,9 +1174,7 @@ function saldoPagosGastosParaUsuario(string $usuarioId): ?array
         $importe = (float) $gasto['importe'];
         $totalGastos += $importe;
         $teCorrespondePagar += importeTeCorrespondeGastoComun($gasto, $usuarioId);
-        if (($gasto['pagadoPorUsuarioId'] ?? '') === $usuarioId) {
-            $hasPagado += $importe;
-        }
+        $hasPagado += importePagadoPorUsuarioEnGasto($gasto, $usuarioId, 100.0);
     }
 
     if (!$hayCopropiedad) {
@@ -1257,6 +1265,7 @@ function filaAGasto(array $fila, array $olivarIds = []): array
         'notas' => $fila['notas'],
         'archivoPdf' => !empty($fila['archivo_pdf']) ? (string) $fila['archivo_pdf'] : null,
         'pagadoPorUsuarioId' => $fila['pagado_por_usuario_id'] ?? null,
+        'pagoCadaUno' => !empty($fila['pago_cada_uno']),
         'esComun' => $esComun,
         'reparto' => $esComun ? ($fila['reparto'] ?? 'kilos') : null,
         'olivarIds' => $olivarIds,
@@ -1264,7 +1273,60 @@ function filaAGasto(array $fila, array $olivarIds = []): array
     ];
 }
 
-function directorioGastosPdf(): string
+function pagoGastoDesdePost(string $modoPago): array
+{
+    if ($modoPago === 'cada_uno') {
+        return ['pagadoPorUsuarioId' => null, 'pagoCadaUno' => true];
+    }
+    if ($modoPago === '') {
+        return ['pagadoPorUsuarioId' => null, 'pagoCadaUno' => false];
+    }
+
+    return ['pagadoPorUsuarioId' => $modoPago, 'pagoCadaUno' => false];
+}
+
+function modoPagoGastoFormulario(?array $gasto): string
+{
+    if ($gasto === null) {
+        return '';
+    }
+    if (!empty($gasto['pagoCadaUno'])) {
+        return 'cada_uno';
+    }
+    if (!empty($gasto['pagadoPorUsuarioId'])) {
+        return (string) $gasto['pagadoPorUsuarioId'];
+    }
+
+    return '';
+}
+
+function etiquetaPagoGasto(array $gasto): ?string
+{
+    if (!empty($gasto['pagoCadaUno'])) {
+        return 'Cada uno lo suyo';
+    }
+    if (!empty($gasto['pagadoPorUsuarioId'])) {
+        return nombreUsuario((string) $gasto['pagadoPorUsuarioId']) ?? '?';
+    }
+
+    return null;
+}
+
+function importePagadoPorUsuarioEnGasto(array $gasto, string $usuarioId, float $participacionOlivar): float
+{
+    if (!empty($gasto['pagoCadaUno'])) {
+        if (!empty($gasto['esComun']) && empty($gasto['esParteComun'])) {
+            return importeTeCorrespondeGastoComun($gasto, $usuarioId);
+        }
+
+        return (float) $gasto['importe'] * ($participacionOlivar / 100);
+    }
+    if (($gasto['pagadoPorUsuarioId'] ?? '') === $usuarioId) {
+        return (float) $gasto['importe'];
+    }
+
+    return 0.0;
+}
 {
     $dir = __DIR__ . '/datos/gastos';
     if (!is_dir($dir)) {
@@ -1555,6 +1617,7 @@ function partesGastosComunesEnOlivar(string $explotacionId): array
             'notas' => $gasto['notas'],
             'archivoPdf' => $gasto['archivoPdf'],
             'pagadoPorUsuarioId' => $gasto['pagadoPorUsuarioId'],
+            'pagoCadaUno' => $gasto['pagoCadaUno'],
             'esComun' => true,
             'esParteComun' => true,
             'importeTotalComun' => (float) $gasto['importe'],
@@ -1997,8 +2060,8 @@ function añadirGasto(array $gasto): array
     $explotacionId = idExplotacionActiva();
     $bd = obtenerConexion();
     $bd->prepare(
-        'INSERT INTO gastos (id, explotacion_id, descripcion, importe, fecha, categoria, notas, pagado_por_usuario_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO gastos (id, explotacion_id, descripcion, importe, fecha, categoria, notas, pagado_por_usuario_id, pago_cada_uno)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )->execute([
         $gasto['id'],
         $explotacionId,
@@ -2008,6 +2071,7 @@ function añadirGasto(array $gasto): array
         $gasto['categoria'] ?? null,
         $gasto['notas'] ?? null,
         $gasto['pagadoPorUsuarioId'] ?? null,
+        !empty($gasto['pagoCadaUno']) ? 1 : 0,
     ]);
 
     return $gasto;
@@ -2018,7 +2082,7 @@ function actualizarGasto(array $gasto): bool
     $explotacionId = idExplotacionActiva();
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'UPDATE gastos SET descripcion = ?, importe = ?, fecha = ?, categoria = ?, notas = ?, pagado_por_usuario_id = ?
+        'UPDATE gastos SET descripcion = ?, importe = ?, fecha = ?, categoria = ?, notas = ?, pagado_por_usuario_id = ?, pago_cada_uno = ?
          WHERE id = ? AND explotacion_id = ?',
     );
     $stmt->execute([
@@ -2028,6 +2092,7 @@ function actualizarGasto(array $gasto): bool
         $gasto['categoria'] ?? null,
         $gasto['notas'] ?? null,
         $gasto['pagadoPorUsuarioId'] ?? null,
+        !empty($gasto['pagoCadaUno']) ? 1 : 0,
         $gasto['id'],
         $explotacionId,
     ]);
@@ -2283,7 +2348,7 @@ function guardarGastoComun(array $gasto, string $usuarioId): string
         $existente = buscarGastoComun((string) $gasto['id'], $usuarioId);
         if ($existente !== null) {
             $bd->prepare(
-                'UPDATE gastos SET descripcion = ?, importe = ?, fecha = ?, categoria = ?, notas = ?, pagado_por_usuario_id = ?, reparto = ?
+                'UPDATE gastos SET descripcion = ?, importe = ?, fecha = ?, categoria = ?, notas = ?, pagado_por_usuario_id = ?, pago_cada_uno = ?, reparto = ?
                  WHERE id = ? AND explotacion_id IS NULL',
             )->execute([
                 $gasto['descripcion'],
@@ -2292,6 +2357,7 @@ function guardarGastoComun(array $gasto, string $usuarioId): string
                 $gasto['categoria'] ?? null,
                 $gasto['notas'] ?? null,
                 $gasto['pagadoPorUsuarioId'] ?? null,
+                !empty($gasto['pagoCadaUno']) ? 1 : 0,
                 $reparto,
                 $gasto['id'],
             ]);
@@ -2303,8 +2369,8 @@ function guardarGastoComun(array $gasto, string $usuarioId): string
 
     $id = generarId();
     $bd->prepare(
-        'INSERT INTO gastos (id, explotacion_id, descripcion, importe, fecha, categoria, notas, pagado_por_usuario_id, reparto)
-         VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO gastos (id, explotacion_id, descripcion, importe, fecha, categoria, notas, pagado_por_usuario_id, pago_cada_uno, reparto)
+         VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)',
     )->execute([
         $id,
         $gasto['descripcion'],
@@ -2313,6 +2379,7 @@ function guardarGastoComun(array $gasto, string $usuarioId): string
         $gasto['categoria'] ?? null,
         $gasto['notas'] ?? null,
         $gasto['pagadoPorUsuarioId'] ?? null,
+        !empty($gasto['pagoCadaUno']) ? 1 : 0,
         $reparto,
     ]);
     guardarOlivaresDeGastoComun($id, $gasto['olivarIds']);

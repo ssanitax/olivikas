@@ -110,10 +110,11 @@ function selectorVistaBalance(string $paginaActiva): void
         return;
     }
     $vista = vistaBalanceActiva();
+    $etiquetaTotal = $paginaActiva === 'olivares' ? 'Total de los olivares' : 'Total del olivar';
     ?>
     <nav class="selector-vista-balance" aria-label="Cómo ver los importes">
         <a href="<?= esc(url($paginaActiva, ['vista' => 'total'])) ?>"
-            class="<?= $vista === 'total' ? 'activo' : '' ?>">Total del olivar</a>
+            class="<?= $vista === 'total' ? 'activo' : '' ?>"><?= esc($etiquetaTotal) ?></a>
         <a href="<?= esc(url($paginaActiva, ['vista' => 'mio'])) ?>"
             class="<?= $vista === 'mio' ? 'activo' : '' ?>">Solo lo mío</a>
     </nav>

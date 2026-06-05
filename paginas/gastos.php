@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $fecha = (string) ($_POST['fecha'] ?? '');
         $categoria = trim((string) ($_POST['categoria'] ?? ''));
         $notas = trim((string) ($_POST['notas'] ?? ''));
-        $pagadoPor = trim((string) ($_POST['pagado_por_usuario_id'] ?? ''));
+        $pago = pagoGastoDesdePost((string) ($_POST['modo_pago'] ?? ''));
 
         if ($descripcion === '' || $importe <= 0 || $fecha === '') {
             throw new RuntimeException('Descripción, importe y fecha son obligatorios.');
@@ -29,7 +29,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'fecha' => $fecha,
             'categoria' => $categoria !== '' ? $categoria : null,
             'notas' => $notas !== '' ? $notas : null,
-            'pagadoPorUsuarioId' => $pagadoPor !== '' ? $pagadoPor : null,
+            'pagadoPorUsuarioId' => $pago['pagadoPorUsuarioId'],
+            'pagoCadaUno' => $pago['pagoCadaUno'],
         ];
 
         if ($accion === 'guardar' && !empty($_POST['id'])) {
@@ -71,16 +72,13 @@ foreach (miembrosDeExplotacion(idExplotacionActiva()) as $m) {
 }
 
 $hoy = date('Y-m-d');
-$pagadoPorDefecto = $editando !== null
-    ? (string) ($editando['pagadoPorUsuarioId'] ?? $usuarioId)
-    : $usuarioId;
 $formulario = [
     'descripcion' => ($editando !== null ? $editando['descripcion'] : ''),
     'importe' => $editando !== null ? (string) $editando['importe'] : '',
     'fecha' => ($editando !== null ? substr($editando['fecha'], 0, 10) : null) ?? $hoy,
     'categoria' => ($editando !== null ? ($editando['categoria'] ?? '') : ''),
     'notas' => ($editando !== null ? ($editando['notas'] ?? '') : ''),
-    'pagado_por_usuario_id' => $pagadoPorDefecto,
+    'modo_pago' => modoPagoGastoFormulario($editando),
 ];
 
 $ejercicioGastoForm = ejercicioDeFechaGasto($formulario['fecha'], $almacen['cosechas']);
@@ -152,15 +150,23 @@ selectorVistaBalance('gastos');
             <?php if (count($quienPuedePagar) > 0): ?>
                 <label class="campo">
                     <span>¿Quién pagó?</span>
-                    <select name="pagado_por_usuario_id">
+                    <select name="modo_pago">
                         <option value="">— Sin indicar —</option>
+                        <?php if (count($quienPuedePagar) > 1): ?>
+                            <option value="cada_uno" <?= $formulario['modo_pago'] === 'cada_uno' ? 'selected' : '' ?>>
+                                Cada uno lo suyo
+                            </option>
+                        <?php endif; ?>
                         <?php foreach ($quienPuedePagar as $persona): ?>
                             <option value="<?= esc($persona['id']) ?>"
-                                <?= $formulario['pagado_por_usuario_id'] === $persona['id'] ? 'selected' : '' ?>>
+                                <?= $formulario['modo_pago'] === $persona['id'] ? 'selected' : '' ?>>
                                 <?= esc($persona['nombre']) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
+                    <?php if (count($quienPuedePagar) > 1): ?>
+                        <small class="ayuda-estadistica">Si cada dueño pagó su parte, el saldo entre socios queda equilibrado.</small>
+                    <?php endif; ?>
                 </label>
             <?php endif; ?>
 
@@ -221,8 +227,10 @@ selectorVistaBalance('gastos');
                                 <?php if (!empty($gasto['categoria'])): ?>
                                     · <?= esc($gasto['categoria']) ?>
                                 <?php endif; ?>
-                                <?php if (!empty($gasto['pagadoPorUsuarioId'])): ?>
-                                    · Pagado por <?= esc(nombreUsuario((string) $gasto['pagadoPorUsuarioId']) ?? '?') ?>
+                                <?php
+                                $etiquetaPago = etiquetaPagoGasto($gasto);
+                                if ($etiquetaPago !== null): ?>
+                                    · Pagado: <?= esc($etiquetaPago) ?>
                                 <?php endif; ?>
                             </p>
                             <?php if (!empty($gasto['notas'])): ?>
