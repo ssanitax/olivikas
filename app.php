@@ -1958,9 +1958,9 @@ function borrarCosecha(string $id): bool
     return $stmt->rowCount() > 0;
 }
 
-function añadirValorCatastral(array $registro): array
+function añadirValorCatastral(array $registro, ?string $explotacionId = null): array
 {
-    $explotacionId = idExplotacionActiva();
+    $explotacionId = $explotacionId ?? idExplotacionActiva();
     $bd = obtenerConexion();
 
     $stmt = $bd->prepare(
@@ -1991,9 +1991,9 @@ function añadirValorCatastral(array $registro): array
     return $registro;
 }
 
-function actualizarValorCatastral(array $registro): bool
+function actualizarValorCatastral(array $registro, ?string $explotacionId = null): bool
 {
-    $explotacionId = idExplotacionActiva();
+    $explotacionId = $explotacionId ?? idExplotacionActiva();
     $bd = obtenerConexion();
 
     $stmt = $bd->prepare(
@@ -2100,15 +2100,51 @@ function valorCatastralPersonalUltimo(array $almacen, string $usuarioId, float $
     ];
 }
 
-function borrarValorCatastral(string $id): bool
+function borrarValorCatastral(string $id, ?string $explotacionId = null): bool
 {
+    $explotacionId = $explotacionId ?? idExplotacionActiva();
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
         'DELETE FROM valores_catastrales WHERE id = ? AND explotacion_id = ?',
     );
-    $stmt->execute([$id, idExplotacionActiva()]);
+    $stmt->execute([$id, $explotacionId]);
 
     return $stmt->rowCount() > 0;
+}
+
+/** @return list<array{id: string, nombre: string, referenciaCatastral: ?string, valores: array, evolucion: array, ultimo: ?array, puntos: list<array{etiqueta: string, valor: float}>}> */
+function olivaresDatosCatastro(string $usuarioId): array
+{
+    $resultado = [];
+    foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        $almacen = leerAlmacenDe((string) $olivar['id']);
+        $valores = $almacen['valoresCatastrales'];
+        $evolucion = evolucionCatastroPorAnio($valores);
+        $resultado[] = [
+            'id' => (string) $olivar['id'],
+            'nombre' => (string) $olivar['nombre'],
+            'referenciaCatastral' => ($olivar['referencia_catastral'] ?? null) !== null
+                && trim((string) $olivar['referencia_catastral']) !== ''
+                ? (string) $olivar['referencia_catastral']
+                : null,
+            'valores' => $valores,
+            'evolucion' => $evolucion,
+            'ultimo' => ultimoValorCatastral($almacen),
+            'puntos' => array_map(
+                fn (array $fila) => ['etiqueta' => (string) $fila['anio'], 'valor' => $fila['valor']],
+                $evolucion,
+            ),
+        ];
+    }
+
+    return $resultado;
+}
+
+function buscarValorCatastralEnOlivar(string $explotacionId, string $id): ?array
+{
+    $almacen = leerAlmacenDe($explotacionId);
+
+    return buscarValorCatastral($id, $almacen);
 }
 
 function añadirLiquidacion(array $liquidacion): array

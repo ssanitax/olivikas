@@ -1,11 +1,18 @@
 <?php
 
+$usuarioId = (string) $_SESSION['usuario_id'];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = $_POST['accion'] ?? '';
+    $explotacionId = (string) ($_POST['explotacion_id'] ?? '');
 
     try {
+        if ($explotacionId === '' || !usuarioTieneAccesoOlivar($usuarioId, $explotacionId)) {
+            throw new RuntimeException('Olivar no válido.');
+        }
+
         if ($accion === 'borrar') {
-            borrarValorCatastral((string) ($_POST['id'] ?? ''));
+            borrarValorCatastral((string) ($_POST['id'] ?? ''), $explotacionId);
             ponerMensaje('ok', 'Valor catastral borrado.');
             redirigir(url('catastro'));
         }
@@ -26,83 +33,81 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($accion === 'guardar' && !empty($_POST['id'])) {
             $registro['id'] = (string) $_POST['id'];
-            if (!actualizarValorCatastral($registro)) {
+            if (!actualizarValorCatastral($registro, $explotacionId)) {
                 throw new RuntimeException('Registro no encontrado.');
             }
             ponerMensaje('ok', 'Valor catastral actualizado.');
         } else {
             $registro['id'] = generarId();
-            añadirValorCatastral($registro);
+            añadirValorCatastral($registro, $explotacionId);
             ponerMensaje('ok', 'Valor catastral añadido.');
         }
 
         redirigir(url('catastro'));
     } catch (Throwable $e) {
         ponerMensaje('error', $e->getMessage());
-        redirigir(!empty($_POST['id']) ? url('catastro', ['editar' => (string) $_POST['id']]) : url('catastro'));
+        $params = ['olivar' => $explotacionId];
+        if (!empty($_POST['id'])) {
+            $params['editar'] = (string) $_POST['id'];
+        }
+        redirigir(url('catastro', $params));
     }
 }
 
-$almacen = leerAlmacen();
-$olivarActivo = explotacionActiva();
-$valores = $almacen['valoresCatastrales'];
-$editando = null;
+$olivaresCatastro = olivaresDatosCatastro($usuarioId);
+$resumenGlobal = resumenCatastroTodosOlivares($usuarioId);
 
-if (!empty($_GET['editar'])) {
-    $editando = buscarValorCatastral((string) $_GET['editar'], $almacen);
+$editandoOlivarId = (string) ($_GET['olivar'] ?? '');
+$editando = null;
+if (!empty($_GET['editar']) && $editandoOlivarId !== '') {
+    if (usuarioTieneAccesoOlivar($usuarioId, $editandoOlivarId)) {
+        $editando = buscarValorCatastralEnOlivar($editandoOlivarId, (string) $_GET['editar']);
+    }
 }
 
-$formulario = [
-    'anio' => $editando !== null ? (string) $editando['anio'] : (string) (int) date('Y'),
-    'valor' => $editando !== null ? (string) $editando['valor'] : '',
-    'notas' => ($editando !== null ? ($editando['notas'] ?? '') : ''),
-];
-
-$evolucionOlivar = evolucionCatastroPorAnio($valores);
-$ultimoOlivar = ultimoValorCatastral($almacen);
-$resumenGlobal = resumenCatastroTodosOlivares((string) $_SESSION['usuario_id']);
-
-$nombreOlivarActivo = $olivarActivo !== null ? (string) $olivarActivo['nombre'] : 'Este olivar';
-
-$puntosOlivar = array_map(
-    fn (array $fila) => ['etiqueta' => (string) $fila['anio'], 'valor' => $fila['valor']],
-    $evolucionOlivar,
-);
 $puntosTotal = array_map(
     fn (array $fila) => ['etiqueta' => (string) $fila['anio'], 'valor' => $fila['total']],
     $resumenGlobal['porAnio'],
 );
-$hayGraficas = count($puntosOlivar) > 0 || count($puntosTotal) > 0;
+$hayGraficas = count($puntosTotal) > 0
+    || count(array_filter($olivaresCatastro, fn (array $o) => count($o['puntos']) > 0)) > 0;
 
 iniciarPagina('Catastro', 'catastro');
 cabeceraPagina(
     'Valor catastral',
-    'Valor completo de cada olivar (100 % de la finca) y la suma de todos tus olivares.',
+    'Todos tus olivares a la vez: valor completo de cada finca (100 %) y la suma total.',
 );
 ?>
-<?php if ($olivarActivo !== null && !empty($olivarActivo['referencia_catastral'])): ?>
-    <p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1rem">
-        Referencia catastral:
-        <code class="ref-catastral"><?= esc($olivarActivo['referencia_catastral']) ?></code>
-    </p>
-<?php endif; ?>
+
+<?php if (count($olivaresCatastro) === 0): ?>
+    <section class="tarjeta vacio">
+        <p><strong>Aún no tienes olivares asignados</strong></p>
+        <p>El administrador debe darte acceso a un olivar para registrar valores catastrales.</p>
+    </section>
+<?php else: ?>
 
 <div class="rejilla-estadisticas">
+    <?php foreach ($olivaresCatastro as $datoOlivar): ?>
+        <?php
+        tarjetaEstadistica(
+            $datoOlivar['nombre'],
+            $datoOlivar['ultimo'] !== null
+                ? formatearEuro((float) $datoOlivar['ultimo']['valor'])
+                : '—',
+            $datoOlivar['ultimo'] !== null
+                ? 'Año ' . (int) $datoOlivar['ultimo']['anio'] . ' · 100 %'
+                : 'Sin datos',
+            'tierra',
+        );
+        ?>
+    <?php endforeach; ?>
     <?php
     tarjetaEstadistica(
-        $nombreOlivarActivo,
-        $ultimoOlivar !== null
-            ? formatearEuro((float) $ultimoOlivar['valor'])
-            : '—',
-        $ultimoOlivar !== null ? 'Año ' . (int) $ultimoOlivar['anio'] . ' · 100 % finca' : 'Sin datos aún',
-        'tierra',
-    );
-    tarjetaEstadistica(
-        'Suma de tus olivares',
+        'Suma total',
         $resumenGlobal['totalActual'] > 0
             ? formatearEuro($resumenGlobal['totalActual'])
             : '—',
-        'Suma del valor catastral (100 %) de cada finca',
+        'Suma del último valor de cada olivar',
         'tierra',
     );
     ?>
@@ -115,14 +120,16 @@ cabeceraPagina(
             <p class="ayuda-estadistica">Evolución por años. Con dos o más ejercicios verás la línea; con uno solo, el punto.</p>
         </div>
         <div class="rejilla-graficas-catastro">
-            <?php if (count($puntosOlivar) > 0): ?>
-                <?php bloqueGraficaCatastro(
-                    $nombreOlivarActivo,
-                    $puntosOlivar,
-                    '#556339',
-                    'Valor catastral de este olivar (100 %).',
-                ); ?>
-            <?php endif; ?>
+            <?php foreach ($olivaresCatastro as $datoOlivar): ?>
+                <?php if (count($datoOlivar['puntos']) > 0): ?>
+                    <?php bloqueGraficaCatastro(
+                        $datoOlivar['nombre'],
+                        $datoOlivar['puntos'],
+                        '#556339',
+                        'Valor catastral (100 %).',
+                    ); ?>
+                <?php endif; ?>
+            <?php endforeach; ?>
             <?php if (count($puntosTotal) > 0): ?>
                 <?php bloqueGraficaCatastro(
                     'Total — todos tus olivares',
@@ -134,7 +141,6 @@ cabeceraPagina(
             <?php if (count($resumenGlobal['seriesPorOlivar']) > 1): ?>
                 <div class="bloque-grafica-catastro bloque-grafica-catastro--ancha">
                     <h4 class="titulo-grafica-catastro">Comparativa por olivar</h4>
-                    <p class="ayuda-estadistica">Cada línea es un olivar distinto (100 % de cada finca).</p>
                     <?= svgGraficaLinealMultiserie($resumenGlobal['seriesPorOlivar']) ?>
                     <?= avisoGraficaCatastro(count($puntosTotal)) ?>
                 </div>
@@ -143,123 +149,132 @@ cabeceraPagina(
     </section>
 <?php endif; ?>
 
-<div class="rejilla-dos-columnas">
-    <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar valor' : 'Nuevo valor anual' ?></h3>
-        <form method="post" action="<?= esc(url('catastro')) ?>">
-            <input type="hidden" name="accion" value="guardar">
-            <?php if ($editando): ?>
-                <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
+<?php foreach ($olivaresCatastro as $datoOlivar):
+    $esEdicionAqui = $editando !== null && $editandoOlivarId === $datoOlivar['id'];
+    $formulario = [
+        'anio' => $esEdicionAqui ? (string) $editando['anio'] : (string) (int) date('Y'),
+        'valor' => $esEdicionAqui ? (string) $editando['valor'] : '',
+        'notas' => $esEdicionAqui ? ($editando['notas'] ?? '') : '',
+    ];
+?>
+    <section class="tarjeta item-olivar-catastro" id="olivar-<?= esc($datoOlivar['id']) ?>">
+        <div class="cabecera-tarjeta">
+            <h3 class="titulo-tarjeta"><?= esc($datoOlivar['nombre']) ?></h3>
+            <?php if ($datoOlivar['referenciaCatastral'] !== null): ?>
+                <p class="ayuda-estadistica">
+                    Ref. catastral: <code class="ref-catastral"><?= esc($datoOlivar['referenciaCatastral']) ?></code>
+                </p>
             <?php endif; ?>
+        </div>
 
-            <div class="rejilla-campos">
-                <label class="campo">
-                    <span>Año</span>
-                    <input type="number" name="anio" min="2000" max="2100" required
-                        value="<?= esc($formulario['anio']) ?>">
-                </label>
-                <label class="campo">
-                    <span>Valor catastral (100 %)</span>
-                    <input type="number" name="valor" min="0.01" step="0.01" required
-                        value="<?= esc($formulario['valor']) ?>">
-                </label>
+        <div class="rejilla-dos-columnas">
+            <div>
+                <h4 class="titulo-grafica-catastro"><?= $esEdicionAqui ? 'Editar valor' : 'Nuevo valor anual' ?></h4>
+                <form method="post" action="<?= esc(url('catastro')) ?>">
+                    <input type="hidden" name="accion" value="guardar">
+                    <input type="hidden" name="explotacion_id" value="<?= esc($datoOlivar['id']) ?>">
+                    <?php if ($esEdicionAqui): ?>
+                        <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
+                    <?php endif; ?>
+
+                    <div class="rejilla-campos">
+                        <label class="campo">
+                            <span>Año</span>
+                            <input type="number" name="anio" min="2000" max="2100" required
+                                value="<?= esc($formulario['anio']) ?>">
+                        </label>
+                        <label class="campo">
+                            <span>Valor catastral (100 %)</span>
+                            <input type="number" name="valor" min="0.01" step="0.01" required
+                                value="<?= esc($formulario['valor']) ?>">
+                        </label>
+                    </div>
+
+                    <label class="campo">
+                        <span>Notas (opcional)</span>
+                        <textarea name="notas" rows="2" placeholder="Ej. Revisión catastral…"><?= esc($formulario['notas']) ?></textarea>
+                    </label>
+
+                    <div class="fila-botones">
+                        <button type="submit" class="boton boton-primario">
+                            <?= $esEdicionAqui ? 'Guardar cambios' : 'Añadir valor' ?>
+                        </button>
+                        <?php if ($esEdicionAqui): ?>
+                            <a href="<?= esc(url('catastro')) ?>" class="boton boton-secundario">Cancelar</a>
+                        <?php endif; ?>
+                    </div>
+                </form>
             </div>
 
-            <label class="campo">
-                <span>Notas (opcional)</span>
-                <textarea name="notas" rows="3" placeholder="Ej. Revisión catastral…"><?= esc($formulario['notas']) ?></textarea>
-            </label>
-
-            <div class="fila-botones">
-                <button type="submit" class="boton boton-primario">
-                    <?= $editando ? 'Guardar cambios' : 'Añadir valor' ?>
-                </button>
-                <?php if ($editando): ?>
-                    <a href="<?= esc(url('catastro')) ?>" class="boton boton-secundario">Cancelar</a>
+            <div>
+                <h4 class="titulo-grafica-catastro">Registros</h4>
+                <?php if (count($datoOlivar['valores']) === 0): ?>
+                    <p class="ayuda-estadistica">Sin valores aún.</p>
+                <?php else: ?>
+                    <ul class="lista-registros">
+                        <?php foreach ($datoOlivar['valores'] as $registro): ?>
+                            <li>
+                                <div>
+                                    <strong><?= (int) $registro['anio'] ?></strong>
+                                    <span class="importe-positivo"><?= esc(formatearEuro((float) $registro['valor'])) ?></span>
+                                </div>
+                                <div>
+                                    <a href="<?= esc(url('catastro', ['editar' => $registro['id'], 'olivar' => $datoOlivar['id']])) ?>#olivar-<?= esc($datoOlivar['id']) ?>" class="enlace-accion">Editar</a>
+                                    <form method="post" action="<?= esc(url('catastro')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar este valor?')">
+                                        <input type="hidden" name="accion" value="borrar">
+                                        <input type="hidden" name="explotacion_id" value="<?= esc($datoOlivar['id']) ?>">
+                                        <input type="hidden" name="id" value="<?= esc($registro['id']) ?>">
+                                        <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
+                                    </form>
+                                </div>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
                 <?php endif; ?>
             </div>
-        </form>
-    </section>
+        </div>
 
-    <section class="tarjeta">
-        <h3 class="titulo-tarjeta">Registros de este olivar</h3>
-
-        <?php if (count($valores) === 0): ?>
-            <p class="ayuda-estadistica">Aún no hay valores. Añade el del año en curso o años anteriores.</p>
-        <?php else: ?>
-            <ul class="lista-registros">
-                <?php foreach ($valores as $registro): ?>
-                    <li>
-                        <div>
-                            <strong style="font-size:1.25rem"><?= (int) $registro['anio'] ?></strong>
-                            <p class="importe-positivo" style="font-size:1.1rem;margin:0.25rem 0">
-                                <?= esc(formatearEuro((float) $registro['valor'])) ?>
-                            </p>
-                            <?php if (!empty($registro['notas'])): ?>
-                                <p class="ayuda-estadistica"><?= esc($registro['notas']) ?></p>
-                            <?php endif; ?>
-                        </div>
-                        <div>
-                            <a href="<?= esc(url('catastro', ['editar' => $registro['id']])) ?>" class="enlace-accion">Editar</a>
-                            <form method="post" action="<?= esc(url('catastro')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar este valor catastral?')">
-                                <input type="hidden" name="accion" value="borrar">
-                                <input type="hidden" name="id" value="<?= esc($registro['id']) ?>">
-                                <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
-                            </form>
-                        </div>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
+        <?php if (count($datoOlivar['evolucion']) > 0): ?>
+            <div class="tabla-contenedor" style="margin-top:1rem">
+                <table class="tabla">
+                    <thead>
+                        <tr>
+                            <th>Año</th>
+                            <th>Valor (100 %)</th>
+                            <th>Vs año anterior</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($datoOlivar['evolucion'] as $fila): ?>
+                            <?php
+                            $tonoVar = $fila['variacion'] === null
+                                ? ''
+                                : ($fila['variacion'] >= 0 ? 'importe-positivo' : 'importe-negativo');
+                            ?>
+                            <tr>
+                                <td><strong><?= (int) $fila['anio'] ?></strong></td>
+                                <td><?= esc(formatearEuro($fila['valor'])) ?></td>
+                                <td class="<?= esc($tonoVar) ?>">
+                                    <?= esc(formatearVariacionCatastro($fila['variacion'], $fila['variacionPct'])) ?>
+                                </td>
+                                <td>
+                                    <a href="<?= esc(url('catastro', ['editar' => $fila['id'], 'olivar' => $datoOlivar['id']])) ?>#olivar-<?= esc($datoOlivar['id']) ?>" class="enlace-accion">Editar</a>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
         <?php endif; ?>
     </section>
-</div>
-
-<?php if (count($evolucionOlivar) > 0): ?>
-    <section class="tarjeta" style="margin-top:1.5rem">
-        <div class="cabecera-tarjeta">
-            <h3 class="titulo-tarjeta"><?= esc($nombreOlivarActivo) ?> — por años</h3>
-            <p class="ayuda-estadistica">Valor catastral completo de la finca (100 %).</p>
-        </div>
-
-        <div class="tabla-contenedor" style="margin-top:1rem">
-            <table class="tabla">
-                <thead>
-                    <tr>
-                        <th>Año</th>
-                        <th>Valor (100 %)</th>
-                        <th>Vs año anterior</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($evolucionOlivar as $fila): ?>
-                        <?php
-                        $tonoVar = $fila['variacion'] === null
-                            ? ''
-                            : ($fila['variacion'] >= 0 ? 'importe-positivo' : 'importe-negativo');
-                        ?>
-                        <tr>
-                            <td><strong><?= (int) $fila['anio'] ?></strong></td>
-                            <td><?= esc(formatearEuro($fila['valor'])) ?></td>
-                            <td class="<?= esc($tonoVar) ?>">
-                                <?= esc(formatearVariacionCatastro($fila['variacion'], $fila['variacionPct'])) ?>
-                            </td>
-                            <td>
-                                <a href="<?= esc(url('catastro', ['editar' => $fila['id']])) ?>" class="enlace-accion">Editar</a>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    </section>
-<?php endif; ?>
+<?php endforeach; ?>
 
 <?php if (count($resumenGlobal['porAnio']) > 0): ?>
     <section class="tarjeta" style="margin-top:1.5rem">
         <div class="cabecera-tarjeta">
             <h3 class="titulo-tarjeta">Total — todos tus olivares</h3>
-            <p class="ayuda-estadistica">Suma del valor catastral (100 %) de cada finca.</p>
+            <p class="ayuda-estadistica">Suma del valor catastral (100 %) de cada finca por año.</p>
         </div>
 
         <div class="tabla-contenedor" style="margin-top:1rem">
@@ -313,6 +328,8 @@ cabeceraPagina(
             </table>
         </div>
     </section>
+<?php endif; ?>
+
 <?php endif; ?>
 
 <?php cerrarPagina(); ?>

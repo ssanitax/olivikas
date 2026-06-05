@@ -30,7 +30,7 @@ if ($pagina === 'instalador') {
     exit;
 }
 
-if ($pagina === 'olivares') {
+if ($pagina === 'olivares' || $pagina === 'catastro') {
     exigirUsuario();
 } elseif ($pagina === 'admin') {
     exigirAdmin();

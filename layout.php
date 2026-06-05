@@ -51,7 +51,9 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
             <div class="barra-sesion">
                 <span>
                     <strong><?= esc($usuario['nombre']) ?></strong>
-                    <?php if ($explotacion !== null): ?>
+                    <?php if ($paginaActiva === 'catastro'): ?>
+                        · <span class="texto-tierra">Todos tus olivares</span>
+                    <?php elseif ($explotacion !== null): ?>
                         · <?= esc($explotacion['nombre']) ?>
                         <?php
                         $participacionOlivar = participacionActiva();
@@ -62,7 +64,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                     <?php endif; ?>
                 </span>
                 <div class="barra-sesion-acciones">
-                    <?php if (count($misExplotaciones) > 0): ?>
+                    <?php if (count($misExplotaciones) > 0 && $paginaActiva !== 'catastro'): ?>
                         <form method="post" class="formulario-inline">
                             <input type="hidden" name="accion" value="cambiar_explotacion">
                             <input type="hidden" name="redirigir" value="<?= esc($paginaActiva) ?>">
