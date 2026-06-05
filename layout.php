@@ -18,6 +18,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         'gastos_comunes' => 'Facturas comunes',
         'cosechas' => 'Cosechas',
         'liquidaciones_comunes' => 'Ventas',
+        'subvenciones' => 'Subvenciones',
     ];
     ?>
 <!DOCTYPE html>
@@ -48,10 +49,11 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         </header>
 
         <?php if ($usuario !== null): ?>
+            <?php $paginaTodosOlivares = in_array($paginaActiva, ['catastro', 'olivares'], true); ?>
             <div class="barra-sesion">
                 <span>
                     <strong><?= esc($usuario['nombre']) ?></strong>
-                    <?php if ($paginaActiva === 'catastro'): ?>
+                    <?php if ($paginaTodosOlivares): ?>
                         · <span class="texto-tierra">Todos tus olivares</span>
                     <?php elseif ($explotacion !== null): ?>
                         · <?php mostrarNombreOlivar((string) $explotacion['nombre'], $explotacion['mote'] ?? null); ?>
@@ -64,7 +66,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                     <?php endif; ?>
                 </span>
                 <div class="barra-sesion-acciones">
-                    <?php if (count($misExplotaciones) > 0 && $paginaActiva !== 'catastro'): ?>
+                    <?php if (count($misExplotaciones) > 0 && !$paginaTodosOlivares): ?>
                         <form method="post" class="formulario-inline">
                             <input type="hidden" name="accion" value="cambiar_explotacion">
                             <input type="hidden" name="redirigir" value="<?= esc($paginaActiva) ?>">
@@ -101,7 +103,7 @@ function cerrarPagina(): void
 
 function selectorVistaBalance(string $paginaActiva): void
 {
-    if (!in_array($paginaActiva, ['olivares', 'resumen', 'gastos', 'cosechas', 'liquidaciones'], true)) {
+    if (!in_array($paginaActiva, ['olivares', 'resumen', 'gastos', 'subvenciones', 'cosechas', 'liquidaciones'], true)) {
         return;
     }
     if (empty($_SESSION['usuario_id'])) {
@@ -135,6 +137,28 @@ function mostrarNombreOlivar(string $nombre, ?string $mote): void
     if ($mote !== null) {
         echo ' <span class="mote-olivar">' . esc($mote) . '</span>';
     }
+}
+
+function enlacePdfSubvencion(string $subvencionId, ?string $nombreArchivo = null): void
+{
+    if ($nombreArchivo === null || $nombreArchivo === '') {
+        return;
+    }
+    ?>
+    <a href="<?= esc(url('subvenciones_pdf', ['id' => $subvencionId])) ?>" class="enlace-accion enlace-pdf-gasto"
+        target="_blank" rel="noopener noreferrer">Ver PDF</a>
+    <?php
+}
+
+function enlacePdfGasto(string $gastoId, ?string $nombreArchivo = null): void
+{
+    if ($nombreArchivo === null || $nombreArchivo === '') {
+        return;
+    }
+    ?>
+    <a href="<?= esc(url('gastos_pdf', ['id' => $gastoId])) ?>" class="enlace-accion enlace-pdf-gasto"
+        target="_blank" rel="noopener noreferrer">Ver PDF</a>
+    <?php
 }
 
 function enlaceExternoOlivar(string $url, string $etiqueta): void

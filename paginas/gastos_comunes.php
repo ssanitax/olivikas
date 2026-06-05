@@ -65,8 +65,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $registro['id'] = (string) $_POST['id'];
         }
 
-        guardarGastoComun($registro, $usuarioId);
-        ponerMensaje('ok', !empty($registro['id']) ? 'Factura común actualizada.' : 'Factura común registrada.');
+        $gastoId = guardarGastoComun($registro, $usuarioId);
+        procesarPdfGastoDesdePost($gastoId);
+        ponerMensaje('ok', !empty($_POST['id']) ? 'Factura común actualizada.' : 'Factura común registrada.');
         redirigir(url('gastos_comunes'));
     } catch (Throwable $e) {
         ponerMensaje('error', $e->getMessage());
@@ -115,7 +116,7 @@ cabeceraPagina(
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
         <h3 class="titulo-tarjeta"><?= $editando ? 'Editar factura común' : 'Nueva factura común' ?></h3>
-        <form method="post" action="<?= esc(url('gastos_comunes')) ?>">
+        <form method="post" action="<?= esc(url('gastos_comunes')) ?>" enctype="multipart/form-data">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
                 <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
@@ -205,6 +206,23 @@ cabeceraPagina(
                 <textarea name="notas" rows="2"><?= esc($formulario['notas']) ?></textarea>
             </label>
 
+            <label class="campo">
+                <span>Factura PDF (opcional)</span>
+                <input type="file" name="pdf" accept="application/pdf,.pdf">
+                <?php if ($editando && !empty($editando['archivoPdf'])): ?>
+                    <small class="ayuda-estadistica">
+                        Adjunto: <?= esc($editando['archivoPdf']) ?> —
+                        <?php enlacePdfGasto((string) $editando['id'], (string) $editando['archivoPdf']); ?>
+                    </small>
+                    <label class="fila-checkbox-inline">
+                        <input type="checkbox" name="quitar_pdf" value="1">
+                        Quitar PDF
+                    </label>
+                <?php else: ?>
+                    <small class="ayuda-estadistica">PDF, máximo 10 MB</small>
+                <?php endif; ?>
+            </label>
+
             <div class="fila-botones">
                 <button type="submit" class="boton boton-primario">
                     <?= $editando ? 'Guardar cambios' : 'Registrar factura' ?>
@@ -241,6 +259,9 @@ cabeceraPagina(
                                 echo esc(implode(', ', $nombres));
                                 ?>
                             </p>
+                            <?php if (!empty($gasto['archivoPdf'])) {
+                                enlacePdfGasto((string) $gasto['id'], (string) $gasto['archivoPdf']);
+                            } ?>
                         </div>
                         <div>
                             <a href="<?= esc(url('gastos_comunes', ['editar' => $gasto['id']])) ?>" class="enlace-accion">Editar</a>

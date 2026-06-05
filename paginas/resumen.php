@@ -54,7 +54,7 @@ cabeceraPagina(
 
 <div class="rejilla-estadisticas">
     <?php tarjetaEstadistica('Beneficio', formatearEuro($beneficio), 'Ingresos − gastos', $tonoBeneficio); ?>
-    <?php tarjetaEstadistica('Ingresos', formatearEuro($ingresos)); ?>
+    <?php tarjetaEstadistica('Ingresos', formatearEuro($ingresos), 'Ventas + subvenciones'); ?>
     <?php tarjetaEstadistica('Gastos', formatearEuro($gastos), null, 'negativo'); ?>
     <?php tarjetaEstadistica('Kilos pendientes', formatearKg($resumen['kilosPendientesTotal']), formatearKg($resumen['kilosLiquidadosTotal']) . ' vendidos', 'tierra'); ?>
 </div>
@@ -83,7 +83,7 @@ cabeceraPagina(
     <?php if (count($resumen['porAnio']) === 0): ?>
         <div class="vacio">
             <p><strong>Aún no hay datos</strong></p>
-            <p>Empieza con <a href="<?= esc(urlConVista('cosechas')) ?>">cosecha</a>, <a href="<?= esc(urlConVista('gastos')) ?>">gastos</a> o <a href="<?= esc(url('liquidaciones_comunes')) ?>">venta</a>.</p>
+            <p>Empieza con <a href="<?= esc(urlConVista('cosechas')) ?>">cosecha</a>, <a href="<?= esc(urlConVista('gastos')) ?>">gastos</a>, <a href="<?= esc(urlConVista('subvenciones')) ?>">subvenciones</a> o <a href="<?= esc(url('liquidaciones_comunes')) ?>">venta</a>.</p>
         </div>
     <?php else: ?>
         <div class="tabla-contenedor">
@@ -91,13 +91,14 @@ cabeceraPagina(
                 <thead>
                     <tr>
                         <th>Ejercicio</th><th>Cosecha</th><th>Cierre</th><th>Liquidado</th><th>Pendiente</th>
-                        <th>Valor cat. (100 %)</th><th>Ingresos</th><th>Gastos</th><th>Beneficio</th>
+                        <th>Valor cat. (100 %)</th><th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Beneficio</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($resumen['porAnio'] as $fila): ?>
                         <?php
-                        $ing = importeSegunVista($fila['ingresos'], $participacionOlivar);
+                        $ventas = importeSegunVista($fila['ingresosVentas'], $participacionOlivar);
+                        $subv = importeSegunVista($fila['subvenciones'], $participacionOlivar);
                         $gas = importeSegunVista($fila['gastos'], $participacionOlivar);
                         $ben = importeSegunVista($fila['beneficio'], $participacionOlivar);
                         ?>
@@ -112,7 +113,8 @@ cabeceraPagina(
                             <td class="texto-tierra">
                                 <?= $fila['valorCatastral'] !== null ? esc(formatearEuro($fila['valorCatastral'])) : '—' ?>
                             </td>
-                            <td><?= esc(formatearEuro($ing)) ?></td>
+                            <td><?= $ventas > 0 ? esc(formatearEuro($ventas)) : '—' ?></td>
+                            <td class="importe-positivo"><?= $subv > 0 ? esc(formatearEuro($subv)) : '—' ?></td>
                             <td class="importe-negativo"><?= esc(formatearEuro($gas)) ?></td>
                             <td class="<?= $ben >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
                                 <?= esc(formatearEuro($ben)) ?>

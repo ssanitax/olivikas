@@ -61,6 +61,7 @@ CREATE TABLE gastos (
     fecha DATE NOT NULL,
     categoria VARCHAR(100) NULL,
     notas TEXT NULL,
+    archivo_pdf VARCHAR(255) NULL,
     pagado_por_usuario_id CHAR(32) NULL,
     reparto VARCHAR(20) NULL,
     KEY idx_gastos_explotacion (explotacion_id),
@@ -134,6 +135,19 @@ CREATE TABLE liquidacion_olivares (
     KEY idx_lo_explotacion (explotacion_id),
     CONSTRAINT fk_lo_liquidacion FOREIGN KEY (liquidacion_id) REFERENCES liquidaciones (id) ON DELETE CASCADE,
     CONSTRAINT fk_lo_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE subvenciones (
+    id CHAR(32) NOT NULL PRIMARY KEY,
+    explotacion_id CHAR(32) NOT NULL,
+    descripcion VARCHAR(500) NOT NULL,
+    importe DECIMAL(12,2) NOT NULL,
+    fecha DATE NOT NULL,
+    notas TEXT NULL,
+    archivo_pdf VARCHAR(255) NULL,
+    creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_subvenciones_explotacion (explotacion_id),
+    CONSTRAINT fk_subvenciones_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

@@ -37,10 +37,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!actualizarGasto($registro)) {
                 throw new RuntimeException('Gasto no encontrado.');
             }
+            procesarPdfGastoDesdePost($registro['id']);
             ponerMensaje('ok', 'Gasto actualizado.');
         } else {
             $registro['id'] = generarId();
             añadirGasto($registro);
+            procesarPdfGastoDesdePost($registro['id']);
             ponerMensaje('ok', 'Gasto añadido.');
         }
 
@@ -102,7 +104,7 @@ selectorVistaBalance('gastos');
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
         <h3 class="titulo-tarjeta"><?= $editando ? 'Editar gasto' : 'Nuevo gasto' ?></h3>
-        <form method="post" action="<?= esc(url('gastos')) ?>">
+        <form method="post" action="<?= esc(url('gastos')) ?>" enctype="multipart/form-data">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
                 <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
@@ -162,6 +164,23 @@ selectorVistaBalance('gastos');
                 </label>
             <?php endif; ?>
 
+            <label class="campo">
+                <span>Factura PDF (opcional)</span>
+                <input type="file" name="pdf" accept="application/pdf,.pdf">
+                <?php if ($editando && !empty($editando['archivoPdf'])): ?>
+                    <small class="ayuda-estadistica">
+                        Adjunto: <?= esc($editando['archivoPdf']) ?> —
+                        <?php enlacePdfGasto((string) $editando['id'], (string) $editando['archivoPdf']); ?>
+                    </small>
+                    <label class="fila-checkbox-inline">
+                        <input type="checkbox" name="quitar_pdf" value="1">
+                        Quitar PDF
+                    </label>
+                <?php else: ?>
+                    <small class="ayuda-estadistica">PDF, máximo 10 MB</small>
+                <?php endif; ?>
+            </label>
+
             <div class="fila-botones">
                 <button type="submit" class="boton boton-primario">
                     <?= $editando ? 'Guardar cambios' : 'Añadir gasto' ?>
@@ -209,6 +228,12 @@ selectorVistaBalance('gastos');
                             <?php if (!empty($gasto['notas'])): ?>
                                 <p class="ayuda-estadistica"><?= esc($gasto['notas']) ?></p>
                             <?php endif; ?>
+                            <?php
+                            $pdfId = $esParte ? (string) ($gasto['gastoComunId'] ?? '') : (string) $gasto['id'];
+                            if (!empty($gasto['archivoPdf'])) {
+                                enlacePdfGasto($pdfId, (string) $gasto['archivoPdf']);
+                            }
+                            ?>
                         </div>
                         <div>
                             <span class="importe-negativo">−<?= esc(formatearEuro($importeLinea)) ?></span>

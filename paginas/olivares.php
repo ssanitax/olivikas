@@ -60,6 +60,12 @@ selectorVistaBalance('olivares');
             tarjetaEstadistica('Ingresos', formatearEuro($global['totalIngresos']));
             tarjetaEstadistica('Gastos', formatearEuro($global['totalGastos']), null, 'negativo');
             tarjetaEstadistica('Kg pendientes', formatearKg($global['kilosPendientesTotal']), null, 'tierra');
+            tarjetaEstadistica(
+                'Olivas',
+                formatearOlivas($global['totalOlivas']),
+                'Suma de todos tus olivares',
+                'tierra',
+            );
             ?>
         </div>
         <?php if ($soloMiParte && $saldoPagos !== null): ?>

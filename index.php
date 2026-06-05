@@ -7,7 +7,8 @@ require_once __DIR__ . '/layout.php';
 
 $pagina = (string) ($_GET['p'] ?? 'olivares');
 $permitidas = [
-    'olivares', 'resumen', 'catastro', 'gastos', 'gastos_comunes', 'cosechas', 'liquidaciones', 'liquidaciones_comunes',
+    'olivares', 'resumen', 'catastro', 'gastos', 'gastos_comunes', 'gastos_pdf', 'subvenciones', 'subvenciones_pdf',
+    'cosechas', 'liquidaciones', 'liquidaciones_comunes',
     'login', 'instalador', 'admin', 'logout',
 ];
 
@@ -28,6 +29,16 @@ if ($pagina === 'login') {
 if ($pagina === 'instalador') {
     require __DIR__ . '/paginas/instalador.php';
     exit;
+}
+
+if ($pagina === 'gastos_pdf') {
+    exigirUsuario();
+    servirPdfGasto((string) ($_GET['id'] ?? ''));
+}
+
+if ($pagina === 'subvenciones_pdf') {
+    exigirUsuario();
+    servirPdfSubvencion((string) ($_GET['id'] ?? ''));
 }
 
 if ($pagina === 'olivares' || $pagina === 'catastro') {

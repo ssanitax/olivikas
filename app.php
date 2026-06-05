@@ -264,6 +264,7 @@ function inicializarEsquema(PDO $bd): void
             fecha DATE NOT NULL,
             categoria VARCHAR(100) NULL,
             notas TEXT NULL,
+            archivo_pdf VARCHAR(255) NULL,
             pagado_por_usuario_id CHAR(32) NULL,
             reparto VARCHAR(20) NULL,
             KEY idx_gastos_explotacion (explotacion_id),
@@ -325,7 +326,42 @@ function inicializarEsquema(PDO $bd): void
     migrarSuperficieOlivas($bd);
     migrarReferenciaCatastral($bd);
     migrarMoteOlivar($bd);
+    migrarGastoPdf($bd);
+    migrarSubvenciones($bd);
     migrarValorCatastralPersona($bd);
+}
+
+function migrarSubvenciones(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW TABLES LIKE 'subvenciones'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec(<<<'SQL'
+        CREATE TABLE subvenciones (
+            id CHAR(32) NOT NULL PRIMARY KEY,
+            explotacion_id CHAR(32) NOT NULL,
+            descripcion VARCHAR(500) NOT NULL,
+            importe DECIMAL(12,2) NOT NULL,
+            fecha DATE NOT NULL,
+            notas TEXT NULL,
+            archivo_pdf VARCHAR(255) NULL,
+            creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_subvenciones_explotacion (explotacion_id),
+            CONSTRAINT fk_subvenciones_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    SQL);
+}
+
+function migrarGastoPdf(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM gastos LIKE 'archivo_pdf'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE gastos ADD COLUMN archivo_pdf VARCHAR(255) NULL AFTER notas');
 }
 
 function migrarMoteOlivar(PDO $bd): void
@@ -499,7 +535,7 @@ function esVistaMiParte(): bool
 
 function urlConVista(string $pagina, array $params = []): string
 {
-    if (in_array($pagina, ['olivares', 'resumen', 'gastos', 'cosechas', 'liquidaciones'], true)) {
+    if (in_array($pagina, ['olivares', 'resumen', 'gastos', 'subvenciones', 'cosechas', 'liquidaciones'], true)) {
         $params['vista'] = vistaBalanceActiva();
     }
 
@@ -1057,13 +1093,15 @@ function propietariosDesdePost(array $asignar, array $partes): array
     return $propietarios;
 }
 
-/** @return array{totalBeneficio: float, totalIngresos: float, totalGastos: float, kilosPendientesTotal: float} */
+/** @return array{totalBeneficio: float, totalIngresos: float, totalGastos: float, kilosPendientesTotal: float, totalOlivas: ?int} */
 function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false): array
 {
     $totalBeneficio = 0.0;
     $totalIngresos = 0.0;
     $totalGastos = 0.0;
     $kilosPendientesTotal = 0.0;
+    $totalOlivas = 0;
+    $hayOlivas = false;
 
     foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
         $resumen = calcularResumen(leerAlmacenDe((string) $olivar['id']));
@@ -1073,6 +1111,10 @@ function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false):
         $totalIngresos += $resumen['totalIngresos'] * $factor;
         $totalGastos += $resumen['totalGastos'] * $factor;
         $kilosPendientesTotal += $resumen['kilosPendientesTotal'] * $factor;
+        if (($olivar['num_olivas'] ?? null) !== null && $olivar['num_olivas'] !== '') {
+            $totalOlivas += (int) $olivar['num_olivas'];
+            $hayOlivas = true;
+        }
     }
 
     return [
@@ -1080,6 +1122,7 @@ function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false):
         'totalIngresos' => $totalIngresos,
         'totalGastos' => $totalGastos,
         'kilosPendientesTotal' => $kilosPendientesTotal,
+        'totalOlivas' => $hayOlivas ? $totalOlivas : null,
     ];
 }
 
@@ -1212,12 +1255,146 @@ function filaAGasto(array $fila, array $olivarIds = []): array
         'fecha' => $fila['fecha'],
         'categoria' => $fila['categoria'],
         'notas' => $fila['notas'],
+        'archivoPdf' => !empty($fila['archivo_pdf']) ? (string) $fila['archivo_pdf'] : null,
         'pagadoPorUsuarioId' => $fila['pagado_por_usuario_id'] ?? null,
         'esComun' => $esComun,
         'reparto' => $esComun ? ($fila['reparto'] ?? 'kilos') : null,
         'olivarIds' => $olivarIds,
         'importeTotalComun' => $esComun ? (float) $fila['importe'] : null,
     ];
+}
+
+function directorioGastosPdf(): string
+{
+    $dir = __DIR__ . '/datos/gastos';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0755, true);
+    }
+
+    return $dir;
+}
+
+function rutaAbsolutaPdfGasto(string $gastoId): string
+{
+    return directorioGastosPdf() . '/' . $gastoId . '.pdf';
+}
+
+function guardarPdfGasto(string $gastoId, array $archivo): void
+{
+    $error = (int) ($archivo['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($error === UPLOAD_ERR_NO_FILE) {
+        return;
+    }
+    if ($error !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('No se pudo subir el PDF.');
+    }
+
+    $maxBytes = 10 * 1024 * 1024;
+    if ((int) ($archivo['size'] ?? 0) > $maxBytes) {
+        throw new RuntimeException('El PDF no puede superar 10 MB.');
+    }
+
+    $tmp = (string) ($archivo['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) {
+        throw new RuntimeException('No se pudo subir el PDF.');
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = $finfo->file($tmp);
+    if ($mime !== 'application/pdf') {
+        throw new RuntimeException('Solo se permiten archivos PDF.');
+    }
+
+    $nombreOriginal = basename((string) ($archivo['name'] ?? 'factura.pdf'));
+    $nombreOriginal = preg_replace('/[^\w.\- ]/u', '_', $nombreOriginal) ?: 'factura.pdf';
+    if (mb_strlen($nombreOriginal) > 200) {
+        $nombreOriginal = mb_substr($nombreOriginal, 0, 200);
+    }
+
+    $destino = rutaAbsolutaPdfGasto($gastoId);
+    if (!move_uploaded_file($tmp, $destino)) {
+        throw new RuntimeException('No se pudo guardar el PDF.');
+    }
+
+    $bd = obtenerConexion();
+    $bd->prepare('UPDATE gastos SET archivo_pdf = ? WHERE id = ?')->execute([$nombreOriginal, $gastoId]);
+}
+
+function eliminarPdfGasto(string $gastoId): void
+{
+    $ruta = rutaAbsolutaPdfGasto($gastoId);
+    if (is_file($ruta)) {
+        unlink($ruta);
+    }
+
+    $bd = obtenerConexion();
+    $bd->prepare('UPDATE gastos SET archivo_pdf = NULL WHERE id = ?')->execute([$gastoId]);
+}
+
+function procesarPdfGastoDesdePost(string $gastoId): void
+{
+    if (!empty($_POST['quitar_pdf'])) {
+        eliminarPdfGasto($gastoId);
+
+        return;
+    }
+
+    if (!empty($_FILES['pdf']['tmp_name'])) {
+        guardarPdfGasto($gastoId, $_FILES['pdf']);
+    }
+}
+
+function usuarioPuedeVerPdfGasto(string $gastoId, string $usuarioId): bool
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT explotacion_id, archivo_pdf FROM gastos WHERE id = ?');
+    $stmt->execute([$gastoId]);
+    $fila = $stmt->fetch();
+    if (!$fila || empty($fila['archivo_pdf'])) {
+        return false;
+    }
+
+    if (($fila['explotacion_id'] ?? null) !== null && $fila['explotacion_id'] !== '') {
+        return usuarioTieneAccesoOlivar($usuarioId, (string) $fila['explotacion_id']);
+    }
+
+    return buscarGastoComun($gastoId, $usuarioId) !== null;
+}
+
+function servirPdfGasto(string $gastoId): void
+{
+    if (!preg_match('/^[a-f0-9]{32}$/', $gastoId)) {
+        http_response_code(404);
+        exit;
+    }
+
+    $usuarioId = (string) ($_SESSION['usuario_id'] ?? '');
+    if ($usuarioId === '' || !usuarioPuedeVerPdfGasto($gastoId, $usuarioId)) {
+        http_response_code(403);
+        exit;
+    }
+
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT archivo_pdf FROM gastos WHERE id = ?');
+    $stmt->execute([$gastoId]);
+    $fila = $stmt->fetch();
+    if (!$fila || empty($fila['archivo_pdf'])) {
+        http_response_code(404);
+        exit;
+    }
+
+    $ruta = rutaAbsolutaPdfGasto($gastoId);
+    if (!is_readable($ruta)) {
+        http_response_code(404);
+        exit;
+    }
+
+    $nombre = (string) $fila['archivo_pdf'];
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="' . str_replace('"', '', $nombre) . '"');
+    header('Content-Length: ' . (string) filesize($ruta));
+    readfile($ruta);
+    exit;
 }
 
 /** @return list<string> */
@@ -1376,6 +1553,7 @@ function partesGastosComunesEnOlivar(string $explotacionId): array
             'fecha' => $gasto['fecha'],
             'categoria' => $gasto['categoria'],
             'notas' => $gasto['notas'],
+            'archivoPdf' => $gasto['archivoPdf'],
             'pagadoPorUsuarioId' => $gasto['pagadoPorUsuarioId'],
             'esComun' => true,
             'esParteComun' => true,
@@ -1755,7 +1933,7 @@ function borrarLiquidacionComun(string $id, string $usuarioId): bool
     return $stmt->rowCount() > 0;
 }
 
-/** @return array{gastos: array, cosechas: array, liquidaciones: array, valoresCatastrales: array} */
+/** @return array{gastos: array, cosechas: array, liquidaciones: array, valoresCatastrales: array, subvenciones: array} */
 function leerAlmacenDe(string $explotacionId): array
 {
     $bd = obtenerConexion();
@@ -1770,6 +1948,12 @@ function leerAlmacenDe(string $explotacionId): array
         $gastos,
         fn ($a, $b) => strcmp((string) $b['fecha'], (string) $a['fecha']),
     );
+
+    $stmtSubvenciones = $bd->prepare(
+        'SELECT * FROM subvenciones WHERE explotacion_id = ? ORDER BY fecha DESC',
+    );
+    $stmtSubvenciones->execute([$explotacionId]);
+    $subvenciones = array_map('filaASubvencion', $stmtSubvenciones->fetchAll());
 
     $stmtCosechas = $bd->prepare(
         'SELECT * FROM cosechas WHERE explotacion_id = ? ORDER BY anio DESC',
@@ -1796,6 +1980,7 @@ function leerAlmacenDe(string $explotacionId): array
 
     return [
         'gastos' => $gastos,
+        'subvenciones' => $subvenciones,
         'cosechas' => $cosechas,
         'liquidaciones' => $liquidaciones,
         'valoresCatastrales' => $valoresCatastrales,
@@ -1852,11 +2037,224 @@ function actualizarGasto(array $gasto): bool
 
 function borrarGasto(string $id): bool
 {
+    eliminarPdfGasto($id);
     $bd = obtenerConexion();
     $stmt = $bd->prepare('DELETE FROM gastos WHERE id = ? AND explotacion_id = ?');
     $stmt->execute([$id, idExplotacionActiva()]);
 
     return $stmt->rowCount() > 0;
+}
+
+function filaASubvencion(array $fila): array
+{
+    return [
+        'id' => $fila['id'],
+        'descripcion' => $fila['descripcion'],
+        'importe' => (float) $fila['importe'],
+        'fecha' => $fila['fecha'],
+        'notas' => $fila['notas'],
+        'archivoPdf' => !empty($fila['archivo_pdf']) ? (string) $fila['archivo_pdf'] : null,
+    ];
+}
+
+function añadirSubvencion(array $subvencion): array
+{
+    $explotacionId = idExplotacionActiva();
+    $bd = obtenerConexion();
+    $bd->prepare(
+        'INSERT INTO subvenciones (id, explotacion_id, descripcion, importe, fecha, notas)
+         VALUES (?, ?, ?, ?, ?, ?)',
+    )->execute([
+        $subvencion['id'],
+        $explotacionId,
+        $subvencion['descripcion'],
+        $subvencion['importe'],
+        $subvencion['fecha'],
+        $subvencion['notas'] ?? null,
+    ]);
+
+    return $subvencion;
+}
+
+function actualizarSubvencion(array $subvencion): bool
+{
+    $explotacionId = idExplotacionActiva();
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'UPDATE subvenciones SET descripcion = ?, importe = ?, fecha = ?, notas = ?
+         WHERE id = ? AND explotacion_id = ?',
+    );
+    $stmt->execute([
+        $subvencion['descripcion'],
+        $subvencion['importe'],
+        $subvencion['fecha'],
+        $subvencion['notas'] ?? null,
+        $subvencion['id'],
+        $explotacionId,
+    ]);
+
+    return $stmt->rowCount() > 0;
+}
+
+function borrarSubvencion(string $id): bool
+{
+    eliminarPdfSubvencion($id);
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('DELETE FROM subvenciones WHERE id = ? AND explotacion_id = ?');
+    $stmt->execute([$id, idExplotacionActiva()]);
+
+    return $stmt->rowCount() > 0;
+}
+
+function buscarSubvencion(string $id, ?array $almacen = null): ?array
+{
+    if ($almacen !== null) {
+        foreach ($almacen['subvenciones'] as $subvencion) {
+            if ($subvencion['id'] === $id) {
+                return $subvencion;
+            }
+        }
+
+        return null;
+    }
+
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT * FROM subvenciones WHERE id = ? AND explotacion_id = ?',
+    );
+    $stmt->execute([$id, idExplotacionActiva()]);
+    $fila = $stmt->fetch();
+
+    return $fila ? filaASubvencion($fila) : null;
+}
+
+function directorioSubvencionesPdf(): string
+{
+    $dir = __DIR__ . '/datos/subvenciones';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0755, true);
+    }
+
+    return $dir;
+}
+
+function rutaAbsolutaPdfSubvencion(string $subvencionId): string
+{
+    return directorioSubvencionesPdf() . '/' . $subvencionId . '.pdf';
+}
+
+function guardarPdfSubvencion(string $subvencionId, array $archivo): void
+{
+    $error = (int) ($archivo['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($error === UPLOAD_ERR_NO_FILE) {
+        return;
+    }
+    if ($error !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('No se pudo subir el PDF.');
+    }
+
+    $maxBytes = 10 * 1024 * 1024;
+    if ((int) ($archivo['size'] ?? 0) > $maxBytes) {
+        throw new RuntimeException('El PDF no puede superar 10 MB.');
+    }
+
+    $tmp = (string) ($archivo['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) {
+        throw new RuntimeException('No se pudo subir el PDF.');
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = $finfo->file($tmp);
+    if ($mime !== 'application/pdf') {
+        throw new RuntimeException('Solo se permiten archivos PDF.');
+    }
+
+    $nombreOriginal = basename((string) ($archivo['name'] ?? 'subvencion.pdf'));
+    $nombreOriginal = preg_replace('/[^\w.\- ]/u', '_', $nombreOriginal) ?: 'subvencion.pdf';
+    if (mb_strlen($nombreOriginal) > 200) {
+        $nombreOriginal = mb_substr($nombreOriginal, 0, 200);
+    }
+
+    $destino = rutaAbsolutaPdfSubvencion($subvencionId);
+    if (!move_uploaded_file($tmp, $destino)) {
+        throw new RuntimeException('No se pudo guardar el PDF.');
+    }
+
+    $bd = obtenerConexion();
+    $bd->prepare('UPDATE subvenciones SET archivo_pdf = ? WHERE id = ?')->execute([$nombreOriginal, $subvencionId]);
+}
+
+function eliminarPdfSubvencion(string $subvencionId): void
+{
+    $ruta = rutaAbsolutaPdfSubvencion($subvencionId);
+    if (is_file($ruta)) {
+        unlink($ruta);
+    }
+
+    $bd = obtenerConexion();
+    $bd->prepare('UPDATE subvenciones SET archivo_pdf = NULL WHERE id = ?')->execute([$subvencionId]);
+}
+
+function procesarPdfSubvencionDesdePost(string $subvencionId): void
+{
+    if (!empty($_POST['quitar_pdf'])) {
+        eliminarPdfSubvencion($subvencionId);
+
+        return;
+    }
+
+    if (!empty($_FILES['pdf']['tmp_name'])) {
+        guardarPdfSubvencion($subvencionId, $_FILES['pdf']);
+    }
+}
+
+function usuarioPuedeVerPdfSubvencion(string $subvencionId, string $usuarioId): bool
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT explotacion_id, archivo_pdf FROM subvenciones WHERE id = ?');
+    $stmt->execute([$subvencionId]);
+    $fila = $stmt->fetch();
+    if (!$fila || empty($fila['archivo_pdf'])) {
+        return false;
+    }
+
+    return usuarioTieneAccesoOlivar($usuarioId, (string) $fila['explotacion_id']);
+}
+
+function servirPdfSubvencion(string $subvencionId): void
+{
+    if (!preg_match('/^[a-f0-9]{32}$/', $subvencionId)) {
+        http_response_code(404);
+        exit;
+    }
+
+    $usuarioId = (string) ($_SESSION['usuario_id'] ?? '');
+    if ($usuarioId === '' || !usuarioPuedeVerPdfSubvencion($subvencionId, $usuarioId)) {
+        http_response_code(403);
+        exit;
+    }
+
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT archivo_pdf FROM subvenciones WHERE id = ?');
+    $stmt->execute([$subvencionId]);
+    $fila = $stmt->fetch();
+    if (!$fila || empty($fila['archivo_pdf'])) {
+        http_response_code(404);
+        exit;
+    }
+
+    $ruta = rutaAbsolutaPdfSubvencion($subvencionId);
+    if (!is_readable($ruta)) {
+        http_response_code(404);
+        exit;
+    }
+
+    $nombre = (string) $fila['archivo_pdf'];
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="' . str_replace('"', '', $nombre) . '"');
+    header('Content-Length: ' . (string) filesize($ruta));
+    readfile($ruta);
+    exit;
 }
 
 /** @param list<string> $olivarIds */
@@ -1875,7 +2273,7 @@ function guardarOlivaresDeGastoComun(string $gastoId, array $olivarIds): void
 /**
  * @param array{descripcion: string, importe: float, fecha: string, categoria?: ?string, notas?: ?string, pagadoPorUsuarioId?: ?string, reparto: string, olivarIds: list<string>, id?: string} $gasto
  */
-function guardarGastoComun(array $gasto, string $usuarioId): void
+function guardarGastoComun(array $gasto, string $usuarioId): string
 {
     validarOlivaresParaGastoComun($usuarioId, $gasto['olivarIds']);
     $reparto = $gasto['reparto'] === 'igual' ? 'igual' : 'kilos';
@@ -1883,25 +2281,24 @@ function guardarGastoComun(array $gasto, string $usuarioId): void
 
     if (!empty($gasto['id'])) {
         $existente = buscarGastoComun((string) $gasto['id'], $usuarioId);
-        if ($existente === null) {
-            throw new RuntimeException('Gasto común no encontrado.');
-        }
-        $bd->prepare(
-            'UPDATE gastos SET descripcion = ?, importe = ?, fecha = ?, categoria = ?, notas = ?, pagado_por_usuario_id = ?, reparto = ?
-             WHERE id = ? AND explotacion_id IS NULL',
-        )->execute([
-            $gasto['descripcion'],
-            $gasto['importe'],
-            $gasto['fecha'],
-            $gasto['categoria'] ?? null,
-            $gasto['notas'] ?? null,
-            $gasto['pagadoPorUsuarioId'] ?? null,
-            $reparto,
-            $gasto['id'],
-        ]);
-        guardarOlivaresDeGastoComun((string) $gasto['id'], $gasto['olivarIds']);
+        if ($existente !== null) {
+            $bd->prepare(
+                'UPDATE gastos SET descripcion = ?, importe = ?, fecha = ?, categoria = ?, notas = ?, pagado_por_usuario_id = ?, reparto = ?
+                 WHERE id = ? AND explotacion_id IS NULL',
+            )->execute([
+                $gasto['descripcion'],
+                $gasto['importe'],
+                $gasto['fecha'],
+                $gasto['categoria'] ?? null,
+                $gasto['notas'] ?? null,
+                $gasto['pagadoPorUsuarioId'] ?? null,
+                $reparto,
+                $gasto['id'],
+            ]);
+            guardarOlivaresDeGastoComun((string) $gasto['id'], $gasto['olivarIds']);
 
-        return;
+            return (string) $gasto['id'];
+        }
     }
 
     $id = generarId();
@@ -1919,6 +2316,8 @@ function guardarGastoComun(array $gasto, string $usuarioId): void
         $reparto,
     ]);
     guardarOlivaresDeGastoComun($id, $gasto['olivarIds']);
+
+    return $id;
 }
 
 function borrarGastoComun(string $id, string $usuarioId): bool
@@ -1926,6 +2325,7 @@ function borrarGastoComun(string $id, string $usuarioId): bool
     if (buscarGastoComun($id, $usuarioId) === null) {
         return false;
     }
+    eliminarPdfGasto($id);
     $bd = obtenerConexion();
     $stmt = $bd->prepare('DELETE FROM gastos WHERE id = ? AND explotacion_id IS NULL');
     $stmt->execute([$id]);
@@ -2710,6 +3110,9 @@ function calcularResumen(array $almacen): array
     foreach ($almacen['gastos'] as $gasto) {
         $anios[ejercicioDeFechaGasto($gasto['fecha'], $almacen['cosechas'])] = true;
     }
+    foreach ($almacen['subvenciones'] as $subvencion) {
+        $anios[ejercicioDeFechaGasto($subvencion['fecha'], $almacen['cosechas'])] = true;
+    }
     foreach ($almacen['liquidaciones'] as $liquidacion) {
         if (!empty($liquidacion['esParteComun'])) {
             $anios[(int) ($liquidacion['anio'] ?? 0)] = true;
@@ -2759,13 +3162,19 @@ function resumenDeAnio(int $anio, array $almacen): array
 
     $liquidacionesDelAnio = liquidacionesDeCosecha($anio, $almacen);
     $gastosDelAnio = gastosDeAnio($anio, $almacen);
+    $subvencionesDelAnio = subvencionesDeAnio($anio, $almacen);
 
     $kilosCosecha = $cosecha !== null ? (float) $cosecha['kilos'] : 0.0;
     $kilosLiquidados = 0.0;
-    $ingresos = 0.0;
+    $ingresosVentas = 0.0;
     foreach ($liquidacionesDelAnio as $liquidacion) {
         $kilosLiquidados += (float) $liquidacion['kilos'];
-        $ingresos += ingresoDeLiquidacion($liquidacion);
+        $ingresosVentas += ingresoDeLiquidacion($liquidacion);
+    }
+
+    $subvenciones = 0.0;
+    foreach ($subvencionesDelAnio as $subvencion) {
+        $subvenciones += (float) $subvencion['importe'];
     }
 
     $gastos = 0.0;
@@ -2773,16 +3182,20 @@ function resumenDeAnio(int $anio, array $almacen): array
         $gastos += (float) $gasto['importe'];
     }
 
+    $ingresos = $ingresosVentas + $subvenciones;
+
     return [
         'anio' => $anio,
         'fechaCierre' => $cosecha !== null ? (string) $cosecha['fechaRegistro'] : null,
         'kilosCosecha' => $kilosCosecha,
         'kilosLiquidados' => $kilosLiquidados,
         'kilosPendientes' => max(0, $kilosCosecha - $kilosLiquidados),
+        'ingresosVentas' => $ingresosVentas,
+        'subvenciones' => $subvenciones,
         'ingresos' => $ingresos,
         'gastos' => $gastos,
         'beneficio' => $ingresos - $gastos,
-        'precioMedioKg' => $kilosLiquidados > 0 ? $ingresos / $kilosLiquidados : null,
+        'precioMedioKg' => $kilosLiquidados > 0 ? $ingresosVentas / $kilosLiquidados : null,
         'valorCatastral' => valorCatastralDeAnio($anio, $almacen),
     ];
 }
@@ -2819,6 +3232,18 @@ function gastosDeAnio(int $anio, array $almacen): array
         }
         if (ejercicioDeFechaGasto($gasto['fecha'], $almacen['cosechas']) === $anio) {
             $resultado[] = $gasto;
+        }
+    }
+
+    return $resultado;
+}
+
+function subvencionesDeAnio(int $anio, array $almacen): array
+{
+    $resultado = [];
+    foreach ($almacen['subvenciones'] as $subvencion) {
+        if (ejercicioDeFechaGasto($subvencion['fecha'], $almacen['cosechas']) === $anio) {
+            $resultado[] = $subvencion;
         }
     }
 

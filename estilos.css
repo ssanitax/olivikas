@@ -142,7 +142,7 @@ body {
 
 @media (min-width: 1024px) {
   .rejilla-estadisticas {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   }
 }
 
@@ -451,6 +451,18 @@ body {
   display: inline;
   margin-left: 0.25rem;
   font-size: 0.92em;
+}
+
+.fila-checkbox-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  font-size: 0.875rem;
+}
+
+.enlace-pdf-gasto {
+  margin-left: 0.25rem;
 }
 
 .mini-resumen {
