@@ -98,6 +98,9 @@ selectorVistaBalance('olivares');
                         <tr>
                             <td class="col-olivar">
                                 <strong><?= esc($olivar['nombre']) ?></strong>
+                                <?php if (!empty($olivar['mote'])): ?>
+                                    <span class="mote-olivar"><?= esc($olivar['mote']) ?></span>
+                                <?php endif; ?>
                             </td>
                             <td class="col-pct texto-tierra"><?= (int) $olivar['participacion'] ?> %</td>
                             <td class="col-num texto-tierra">
@@ -155,7 +158,12 @@ selectorVistaBalance('olivares');
                 <?php if ($olivar['activo']): ?>
                     <span class="etiqueta-activo">Activo</span>
                 <?php endif; ?>
-                <h3 class="nombre-olivar"><?= esc($olivar['nombre']) ?></h3>
+                <h3 class="nombre-olivar">
+                    <?= esc($olivar['nombre']) ?>
+                    <?php if (!empty($olivar['mote'])): ?>
+                        <span class="mote-olivar"><?= esc($olivar['mote']) ?></span>
+                    <?php endif; ?>
+                </h3>
                 <?php if (!empty($olivar['enlaceCartografia'])): ?>
                     <p>
                         <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-olivar-util" target="_blank" rel="noopener noreferrer">Ver cartografía</a>

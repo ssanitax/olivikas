@@ -156,9 +156,9 @@ cabeceraPagina(
                             <span class="col-check">
                                 <input type="checkbox" name="olivares[]" value="<?= esc($olivar['id']) ?>"
                                     <?= in_array((string) $olivar['id'], $olivaresMarcados, true) ? 'checked' : '' ?>
-                                    aria-label="Incluir <?= esc($olivar['nombre']) ?>">
+                                    aria-label="Incluir <?= esc(etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null)) ?>">
                             </span>
-                            <span class="col-etiqueta"><?= esc($olivar['nombre']) ?></span>
+                            <span class="col-etiqueta"><?= esc(etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null)) ?></span>
                         </label>
                     <?php endforeach; ?>
                 </div>

@@ -36,6 +36,7 @@ CREATE TABLE usuarios (
 CREATE TABLE explotaciones (
     id CHAR(32) NOT NULL PRIMARY KEY,
     nombre VARCHAR(255) NOT NULL,
+    mote VARCHAR(120) NULL,
     enlace_cartografia VARCHAR(1000) NULL,
     superficie_m2 DECIMAL(12,2) NULL,
     num_olivas INT UNSIGNED NULL,

@@ -54,7 +54,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                     <?php if ($paginaActiva === 'catastro'): ?>
                         · <span class="texto-tierra">Todos tus olivares</span>
                     <?php elseif ($explotacion !== null): ?>
-                        · <?= esc($explotacion['nombre']) ?>
+                        · <?php mostrarNombreOlivar((string) $explotacion['nombre'], $explotacion['mote'] ?? null); ?>
                         <?php
                         $participacionOlivar = participacionActiva();
                         if ($participacionOlivar < 100): ?>
@@ -73,7 +73,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                                 <select name="explotacion_id" onchange="this.form.submit()">
                                     <?php foreach ($misExplotaciones as $exp): ?>
                                         <option value="<?= esc($exp['id']) ?>" <?= ($explotacion['id'] ?? '') === $exp['id'] ? 'selected' : '' ?>>
-                                            <?= esc($exp['nombre']) ?>
+                                            <?= esc(etiquetaOlivarLista((string) $exp['nombre'], $exp['mote'] ?? null)) ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
@@ -126,6 +126,15 @@ function cabeceraPagina(string $titulo, string $descripcion): void
         <p class="descripcion-pagina"><?= esc($descripcion) ?></p>
     </header>
     <?php
+}
+
+function mostrarNombreOlivar(string $nombre, ?string $mote): void
+{
+    echo esc($nombre);
+    $mote = moteOlivarLimpio($mote);
+    if ($mote !== null) {
+        echo ' <span class="mote-olivar">' . esc($mote) . '</span>';
+    }
 }
 
 function enlaceExternoOlivar(string $url, string $etiqueta): void

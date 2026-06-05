@@ -90,7 +90,7 @@ cabeceraPagina(
     <?php foreach ($olivaresCatastro as $datoOlivar): ?>
         <?php
         tarjetaEstadistica(
-            $datoOlivar['nombre'],
+            etiquetaOlivarLista($datoOlivar['nombre'], $datoOlivar['mote'] ?? null),
             $datoOlivar['ultimo'] !== null
                 ? formatearEuro((float) $datoOlivar['ultimo']['valor'])
                 : '—',
@@ -123,7 +123,7 @@ cabeceraPagina(
             <?php foreach ($olivaresCatastro as $datoOlivar): ?>
                 <?php if (count($datoOlivar['puntos']) > 0): ?>
                     <?php bloqueGraficaCatastro(
-                        $datoOlivar['nombre'],
+                        etiquetaOlivarLista($datoOlivar['nombre'], $datoOlivar['mote'] ?? null),
                         $datoOlivar['puntos'],
                         '#556339',
                         'Valor catastral (100 %).',
@@ -161,7 +161,7 @@ $formulario = [
 $nombreOlivarEditando = '';
 foreach ($olivaresCatastro as $datoOlivar) {
     if ($datoOlivar['id'] === $editandoOlivarId) {
-        $nombreOlivarEditando = $datoOlivar['nombre'];
+        $nombreOlivarEditando = etiquetaOlivarLista($datoOlivar['nombre'], $datoOlivar['mote'] ?? null);
         break;
     }
 }
@@ -183,7 +183,7 @@ foreach ($olivaresCatastro as $datoOlivar) {
                     <?php foreach ($olivaresCatastro as $datoOlivar): ?>
                         <option value="<?= esc($datoOlivar['id']) ?>"
                             <?= $olivarFormularioId === $datoOlivar['id'] ? 'selected' : '' ?>>
-                            <?= esc($datoOlivar['nombre']) ?>
+                            <?= esc(etiquetaOlivarLista($datoOlivar['nombre'], $datoOlivar['mote'] ?? null)) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -222,7 +222,7 @@ foreach ($olivaresCatastro as $datoOlivar) {
 <?php foreach ($olivaresCatastro as $datoOlivar): ?>
     <section class="tarjeta item-olivar-catastro" id="olivar-<?= esc($datoOlivar['id']) ?>">
         <div class="cabecera-tarjeta">
-            <h3 class="titulo-tarjeta"><?= esc($datoOlivar['nombre']) ?></h3>
+            <h3 class="titulo-tarjeta"><?php mostrarNombreOlivar($datoOlivar['nombre'], $datoOlivar['mote'] ?? null); ?></h3>
             <?php if ($datoOlivar['referenciaCatastral'] !== null): ?>
                 <p class="ayuda-estadistica">
                     Ref. catastral: <code class="ref-catastral"><?= esc($datoOlivar['referenciaCatastral']) ?></code>

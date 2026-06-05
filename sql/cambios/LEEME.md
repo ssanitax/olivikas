@@ -16,6 +16,7 @@ Si la base **ya existe**, ejecuta solo los archivos que aún no hayas aplicado, 
 | 010 | `010_valor_catastral.sql` | Valor catastral por olivar y año (actualización anual) |
 | 011 | `011_referencia_catastral.sql` | Referencia catastral por olivar |
 | 012 | `012_valor_catastral_persona.sql` | Valor catastral por dueño (el del olivar es el 100 %) |
+| 013 | `013_mote_olivar.sql` | Mote o apodo familiar del olivar (opcional) |
 
 Si prefieres **empezar de cero**, no uses esta carpeta: ejecuta solo `sql/olivikas.sql` (borra y recrea todo).
 

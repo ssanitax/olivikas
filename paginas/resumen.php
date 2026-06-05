@@ -15,7 +15,9 @@ $tonoBeneficio = $beneficio >= 0 ? 'positivo' : 'negativo';
 iniciarPagina('Resumen', 'resumen');
 $olivarActivo = explotacionActiva();
 cabeceraPagina(
-    'Resumen' . ($olivarActivo !== null ? ' — ' . $olivarActivo['nombre'] : ''),
+    'Resumen' . ($olivarActivo !== null
+        ? ' — ' . etiquetaOlivarLista((string) $olivarActivo['nombre'], $olivarActivo['mote'] ?? null)
+        : ''),
     $soloMiParte
         ? 'Cifras de este olivar según tu ' . (int) $participacionOlivar . ' %.'
         : 'Cifras completas de este olivar (todos los socios).',

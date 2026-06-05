@@ -30,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 parseSuperficieM2((string) ($_POST['superficie_m2'] ?? '')),
                 parseNumOlivas((string) ($_POST['num_olivas'] ?? '')),
                 parseReferenciaCatastral((string) ($_POST['referencia_catastral'] ?? '')),
+                parseMoteOlivar((string) ($_POST['mote_olivar'] ?? '')),
             );
             ponerMensaje('ok', 'Olivar creado y usuarios asignados.');
         }
@@ -43,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (string) ($_POST['referencia_catastral'] ?? ''),
                 (string) ($_POST['superficie_m2'] ?? ''),
                 (string) ($_POST['num_olivas'] ?? ''),
+                (string) ($_POST['mote_olivar'] ?? ''),
             );
             actualizarPropietariosOlivar(
                 $explotacionId,
@@ -101,6 +103,11 @@ cabeceraPagina(
             <label class="campo">
                 <span>Nombre del olivar</span>
                 <input type="text" name="nombre_olivar" required placeholder="Ej. Olivar del río, Finca norte…">
+            </label>
+            <label class="campo">
+                <span>Mote (opcional)</span>
+                <input type="text" name="mote_olivar" maxlength="120"
+                    placeholder="Ej. El Carrascal, La Dehesilla…">
             </label>
             <label class="campo">
                 <span>Enlace cartografía (opcional)</span>
@@ -183,6 +190,12 @@ cabeceraPagina(
                         <label class="campo">
                             <span>Nombre del olivar</span>
                             <input type="text" name="nombre_olivar" value="<?= esc($exp['nombre']) ?>" required>
+                        </label>
+                        <label class="campo">
+                            <span>Mote (opcional)</span>
+                            <input type="text" name="mote_olivar" maxlength="120"
+                                value="<?= esc((string) ($exp['mote'] ?? '')) ?>"
+                                placeholder="Ej. El Carrascal, La Dehesilla…">
                         </label>
                         <label class="campo">
                             <span>Enlace cartografía</span>

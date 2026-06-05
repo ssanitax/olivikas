@@ -55,6 +55,36 @@ function formatearSuperficieM2Campo(?float $metros): string
     return number_format($metros, $decimales, ',', '.');
 }
 
+function parseMoteOlivar(string $mote): ?string
+{
+    $mote = trim($mote);
+    if ($mote === '') {
+        return null;
+    }
+    if (mb_strlen($mote) > 120) {
+        throw new RuntimeException('El mote no puede superar 120 caracteres.');
+    }
+
+    return $mote;
+}
+
+function moteOlivarLimpio(?string $mote): ?string
+{
+    $mote = trim((string) $mote);
+
+    return $mote !== '' ? $mote : null;
+}
+
+function etiquetaOlivarLista(string $nombre, ?string $mote): string
+{
+    $mote = moteOlivarLimpio($mote);
+    if ($mote === null) {
+        return $nombre;
+    }
+
+    return $nombre . ' (' . $mote . ')';
+}
+
 function parseSuperficieM2(string $valor): ?float
 {
     $valor = trim(str_replace(' ', '', $valor));
@@ -209,6 +239,7 @@ function inicializarEsquema(PDO $bd): void
         CREATE TABLE IF NOT EXISTS explotaciones (
             id CHAR(32) NOT NULL PRIMARY KEY,
             nombre VARCHAR(255) NOT NULL,
+            mote VARCHAR(120) NULL,
             enlace_cartografia VARCHAR(1000) NULL,
             superficie_m2 DECIMAL(12,2) NULL,
             num_olivas INT UNSIGNED NULL,
@@ -293,7 +324,18 @@ function inicializarEsquema(PDO $bd): void
     migrarCartografiaOlivar($bd);
     migrarSuperficieOlivas($bd);
     migrarReferenciaCatastral($bd);
+    migrarMoteOlivar($bd);
     migrarValorCatastralPersona($bd);
+}
+
+function migrarMoteOlivar(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'mote'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE explotaciones ADD COLUMN mote VARCHAR(120) NULL AFTER nombre');
 }
 
 function migrarValorCatastralPersona(PDO $bd): void
@@ -517,7 +559,7 @@ function explotacionActiva(): ?array
 
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT id, nombre, enlace_cartografia, superficie_m2, num_olivas, referencia_catastral
+        'SELECT id, nombre, mote, enlace_cartografia, superficie_m2, num_olivas, referencia_catastral
          FROM explotaciones WHERE id = ?',
     );
     $stmt->execute([$_SESSION['explotacion_id']]);
@@ -533,7 +575,7 @@ function explotacionesDelUsuario(string $usuarioId): array
 {
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'SELECT e.id, e.nombre, e.enlace_cartografia, e.superficie_m2, e.num_olivas, e.referencia_catastral, ue.participacion
+        'SELECT e.id, e.nombre, e.mote, e.enlace_cartografia, e.superficie_m2, e.num_olivas, e.referencia_catastral, ue.participacion
          FROM explotaciones e
          INNER JOIN usuario_explotacion ue ON ue.explotacion_id = e.id
          WHERE ue.usuario_id = ?
@@ -701,6 +743,7 @@ function crearExplotacion(
     ?float $superficieM2 = null,
     ?int $numOlivas = null,
     ?string $referenciaCatastral = null,
+    ?string $mote = null,
 ): string {
     $bd = obtenerConexion();
     $id = generarId();
@@ -708,9 +751,9 @@ function crearExplotacion(
         ? normalizarEnlaceCartografia($enlaceCartografia)
         : null;
     $bd->prepare(
-        'INSERT INTO explotaciones (id, nombre, enlace_cartografia, superficie_m2, num_olivas, referencia_catastral)
-         VALUES (?, ?, ?, ?, ?, ?)',
-    )->execute([$id, trim($nombre), $cartografia, $superficieM2, $numOlivas, $referenciaCatastral]);
+        'INSERT INTO explotaciones (id, nombre, mote, enlace_cartografia, superficie_m2, num_olivas, referencia_catastral)
+         VALUES (?, ?, ?, ?, ?, ?, ?)',
+    )->execute([$id, trim($nombre), $mote, $cartografia, $superficieM2, $numOlivas, $referenciaCatastral]);
 
     return $id;
 }
@@ -794,6 +837,7 @@ function actualizarDatosOlivar(
     string $referenciaCatastral,
     string $superficieM2,
     string $numOlivas,
+    string $mote = '',
 ): void {
     $nombre = trim($nombre);
     if ($nombre === '') {
@@ -806,14 +850,15 @@ function actualizarDatosOlivar(
     $referencia = parseReferenciaCatastral($referenciaCatastral);
     $metros = parseSuperficieM2($superficieM2);
     $olivas = parseNumOlivas($numOlivas);
+    $moteLimpio = parseMoteOlivar($mote);
 
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
         'UPDATE explotaciones
-         SET nombre = ?, enlace_cartografia = ?, referencia_catastral = ?, superficie_m2 = ?, num_olivas = ?
+         SET nombre = ?, mote = ?, enlace_cartografia = ?, referencia_catastral = ?, superficie_m2 = ?, num_olivas = ?
          WHERE id = ?',
     );
-    $stmt->execute([$nombre, $enlace, $referencia, $metros, $olivas, $explotacionId]);
+    $stmt->execute([$nombre, $moteLimpio, $enlace, $referencia, $metros, $olivas, $explotacionId]);
     if ($stmt->rowCount() === 0) {
         $existe = $bd->prepare('SELECT 1 FROM explotaciones WHERE id = ?');
         $existe->execute([$explotacionId]);
@@ -919,7 +964,7 @@ function listarExplotaciones(): array
     $bd = obtenerConexion();
 
     return $bd->query(
-        'SELECT id, nombre, enlace_cartografia, superficie_m2, num_olivas, referencia_catastral
+        'SELECT id, nombre, mote, enlace_cartografia, superficie_m2, num_olivas, referencia_catastral
          FROM explotaciones ORDER BY nombre',
     )->fetchAll();
 }
@@ -963,6 +1008,7 @@ function crearOlivarComoAdmin(
     ?float $superficieM2 = null,
     ?int $numOlivas = null,
     ?string $referenciaCatastral = null,
+    ?string $mote = null,
 ): string {
     $nombre = trim($nombre);
     if ($nombre === '') {
@@ -972,7 +1018,7 @@ function crearOlivarComoAdmin(
         throw new RuntimeException('Marca al menos un usuario con acceso al olivar.');
     }
 
-    $id = crearExplotacion($nombre, $enlaceCartografia, $superficieM2, $numOlivas, $referenciaCatastral);
+    $id = crearExplotacion($nombre, $enlaceCartografia, $superficieM2, $numOlivas, $referenciaCatastral, $mote);
     foreach ($propietarios as $propietario) {
         if (empty($propietario['usuario_id'])) {
             continue;
@@ -1111,6 +1157,7 @@ function olivaresConResumenParaUsuario(string $usuarioId, bool $soloMiParte = fa
         $resultado[] = [
             'id' => $olivar['id'],
             'nombre' => $olivar['nombre'],
+            'mote' => moteOlivarLimpio($olivar['mote'] ?? null),
             'enlaceCartografia' => $olivar['enlace_cartografia'] ?? null,
             'superficieM2' => ($olivar['superficie_m2'] ?? null) !== null && $olivar['superficie_m2'] !== ''
                 ? (float) $olivar['superficie_m2'] : null,
@@ -2146,6 +2193,7 @@ function olivaresDatosCatastro(string $usuarioId): array
         $resultado[] = [
             'id' => (string) $olivar['id'],
             'nombre' => (string) $olivar['nombre'],
+            'mote' => moteOlivarLimpio($olivar['mote'] ?? null),
             'referenciaCatastral' => ($olivar['referencia_catastral'] ?? null) !== null
                 && trim((string) $olivar['referencia_catastral']) !== ''
                 ? (string) $olivar['referencia_catastral']
@@ -2498,6 +2546,7 @@ function resumenCatastroTodosOlivares(string $usuarioId): array
         $porOlivar[] = [
             'id' => (string) $olivar['id'],
             'nombre' => (string) $olivar['nombre'],
+            'mote' => moteOlivarLimpio($olivar['mote'] ?? null),
             'porAnio' => $porAnioOlivar,
             'ultimo' => ultimoValorCatastral($almacen),
         ];
@@ -2558,7 +2607,7 @@ function resumenCatastroTodosOlivares(string $usuarioId): array
         if (count($puntos) >= 1) {
             $seriesPorOlivar[] = [
                 'id' => $datoOlivar['id'],
-                'nombre' => $datoOlivar['nombre'],
+                'nombre' => etiquetaOlivarLista($datoOlivar['nombre'], $datoOlivar['mote'] ?? null),
                 'puntos' => $puntos,
             ];
         }
@@ -2566,7 +2615,10 @@ function resumenCatastroTodosOlivares(string $usuarioId): array
 
     return [
         'olivares' => array_map(
-            fn (array $o) => ['id' => $o['id'], 'nombre' => $o['nombre']],
+            fn (array $o) => [
+                'id' => $o['id'],
+                'nombre' => etiquetaOlivarLista($o['nombre'], $o['mote'] ?? null),
+            ],
             $porOlivar,
         ),
         'porAnio' => $porAnio,
