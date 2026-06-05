@@ -764,6 +764,42 @@ legend.bloque-checkboxes-titulo {
   border-radius: 0.25rem;
 }
 
+.seccion-graficas-catastro {
+  margin-bottom: 1.5rem;
+}
+
+.rejilla-graficas-catastro {
+  display: grid;
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .rejilla-graficas-catastro {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bloque-grafica-catastro--ancha {
+    grid-column: 1 / -1;
+  }
+}
+
+.bloque-grafica-catastro {
+  padding: 1rem;
+  background: var(--olive-50);
+  border: 1px solid var(--olive-200);
+  border-radius: 0.75rem;
+}
+
+.titulo-grafica-catastro {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+  color: var(--olive-800);
+}
+
+.aviso-grafica-catastro {
+  margin: 0.5rem 0 0;
+}
+
 .grafica-lineal {
   width: 100%;
   margin-top: 0.5rem;

@@ -82,6 +82,16 @@ $puntosTotal = array_map(
     fn (array $fila) => ['etiqueta' => (string) $fila['anio'], 'valor' => $fila['total']],
     $resumenGlobal['porAnio'],
 );
+$puntosPersonal = puntosCatastroPersonalUsuario(
+    $evolucionOlivar,
+    $almacen,
+    $usuarioId,
+    $participacionUsuario,
+);
+$seriesDueños = seriesCatastroPorDueños($evolucionOlivar, $miembros, $almacen);
+$hayGraficas = count($puntosOlivar) > 0
+    || count($puntosPersonal) > 0
+    || count($puntosTotal) > 0;
 
 iniciarPagina('Catastro', 'catastro');
 cabeceraPagina(
@@ -134,6 +144,57 @@ cabeceraPagina(
     );
     ?>
 </div>
+
+<?php if ($hayGraficas): ?>
+    <section class="tarjeta seccion-graficas-catastro">
+        <div class="cabecera-tarjeta">
+            <h3 class="titulo-tarjeta">Gráficas</h3>
+            <p class="ayuda-estadistica">Evolución por años. Con dos o más ejercicios verás la línea; con uno solo, el punto.</p>
+        </div>
+        <div class="rejilla-graficas-catastro">
+            <?php if (count($puntosOlivar) > 0): ?>
+                <?php bloqueGraficaCatastro(
+                    'Finca — 100 %',
+                    $puntosOlivar,
+                    '#556339',
+                    'Valor catastral total de este olivar.',
+                ); ?>
+            <?php endif; ?>
+            <?php if (count($puntosPersonal) > 0): ?>
+                <?php bloqueGraficaCatastro(
+                    'Tu valor en este olivar',
+                    $puntosPersonal,
+                    '#6d4828',
+                    'Tu parte (valor indicado o según tu %).',
+                ); ?>
+            <?php endif; ?>
+            <?php if (count($seriesDueños) > 1): ?>
+                <div class="bloque-grafica-catastro bloque-grafica-catastro--ancha">
+                    <h4 class="titulo-grafica-catastro">Por dueño — este olivar</h4>
+                    <p class="ayuda-estadistica">Comparativa del valor de cada persona en este olivar.</p>
+                    <?= svgGraficaLinealMultiserie($seriesDueños) ?>
+                    <?= avisoGraficaCatastro(count($puntosOlivar)) ?>
+                </div>
+            <?php endif; ?>
+            <?php if (count($puntosTotal) > 0): ?>
+                <?php bloqueGraficaCatastro(
+                    'Suma de tus fincas (100 %)',
+                    $puntosTotal,
+                    '#434d2e',
+                    'Suma del valor completo de cada olivar tuyo.',
+                ); ?>
+            <?php endif; ?>
+            <?php if (count($resumenGlobal['seriesPorOlivar']) > 1): ?>
+                <div class="bloque-grafica-catastro bloque-grafica-catastro--ancha">
+                    <h4 class="titulo-grafica-catastro">Por olivar — 100 %</h4>
+                    <p class="ayuda-estadistica">Cada línea es un olivar distinto.</p>
+                    <?= svgGraficaLinealMultiserie($resumenGlobal['seriesPorOlivar']) ?>
+                    <?= avisoGraficaCatastro(count($puntosTotal)) ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    </section>
+<?php endif; ?>
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
@@ -262,12 +323,8 @@ cabeceraPagina(
     <section class="tarjeta" style="margin-top:1.5rem">
         <div class="cabecera-tarjeta">
             <h3 class="titulo-tarjeta">Este olivar — comparativa por años</h3>
-            <p class="ayuda-estadistica">Gráfica y tabla del valor total de la finca (100 %). No se aplica tu % de participación.</p>
+            <p class="ayuda-estadistica">Tabla del valor total de la finca (100 %). Las gráficas están arriba.</p>
         </div>
-
-        <?php if (count($evolucionOlivar) >= 2): ?>
-            <?= svgGraficaLineal($puntosOlivar) ?>
-        <?php endif; ?>
 
         <div class="tabla-contenedor" style="margin-top:1rem">
             <table class="tabla">
@@ -323,15 +380,6 @@ cabeceraPagina(
                 Suma del valor catastral completo (100 %) de cada finca. Tu suma personal está arriba en las tarjetas.
             </p>
         </div>
-
-        <?php if (count($resumenGlobal['porAnio']) >= 2): ?>
-            <?= svgGraficaLineal($puntosTotal, '#6d4828') ?>
-        <?php endif; ?>
-
-        <?php if (count($resumenGlobal['seriesPorOlivar']) >= 2): ?>
-            <h4 class="titulo-seccion-olivares" style="margin-top:1.25rem">Comparativa entre olivares (100 %)</h4>
-            <?= svgGraficaLinealMultiserie($resumenGlobal['seriesPorOlivar']) ?>
-        <?php endif; ?>
 
         <div class="tabla-contenedor" style="margin-top:1rem">
             <table class="tabla">

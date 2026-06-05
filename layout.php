@@ -169,7 +169,7 @@ function etiquetaEjeEuroGrafica(float $importe): string
  */
 function svgGraficaLineal(array $puntos, string $color = '#556339'): string
 {
-    if (count($puntos) < 2) {
+    if (count($puntos) < 1) {
         return '';
     }
 
@@ -205,12 +205,6 @@ function svgGraficaLineal(array $puntos, string $color = '#556339'): string
         ];
     }
 
-    $segmentos = [];
-    foreach ($coordenadas as $coord) {
-        $segmentos[] = $coord['x'] . ',' . $coord['y'];
-    }
-    $linea = 'M ' . implode(' L ', $segmentos);
-
     $html = '<div class="grafica-lineal" role="img" aria-label="Gráfica lineal de evolución">';
     $html .= '<svg viewBox="0 0 ' . $ancho . ' ' . $alto . '" preserveAspectRatio="xMidYMid meet">';
 
@@ -224,10 +218,19 @@ function svgGraficaLineal(array $puntos, string $color = '#556339'): string
             . esc(etiquetaEjeEuroGrafica($valorEje)) . '</text>';
     }
 
-    $html .= '<path d="' . $linea . '" class="grafica-linea" stroke="' . esc($color) . '" fill="none" />';
+    if (count($coordenadas) >= 2) {
+        $segmentos = [];
+        foreach ($coordenadas as $coord) {
+            $segmentos[] = $coord['x'] . ',' . $coord['y'];
+        }
+        $html .= '<path d="M ' . implode(' L ', $segmentos) . '" class="grafica-linea" stroke="'
+            . esc($color) . '" fill="none" stroke-width="2.5" />';
+    }
 
     foreach ($coordenadas as $coord) {
-        $html .= '<circle cx="' . $coord['x'] . '" cy="' . $coord['y'] . '" r="4" fill="' . esc($color) . '" />';
+        $radio = count($coordenadas) === 1 ? 6 : 4;
+        $html .= '<circle cx="' . $coord['x'] . '" cy="' . $coord['y'] . '" r="' . $radio
+            . '" fill="' . esc($color) . '" />';
         $html .= '<text x="' . $coord['x'] . '" y="' . ($alto - 12) . '" class="grafica-eje-x" text-anchor="middle">'
             . esc($coord['etiqueta']) . '</text>';
     }
@@ -237,12 +240,41 @@ function svgGraficaLineal(array $puntos, string $color = '#556339'): string
     return $html;
 }
 
+function avisoGraficaCatastro(int $numPuntos): string
+{
+    if ($numPuntos >= 2) {
+        return '';
+    }
+
+    return '<p class="ayuda-estadistica aviso-grafica-catastro">Con un solo año se muestra el punto; añade otro ejercicio para ver la línea de evolución.</p>';
+}
+
+/**
+ * @param list<array{etiqueta: string, valor: float}> $puntos
+ */
+function bloqueGraficaCatastro(string $titulo, array $puntos, string $color = '#556339', ?string $ayuda = null): void
+{
+    if (count($puntos) === 0) {
+        return;
+    }
+    ?>
+    <div class="bloque-grafica-catastro">
+        <h4 class="titulo-grafica-catastro"><?= esc($titulo) ?></h4>
+        <?php if ($ayuda !== null): ?>
+            <p class="ayuda-estadistica"><?= esc($ayuda) ?></p>
+        <?php endif; ?>
+        <?= svgGraficaLineal($puntos, $color) ?>
+        <?= avisoGraficaCatastro(count($puntos)) ?>
+    </div>
+    <?php
+}
+
 /**
  * @param list<array{nombre: string, puntos: list<array{etiqueta: string, valor: float}>}> $series
  */
 function svgGraficaLinealMultiserie(array $series): string
 {
-    $seriesConDatos = array_values(array_filter($series, fn (array $s) => count($s['puntos']) >= 2));
+    $seriesConDatos = array_values(array_filter($series, fn (array $s) => count($s['puntos']) >= 1));
     if (count($seriesConDatos) === 0) {
         return '';
     }
@@ -256,7 +288,7 @@ function svgGraficaLinealMultiserie(array $series): string
     }
     $listaAnios = array_keys($anios);
     sort($listaAnios, SORT_NUMERIC);
-    if (count($listaAnios) < 2) {
+    if (count($listaAnios) < 1) {
         return '';
     }
 
@@ -323,10 +355,13 @@ function svgGraficaLinealMultiserie(array $series): string
 
         if (count($segmentos) >= 2) {
             $linea = 'M ' . implode(' L ', array_map(fn (array $c) => $c['x'] . ',' . $c['y'], $segmentos));
-            $html .= '<path d="' . $linea . '" class="grafica-linea" stroke="' . esc($color) . '" fill="none" />';
+            $html .= '<path d="' . $linea . '" class="grafica-linea" stroke="' . esc($color)
+                . '" fill="none" stroke-width="2.5" />';
         }
         foreach ($segmentos as $coord) {
-            $html .= '<circle cx="' . $coord['x'] . '" cy="' . $coord['y'] . '" r="3.5" fill="' . esc($color) . '" />';
+            $radio = count($segmentos) === 1 ? 5 : 3.5;
+            $html .= '<circle cx="' . $coord['x'] . '" cy="' . $coord['y'] . '" r="' . $radio
+                . '" fill="' . esc($color) . '" />';
         }
     }
 

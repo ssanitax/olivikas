@@ -2291,6 +2291,56 @@ function valorCatastralParteEnRegistro(array $registro, string $usuarioId, float
     return parteCorrespondiente((float) $registro['valor'], $participacion);
 }
 
+/**
+ * @param list<array{id: string, nombre: string, participacion: float}> $miembros
+ * @return list<array{nombre: string, puntos: list<array{etiqueta: string, valor: float}>}>
+ */
+function seriesCatastroPorDueños(array $evolucionOlivar, array $miembros, array $almacen): array
+{
+    $series = [];
+    foreach ($miembros as $miembro) {
+        $puntos = [];
+        foreach ($evolucionOlivar as $fila) {
+            $registro = buscarValorCatastral((string) $fila['id'], $almacen) ?? $fila;
+            $puntos[] = [
+                'etiqueta' => (string) $fila['anio'],
+                'valor' => valorCatastralParteEnRegistro(
+                    $registro,
+                    (string) $miembro['id'],
+                    (float) $miembro['participacion'],
+                ),
+            ];
+        }
+        if (count($puntos) > 0) {
+            $series[] = [
+                'nombre' => (string) $miembro['nombre'],
+                'puntos' => $puntos,
+            ];
+        }
+    }
+
+    return $series;
+}
+
+/** @return list<array{etiqueta: string, valor: float}> */
+function puntosCatastroPersonalUsuario(
+    array $evolucionOlivar,
+    array $almacen,
+    string $usuarioId,
+    float $participacion,
+): array {
+    $puntos = [];
+    foreach ($evolucionOlivar as $fila) {
+        $registro = buscarValorCatastral((string) $fila['id'], $almacen) ?? $fila;
+        $puntos[] = [
+            'etiqueta' => (string) $fila['anio'],
+            'valor' => valorCatastralParteEnRegistro($registro, $usuarioId, $participacion),
+        ];
+    }
+
+    return $puntos;
+}
+
 function valorCatastralDeAnio(int $anio, array $almacen): ?float
 {
     foreach ($almacen['valoresCatastrales'] as $registro) {
@@ -2446,7 +2496,7 @@ function resumenCatastroTodosOlivares(string $usuarioId): array
             $puntos[] = ['etiqueta' => (string) $anio, 'valor' => (float) $valor];
         }
         usort($puntos, fn (array $a, array $b) => (int) $a['etiqueta'] <=> (int) $b['etiqueta']);
-        if (count($puntos) >= 2) {
+        if (count($puntos) >= 1) {
             $seriesPorOlivar[] = [
                 'id' => $datoOlivar['id'],
                 'nombre' => $datoOlivar['nombre'],
