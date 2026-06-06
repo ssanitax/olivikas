@@ -6,6 +6,8 @@ $resumen = calcularResumen($almacen);
 $ultimoCatastro = ultimoValorCatastral($almacen);
 $soloMiParte = esVistaMiParte();
 $global = resumenGlobalParaUsuario((string) $_SESSION['usuario_id'], $soloMiParte);
+$resumenGlobalPorAnio = resumenPorAnioTodosOlivares((string) $_SESSION['usuario_id'], $soloMiParte);
+$misOlivares = explotacionesDelUsuario((string) $_SESSION['usuario_id']);
 
 $beneficio = importeSegunVista($resumen['totalBeneficio'], $participacionOlivar);
 $ingresos = importeSegunVista($resumen['totalIngresos'], $participacionOlivar);
@@ -136,6 +138,81 @@ cabeceraPagina(
         </div>
     <?php endif; ?>
 </section>
+
+<?php if (count($misOlivares) > 1 && count($resumenGlobalPorAnio['porAnio']) > 0): ?>
+    <section class="tarjeta" style="margin-top:1.5rem">
+        <div class="cabecera-tarjeta">
+            <h3 class="titulo-tarjeta">
+                Total por año — <?= $soloMiParte ? 'solo lo mío' : 'todos tus olivares' ?>
+            </h3>
+            <p class="ayuda-estadistica">Suma de todos tus olivares por ejercicio<?= $soloMiParte ? ' (según tu % en cada uno)' : '' ?>.</p>
+        </div>
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th>Ejercicio</th><th>Cosecha</th><th>Aceite</th><th>Liquidado</th><th>Pendiente</th>
+                        <th>Valor cat. (100 %)</th><th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Beneficio</th>
+                        <?php if ($resumenGlobalPorAnio['numOlivares'] > 1): ?>
+                            <?php foreach ($resumenGlobalPorAnio['olivares'] as $olivar): ?>
+                                <th class="texto-tierra"><?= esc($olivar['nombre']) ?></th>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($resumenGlobalPorAnio['porAnio'] as $fila): ?>
+                        <?php
+                        $beneficiosPorOlivar = [];
+                        foreach ($fila['desglose'] as $parte) {
+                            $beneficiosPorOlivar[$parte['id']] = $parte['beneficio'];
+                        }
+                        ?>
+                        <tr>
+                            <td><strong><?= (int) $fila['anio'] ?></strong></td>
+                            <td><?= $fila['kilosCosecha'] > 0 ? esc(formatearKg($fila['kilosCosecha'])) : '—' ?></td>
+                            <td class="texto-tierra">
+                                <?php if (($fila['litrosAceite'] ?? null) !== null): ?>
+                                    <?= esc(formatearLitros((float) $fila['litrosAceite'])) ?>
+                                    <?php if (($fila['rendimientoLitrosKg'] ?? null) !== null): ?>
+                                        <br><small><?= esc(number_format((float) $fila['rendimientoLitrosKg'], 2, ',', '.')) ?> L/kg</small>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    —
+                                <?php endif; ?>
+                            </td>
+                            <td><?= $fila['kilosLiquidados'] > 0 ? esc(formatearKg($fila['kilosLiquidados'])) : '—' ?></td>
+                            <td class="texto-tierra"><?= $fila['kilosPendientes'] > 0 ? esc(formatearKg($fila['kilosPendientes'])) : '—' ?></td>
+                            <td class="texto-tierra">
+                                <?= $fila['valorCatastral'] !== null ? esc(formatearEuro($fila['valorCatastral'])) : '—' ?>
+                                <?php if ($fila['numOlivares'] < $resumenGlobalPorAnio['numOlivares']): ?>
+                                    <br><small><?= (int) $fila['numOlivares'] ?> de <?= (int) $resumenGlobalPorAnio['numOlivares'] ?> olivares</small>
+                                <?php endif; ?>
+                            </td>
+                            <td><?= $fila['ingresosVentas'] > 0 ? esc(formatearEuro($fila['ingresosVentas'])) : '—' ?></td>
+                            <td class="importe-positivo"><?= $fila['subvenciones'] > 0 ? esc(formatearEuro($fila['subvenciones'])) : '—' ?></td>
+                            <td class="importe-negativo"><?= esc(formatearEuro($fila['gastos'])) ?></td>
+                            <td class="<?= $fila['beneficio'] >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
+                                <?= esc(formatearEuro($fila['beneficio'])) ?>
+                            </td>
+                            <?php if ($resumenGlobalPorAnio['numOlivares'] > 1): ?>
+                                <?php foreach ($resumenGlobalPorAnio['olivares'] as $olivar): ?>
+                                    <?php
+                                    $benOlivar = $beneficiosPorOlivar[$olivar['id']] ?? null;
+                                    $claseBen = $benOlivar !== null && $benOlivar >= 0 ? 'importe-positivo' : 'importe-negativo';
+                                    ?>
+                                    <td class="texto-tierra <?= $benOlivar !== null ? $claseBen : '' ?>">
+                                        <?= $benOlivar !== null ? esc(formatearEuro($benOlivar)) : '—' ?>
+                                    </td>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
+<?php endif; ?>
 
 <?php
 $ultimasLiquidaciones = array_slice($almacen['liquidaciones'], 0, 5);

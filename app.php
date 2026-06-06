@@ -1381,6 +1381,123 @@ function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false):
 }
 
 /**
+ * Resumen por ejercicio sumando todos los olivares del usuario.
+ *
+ * @return array{
+ *     olivares: list<array{id: string, nombre: string}>,
+ *     porAnio: list<array>,
+ *     numOlivares: int
+ * }
+ */
+function resumenPorAnioTodosOlivares(string $usuarioId, bool $soloMiParte = false): array
+{
+    $olivares = explotacionesDelUsuario($usuarioId);
+    $aniosSet = [];
+    $datosPorOlivar = [];
+
+    foreach ($olivares as $olivar) {
+        $resumen = calcularResumen(leerAlmacenDe((string) $olivar['id']));
+        $pct = (float) $olivar['participacion'];
+        $factor = $soloMiParte ? ($pct / 100) : 1.0;
+        $porAnioOlivar = [];
+
+        foreach ($resumen['porAnio'] as $fila) {
+            $anio = (int) $fila['anio'];
+            $aniosSet[$anio] = true;
+            $kilosCosecha = (float) $fila['kilosCosecha'];
+            $litrosAceite = ($fila['litrosAceite'] ?? null) !== null ? (float) $fila['litrosAceite'] : null;
+
+            $porAnioOlivar[$anio] = [
+                'ingresosVentas' => (float) $fila['ingresosVentas'] * $factor,
+                'subvenciones' => (float) $fila['subvenciones'] * $factor,
+                'gastos' => (float) $fila['gastos'] * $factor,
+                'beneficio' => (float) $fila['beneficio'] * $factor,
+                'kilosCosecha' => $kilosCosecha * $factor,
+                'litrosAceite' => $litrosAceite !== null ? $litrosAceite * $factor : null,
+                'kilosLiquidados' => (float) $fila['kilosLiquidados'] * $factor,
+                'kilosPendientes' => (float) $fila['kilosPendientes'] * $factor,
+                'valorCatastral' => $fila['valorCatastral'] !== null ? (float) $fila['valorCatastral'] : null,
+            ];
+        }
+
+        $datosPorOlivar[] = [
+            'id' => (string) $olivar['id'],
+            'nombre' => etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null),
+            'porAnio' => $porAnioOlivar,
+        ];
+    }
+
+    $anios = array_keys($aniosSet);
+    rsort($anios, SORT_NUMERIC);
+
+    $porAnio = [];
+    foreach ($anios as $anio) {
+        $totales = [
+            'anio' => $anio,
+            'fechaCierre' => null,
+            'kilosCosecha' => 0.0,
+            'litrosAceite' => 0.0,
+            'tieneLitros' => false,
+            'kilosLiquidados' => 0.0,
+            'kilosPendientes' => 0.0,
+            'valorCatastral' => 0.0,
+            'tieneValorCatastral' => false,
+            'ingresosVentas' => 0.0,
+            'subvenciones' => 0.0,
+            'gastos' => 0.0,
+            'beneficio' => 0.0,
+            'desglose' => [],
+        ];
+
+        foreach ($datosPorOlivar as $datoOlivar) {
+            if (!isset($datoOlivar['porAnio'][$anio])) {
+                continue;
+            }
+            $fila = $datoOlivar['porAnio'][$anio];
+            $totales['ingresosVentas'] += $fila['ingresosVentas'];
+            $totales['subvenciones'] += $fila['subvenciones'];
+            $totales['gastos'] += $fila['gastos'];
+            $totales['beneficio'] += $fila['beneficio'];
+            $totales['kilosCosecha'] += $fila['kilosCosecha'];
+            $totales['kilosLiquidados'] += $fila['kilosLiquidados'];
+            $totales['kilosPendientes'] += $fila['kilosPendientes'];
+            if ($fila['litrosAceite'] !== null) {
+                $totales['litrosAceite'] += $fila['litrosAceite'];
+                $totales['tieneLitros'] = true;
+            }
+            if ($fila['valorCatastral'] !== null) {
+                $totales['valorCatastral'] += $fila['valorCatastral'];
+                $totales['tieneValorCatastral'] = true;
+            }
+            $totales['desglose'][] = [
+                'id' => $datoOlivar['id'],
+                'nombre' => $datoOlivar['nombre'],
+                'beneficio' => $fila['beneficio'],
+            ];
+        }
+
+        $totales['litrosAceite'] = $totales['tieneLitros'] ? $totales['litrosAceite'] : null;
+        $totales['rendimientoLitrosKg'] = $totales['litrosAceite'] !== null && $totales['kilosCosecha'] > 0
+            ? $totales['litrosAceite'] / $totales['kilosCosecha']
+            : null;
+        $totales['valorCatastral'] = $totales['tieneValorCatastral'] ? $totales['valorCatastral'] : null;
+        $totales['numOlivares'] = count($totales['desglose']);
+        unset($totales['tieneLitros'], $totales['tieneValorCatastral']);
+
+        $porAnio[] = $totales;
+    }
+
+    return [
+        'olivares' => array_map(
+            fn (array $o) => ['id' => $o['id'], 'nombre' => $o['nombre']],
+            $datosPorOlivar,
+        ),
+        'porAnio' => $porAnio,
+        'numOlivares' => count($olivares),
+    ];
+}
+
+/**
  * Cuánto has adelantado en gastos frente a tu mitad (copropiedad).
  *
  * @return array{totalGastos: float, teCorrespondePagar: float, hasPagado: float, saldo: float, copropietarios: list<array{id: string, nombre: string}>}|null
@@ -3813,7 +3930,10 @@ function resumenDeAnio(int $anio, array $almacen): array
     $kilosLiquidados = 0.0;
     $ingresosVentas = 0.0;
     foreach ($liquidacionesDelAnio as $liquidacion) {
-        $kilosLiquidados += (float) $liquidacion['kilos'];
+        $kg = $liquidacion['kilos'] ?? null;
+        if ($kg !== null) {
+            $kilosLiquidados += (float) $kg;
+        }
         $ingresosVentas += ingresoDeLiquidacion($liquidacion);
     }
 
