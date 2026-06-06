@@ -42,6 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
         $fecha = (string) ($_POST['fecha'] ?? '');
         $notas = trim((string) ($_POST['notas'] ?? ''));
+        $reparto = (string) ($_POST['reparto'] ?? 'olivas');
         $marcados = $_POST['olivares'] ?? [];
         if (!is_array($marcados)) {
             $marcados = [];
@@ -59,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'importeTotal' => $datosVenta['importeTotal'],
             'fecha' => $fecha,
             'notas' => $notas !== '' ? $notas : null,
+            'reparto' => $reparto,
             'olivarIds' => $olivarIds,
         ];
 
@@ -103,6 +105,7 @@ $formulario = [
         : '',
     'fecha' => ($editando !== null ? substr($editando['fecha'], 0, 10) : null) ?? $hoy,
     'notas' => $editando !== null ? ($editando['notas'] ?? '') : '',
+    'reparto' => $editando !== null ? ($editando['reparto'] ?? 'olivas') : 'olivas',
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'guardar') {
@@ -141,8 +144,11 @@ try {
 }
 
 $nombresOlivar = [];
+$olivasPorOlivar = [];
 foreach ($misOlivares as $o) {
     $nombresOlivar[(string) $o['id']] = (string) $o['nombre'];
+    $olivasPorOlivar[(string) $o['id']] = ($o['num_olivas'] ?? null) !== null && $o['num_olivas'] !== ''
+        ? (int) $o['num_olivas'] : null;
 }
 
 $totalIngresos = 0.0;
@@ -153,7 +159,7 @@ foreach ($ventas as $v) {
 iniciarPagina('Ventas', 'liquidaciones_comunes');
 cabeceraPagina(
     'Ventas',
-    'Registra lo que os pagan por la aceituna o el aceite. Kilos opcionales: puedes indicar solo el importe total.',
+    'Registra lo que os pagan por la aceituna o el aceite. El importe se reparte entre olivares (por olivas, kg o partes iguales).',
 );
 ?>
 
@@ -187,12 +193,13 @@ cabeceraPagina(
             <fieldset class="campo bloque-checkboxes">
                 <legend class="bloque-checkboxes-titulo">Olivares que se venden juntos</legend>
                 <p class="bloque-checkboxes-ayuda">
-                    Marca <strong>Incluir</strong> en los olivares cuyos kg entran en esta venta conjunta.
+                    Marca los olivares que entran en esta venta conjunta.
                 </p>
-                <div class="tabla-checkboxes">
+                <div class="tabla-checkboxes tabla-checkboxes--tres">
                     <div class="tabla-checkboxes-cabecera" aria-hidden="true">
                         <span>Incluir</span>
                         <span>Olivar</span>
+                        <span>Olivas</span>
                     </div>
                     <?php foreach ($misOlivares as $olivar): ?>
                         <label class="fila-checkbox">
@@ -202,10 +209,31 @@ cabeceraPagina(
                                     aria-label="Incluir <?= esc(etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null)) ?>">
                             </span>
                             <span class="col-etiqueta"><?= esc(etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null)) ?></span>
+                            <span class="col-dato texto-tierra">
+                                <?= esc(formatearOlivas($olivasPorOlivar[(string) $olivar['id']] ?? null)) ?>
+                            </span>
                         </label>
                     <?php endforeach; ?>
                 </div>
             </fieldset>
+
+            <label class="campo">
+                <span>Reparto del importe entre olivares</span>
+                <select name="reparto">
+                    <option value="olivas" <?= $formulario['reparto'] === 'olivas' ? 'selected' : '' ?>>
+                        Según número de olivas de cada olivar (recomendado)
+                    </option>
+                    <option value="kilos" <?= $formulario['reparto'] === 'kilos' ? 'selected' : '' ?>>
+                        Según kg de la cosecha del ejercicio
+                    </option>
+                    <option value="igual" <?= $formulario['reparto'] === 'igual' ? 'selected' : '' ?>>
+                        A partes iguales
+                    </option>
+                </select>
+                <small class="ayuda-estadistica">
+                    Por olivas: regla de tres según el dato de Admin. Si no hay kg en cosecha, «por kg» usa olivas.
+                </small>
+            </label>
 
             <label class="campo">
                 <span>Kilos de esta venta (opcional)</span>
@@ -254,7 +282,7 @@ cabeceraPagina(
                         value="<?= esc($formulario['importeTotal']) ?>">
                 </label>
             </div>
-            <small class="ayuda-estadistica">Si indicas el total sin kilos, el ingreso se reparte entre olivares según la cosecha del ejercicio.</small>
+            <small class="ayuda-estadistica">Si indicas el total sin kilos, el ingreso se reparte según el criterio elegido arriba.</small>
 
             <?php if ($importePreview !== null): ?>
                 <p class="preview-ingreso">
@@ -314,15 +342,17 @@ cabeceraPagina(
                             </strong>
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($venta['fecha'])) ?>
+                                · reparto <?= esc(etiquetaRepartoVentaComun((string) ($venta['reparto'] ?? 'olivas'))) ?>
                             </p>
                             <p class="ayuda-estadistica">
-                                Olivares:
                                 <?php
-                                $nombres = array_map(
-                                    fn ($oid) => $nombresOlivar[$oid] ?? $oid,
-                                    $venta['olivarIds'],
-                                );
-                                echo esc(implode(', ', $nombres));
+                                $detalle = [];
+                                foreach ($venta['olivarIds'] as $oid) {
+                                    $nombre = $nombresOlivar[$oid] ?? $oid;
+                                    $parte = importeLiquidacionComunEnOlivar($venta, $oid);
+                                    $detalle[] = $nombre . ' → ' . formatearEuro($parte);
+                                }
+                                echo esc(implode(' · ', $detalle));
                                 ?>
                             </p>
                         </div>

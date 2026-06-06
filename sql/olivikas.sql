@@ -127,6 +127,7 @@ CREATE TABLE liquidaciones (
     importe_total DECIMAL(12,2) NULL,
     fecha DATE NOT NULL,
     notas TEXT NULL,
+    reparto VARCHAR(20) NULL,
     KEY idx_liquidaciones_explotacion (explotacion_id),
     KEY idx_liquidaciones_cosecha (cosecha_id),
     KEY idx_liquidaciones_anio (anio),

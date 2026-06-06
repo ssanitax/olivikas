@@ -25,6 +25,7 @@ Si la base **ya existe**, ejecuta solo los archivos que aún no hayas aplicado, 
 | 019 | `019_cosecha_kilos_opcional.sql` | Kilos opcionales al registrar una cosecha |
 | 020 | `020_venta_kilos_opcional.sql` | Kilos opcionales en ventas + importe total |
 | 021 | `021_cosechas_comunes.sql` | Cosecha conjunta: misma campaña y cierre en varios olivares |
+| 022 | `022_venta_reparto_olivas.sql` | Reparto de ventas conjuntas (por olivas, kg o partes iguales) |
 
 Si prefieres **empezar de cero**, no uses esta carpeta: ejecuta solo `sql/olivikas.sql` (borra y recrea todo).
 
