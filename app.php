@@ -136,6 +136,52 @@ function parseKilosCosecha(string $valor): ?float
     return $kilos;
 }
 
+function parseImporteEuro(string $valor): float
+{
+    $valor = trim(str_replace(' ', '', $valor));
+    if ($valor === '') {
+        throw new RuntimeException('El importe no puede estar vacío.');
+    }
+
+    if (str_contains($valor, ',')) {
+        $valor = str_replace('.', '', $valor);
+        $valor = str_replace(',', '.', $valor);
+    } elseif (preg_match('/^\d{1,3}(\.\d{3})+(\.\d+)?$/', $valor)) {
+        $partes = explode('.', $valor);
+        $decimales = array_pop($partes);
+        $valor = implode('', $partes) . (is_numeric($decimales) && strlen($decimales) <= 2 ? '.' . $decimales : '');
+    }
+
+    if (!is_numeric($valor)) {
+        throw new RuntimeException('El importe no es un número válido.');
+    }
+
+    $importe = (float) $valor;
+    if ($importe <= 0) {
+        throw new RuntimeException('El importe debe ser mayor que 0.');
+    }
+
+    return $importe;
+}
+
+function precioPorKiloDeVenta(float $kilos, string $modoPrecio, string $precioPorKiloRaw, string $importeTotalRaw): float
+{
+    if ($kilos <= 0) {
+        throw new RuntimeException('Los kilos deben ser mayor que 0.');
+    }
+
+    if ($modoPrecio === 'total') {
+        return round(parseImporteEuro($importeTotalRaw) / $kilos, 4);
+    }
+
+    return round(parseImporteEuro($precioPorKiloRaw), 4);
+}
+
+function formatearImporteCampo(float $importe): string
+{
+    return number_format($importe, 2, ',', '.');
+}
+
 function formatearSuperficieM2(?float $metros): string
 {
     if ($metros === null || $metros <= 0) {

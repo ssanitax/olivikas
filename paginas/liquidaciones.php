@@ -40,8 +40,9 @@ selectorVistaBalance('liquidaciones');
                 <li>
                     <div>
                         <strong>
-                            <?= esc(formatearKg((float) $liquidacion['kilos'])) ?> a
-                            <?= esc(formatearEuro((float) $liquidacion['precioPorKilo'])) ?>/kg
+                            <?= esc(formatearKg((float) $liquidacion['kilos'])) ?> ·
+                            <?= esc(formatearEuro(ingresoDeLiquidacion($liquidacion))) ?>
+                            <span class="ayuda-estadistica">(<?= esc(formatearEuro((float) $liquidacion['precioPorKilo'])) ?>/kg)</span>
                         </strong>
                         <?php if ($esParte): ?>
                             <span class="ayuda-estadistica"> · venta conjunta ej. <?= (int) ($liquidacion['anio'] ?? 0) ?></span>

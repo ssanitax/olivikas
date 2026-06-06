@@ -461,6 +461,15 @@ body {
   font-size: 0.875rem;
 }
 
+.fila-radio {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.35rem 0;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
 .enlace-pdf-gasto {
   margin-left: 0.25rem;
 }
