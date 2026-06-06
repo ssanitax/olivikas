@@ -83,13 +83,16 @@ CREATE TABLE gasto_olivares (
 CREATE TABLE cosechas (
     id CHAR(32) NOT NULL PRIMARY KEY,
     explotacion_id CHAR(32) NOT NULL,
+    grupo_comun_id CHAR(32) NULL,
     anio SMALLINT NOT NULL,
     kilos DECIMAL(12,2) NULL,
     litros_aceite DECIMAL(12,2) NULL,
     fecha_registro DATE NOT NULL,
     notas TEXT NULL,
+    reparto VARCHAR(20) NULL,
     UNIQUE KEY uk_cosechas_explotacion_anio (explotacion_id, anio),
     KEY idx_cosechas_explotacion (explotacion_id),
+    KEY idx_cosechas_grupo (grupo_comun_id),
     CONSTRAINT fk_cosechas_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

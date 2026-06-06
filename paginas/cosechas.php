@@ -54,6 +54,9 @@ $editando = null;
 
 if (!empty($_GET['editar'])) {
     $editando = buscarCosecha((string) $_GET['editar'], $almacen);
+    if ($editando !== null && !empty($editando['grupoComunId'])) {
+        redirigir(url('cosechas_comunes', ['editar' => $editando['grupoComunId']]));
+    }
 }
 
 $hoy = date('Y-m-d');
@@ -72,10 +75,13 @@ $formulario = [
 iniciarPagina('Cosechas', 'cosechas');
 cabeceraPagina(
     'Cosechas',
-    'Registra kg, litros de aceite y fecha de cierre por olivar. Solo la fecha de cierre es obligatoria; la venta es conjunta en Ventas.',
+    'Registra kg, litros de aceite y fecha de cierre por olivar. Para la misma campaña en varios olivares, usa Cosechas conjuntas.',
 );
 selectorVistaBalance('cosechas');
 ?>
+<p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1rem">
+    <a href="<?= esc(url('cosechas_comunes')) ?>">Cosechas conjuntas</a> — misma fecha de cierre en varios olivares a la vez (recomendado si compartís ventas y gastos comunes).
+</p>
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
@@ -173,14 +179,23 @@ selectorVistaBalance('cosechas');
                             <?php if (!empty($cosecha['notas'])): ?>
                                 <p class="ayuda-estadistica"><?= esc($cosecha['notas']) ?></p>
                             <?php endif; ?>
+                            <?php if (!empty($cosecha['grupoComunId'])): ?>
+                                <p class="ayuda-estadistica">
+                                    <a href="<?= esc(url('cosechas_comunes', ['editar' => $cosecha['grupoComunId']])) ?>">Cosecha conjunta</a>
+                                </p>
+                            <?php endif; ?>
                         </div>
                         <div>
-                            <a href="<?= esc(url('cosechas', ['editar' => $cosecha['id']])) ?>" class="enlace-accion">Editar</a>
-                            <form method="post" action="<?= esc(url('cosechas')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar esta cosecha?')">
-                                <input type="hidden" name="accion" value="borrar">
-                                <input type="hidden" name="id" value="<?= esc($cosecha['id']) ?>">
-                                <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
-                            </form>
+                            <?php if (!empty($cosecha['grupoComunId'])): ?>
+                                <a href="<?= esc(url('cosechas_comunes', ['editar' => $cosecha['grupoComunId']])) ?>" class="enlace-accion">Editar conjunta</a>
+                            <?php else: ?>
+                                <a href="<?= esc(url('cosechas', ['editar' => $cosecha['id']])) ?>" class="enlace-accion">Editar</a>
+                                <form method="post" action="<?= esc(url('cosechas')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar esta cosecha?')">
+                                    <input type="hidden" name="accion" value="borrar">
+                                    <input type="hidden" name="id" value="<?= esc($cosecha['id']) ?>">
+                                    <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
+                                </form>
+                            <?php endif; ?>
                         </div>
                     </li>
                 <?php endforeach; ?>

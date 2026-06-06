@@ -159,7 +159,7 @@ cabeceraPagina(
 
 <?php if (count($ejercicios) === 0): ?>
     <section class="tarjeta vacio">
-        <p>Primero registra las <strong>cosechas</strong> (kg por olivar) en cada olivar antes de vender.</p>
+        <p>Primero registra las <strong>cosechas</strong> (kg por olivar o <a href="<?= esc(url('cosechas_comunes')) ?>">cosecha conjunta</a>) antes de vender.</p>
         <p><a href="<?= esc(url('olivares')) ?>">Ir a mis olivares</a></p>
     </section>
 <?php else: ?>

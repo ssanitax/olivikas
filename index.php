@@ -8,7 +8,7 @@ require_once __DIR__ . '/layout.php';
 $pagina = (string) ($_GET['p'] ?? 'olivares');
 $permitidas = [
     'olivares', 'resumen', 'catastro', 'gastos', 'gastos_comunes', 'gastos_pdf', 'subvenciones', 'subvenciones_comunes', 'subvenciones_pdf',
-    'cosechas', 'liquidaciones', 'liquidaciones_comunes',
+    'cosechas', 'liquidaciones', 'liquidaciones_comunes', 'cosechas_comunes',
     'login', 'instalador', 'admin', 'logout',
 ];
 
@@ -41,7 +41,7 @@ if ($pagina === 'subvenciones_pdf') {
     servirPdfSubvencion((string) ($_GET['id'] ?? ''));
 }
 
-if ($pagina === 'olivares' || $pagina === 'catastro' || $pagina === 'gastos_comunes' || $pagina === 'subvenciones_comunes') {
+if ($pagina === 'olivares' || $pagina === 'catastro' || $pagina === 'gastos_comunes' || $pagina === 'subvenciones_comunes' || $pagina === 'cosechas_comunes') {
     exigirUsuario();
 } elseif ($pagina === 'admin') {
     exigirAdmin();

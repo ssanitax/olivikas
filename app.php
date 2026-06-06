@@ -35,6 +35,22 @@ function normalizarRepartoGastoComun(string $reparto): string
     };
 }
 
+function normalizarRepartoCosechaComun(string $reparto): string
+{
+    return match ($reparto) {
+        'igual' => 'igual',
+        default => 'olivas',
+    };
+}
+
+function etiquetaRepartoCosechaComun(string $reparto): string
+{
+    return match (normalizarRepartoCosechaComun($reparto)) {
+        'igual' => 'a partes iguales',
+        default => 'por olivas',
+    };
+}
+
 function etiquetaRepartoGastoComun(string $reparto): string
 {
     return match ($reparto) {
@@ -465,13 +481,16 @@ function inicializarEsquema(PDO $bd): void
         CREATE TABLE IF NOT EXISTS cosechas (
             id CHAR(32) NOT NULL PRIMARY KEY,
             explotacion_id CHAR(32) NOT NULL,
+            grupo_comun_id CHAR(32) NULL,
             anio SMALLINT NOT NULL,
             kilos DECIMAL(12,2) NULL,
             litros_aceite DECIMAL(12,2) NULL,
             fecha_registro DATE NOT NULL,
             notas TEXT NULL,
+            reparto VARCHAR(20) NULL,
             UNIQUE KEY uk_cosechas_explotacion_anio (explotacion_id, anio),
             KEY idx_cosechas_explotacion (explotacion_id),
+            KEY idx_cosechas_grupo (grupo_comun_id),
             CONSTRAINT fk_cosechas_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -515,6 +534,7 @@ function inicializarEsquema(PDO $bd): void
     migrarSubvencionesComunes($bd);
     migrarCosechaKilosOpcional($bd);
     migrarVentaKilosOpcional($bd);
+    migrarCosechasComunes($bd);
     migrarValorCatastralPersona($bd);
 }
 
@@ -543,6 +563,18 @@ function migrarCosechaKilosOpcional(PDO $bd): void
     }
 
     $bd->exec('ALTER TABLE cosechas MODIFY kilos DECIMAL(12,2) NULL');
+}
+
+function migrarCosechasComunes(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM cosechas LIKE 'grupo_comun_id'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE cosechas ADD COLUMN grupo_comun_id CHAR(32) NULL AFTER explotacion_id');
+    $bd->exec('ALTER TABLE cosechas ADD COLUMN reparto VARCHAR(20) NULL AFTER notas');
+    $bd->exec('CREATE INDEX idx_cosechas_grupo ON cosechas (grupo_comun_id)');
 }
 
 function migrarSubvencionesComunes(PDO $bd): void
@@ -2141,6 +2173,8 @@ function filaACosecha(array $fila): array
             : null,
         'fechaRegistro' => $fila['fecha_registro'],
         'notas' => $fila['notas'],
+        'grupoComunId' => !empty($fila['grupo_comun_id']) ? (string) $fila['grupo_comun_id'] : null,
+        'reparto' => !empty($fila['reparto']) ? (string) $fila['reparto'] : null,
     ];
 }
 
@@ -3059,6 +3093,333 @@ function borrarGastoComun(string $id, string $usuarioId): bool
     return $stmt->rowCount() > 0;
 }
 
+/** @param list<string> $olivarIds */
+function validarOlivaresParaCosechaComun(string $usuarioId, array $olivarIds): void
+{
+    if (count($olivarIds) < 2) {
+        throw new RuntimeException('Marca al menos dos olivares para una cosecha conjunta.');
+    }
+    foreach ($olivarIds as $olivarId) {
+        if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
+            throw new RuntimeException('No tienes acceso a uno de los olivares seleccionados.');
+        }
+    }
+}
+
+/**
+ * @param list<string> $olivarIds
+ * @return array<string, ?float>
+ */
+function repartirValorCosechaComun(?float $total, string $reparto, array $olivarIds): array
+{
+    $partes = [];
+    foreach ($olivarIds as $olivarId) {
+        $partes[$olivarId] = null;
+    }
+
+    if ($total === null) {
+        return $partes;
+    }
+
+    $reparto = normalizarRepartoCosechaComun($reparto);
+    $n = count($olivarIds);
+    if ($n === 0) {
+        return $partes;
+    }
+
+    if ($reparto === 'igual') {
+        $cada = round($total / $n, 2);
+        $asignado = 0.0;
+        foreach ($olivarIds as $i => $olivarId) {
+            if ($i === $n - 1) {
+                $partes[$olivarId] = round($total - $asignado, 2);
+            } else {
+                $partes[$olivarId] = $cada;
+                $asignado += $cada;
+            }
+        }
+
+        return $partes;
+    }
+
+    $olivasPorOlivar = [];
+    $sumaOlivas = 0;
+    foreach ($olivarIds as $olivarId) {
+        $olivas = numOlivasDeExplotacion($olivarId);
+        $olivasPorOlivar[$olivarId] = $olivas;
+        $sumaOlivas += $olivas;
+    }
+
+    if ($sumaOlivas <= 0) {
+        return repartirValorCosechaComun($total, 'igual', $olivarIds);
+    }
+
+    $asignado = 0.0;
+    $ultimo = $olivarIds[$n - 1];
+    foreach ($olivarIds as $olivarId) {
+        if ($olivarId === $ultimo) {
+            $partes[$olivarId] = round($total - $asignado, 2);
+            continue;
+        }
+        $parte = round($total * ($olivasPorOlivar[$olivarId] / $sumaOlivas), 2);
+        $partes[$olivarId] = $parte;
+        $asignado += $parte;
+    }
+
+    return $partes;
+}
+
+function comprobarCosechaAnioLibre(string $olivarId, int $anio, ?string $excluirGrupoId = null): void
+{
+    $bd = obtenerConexion();
+    if ($excluirGrupoId !== null && $excluirGrupoId !== '') {
+        $stmt = $bd->prepare(
+            'SELECT 1 FROM cosechas
+             WHERE explotacion_id = ? AND anio = ?
+               AND (grupo_comun_id IS NULL OR grupo_comun_id != ?)',
+        );
+        $stmt->execute([$olivarId, $anio, $excluirGrupoId]);
+    } else {
+        $stmt = $bd->prepare('SELECT 1 FROM cosechas WHERE explotacion_id = ? AND anio = ?');
+        $stmt->execute([$olivarId, $anio]);
+    }
+
+    if ($stmt->fetch()) {
+        throw new RuntimeException(
+            'Ya existe una cosecha para el año ' . $anio . ' en uno de los olivares seleccionados.',
+        );
+    }
+}
+
+function exigirPuedeBorrarCosechaOlivar(string $cosechaId, string $olivarId): void
+{
+    $bd = obtenerConexion();
+
+    $stmt = $bd->prepare(
+        'SELECT 1 FROM liquidaciones WHERE cosecha_id = ? AND explotacion_id = ?',
+    );
+    $stmt->execute([$cosechaId, $olivarId]);
+    if ($stmt->fetch()) {
+        throw new RuntimeException('No se puede borrar: tiene ventas asociadas.');
+    }
+
+    $stmt = $bd->prepare(
+        'SELECT anio FROM cosechas WHERE id = ? AND explotacion_id = ?',
+    );
+    $stmt->execute([$cosechaId, $olivarId]);
+    $anio = $stmt->fetchColumn();
+    if ($anio === false) {
+        return;
+    }
+
+    $stmt = $bd->prepare(
+        'SELECT 1 FROM liquidaciones l
+         INNER JOIN liquidacion_olivares lo ON lo.liquidacion_id = l.id
+         WHERE l.explotacion_id IS NULL AND l.anio = ? AND lo.explotacion_id = ?',
+    );
+    $stmt->execute([(int) $anio, $olivarId]);
+    if ($stmt->fetch()) {
+        throw new RuntimeException('No se puede borrar: hay ventas conjuntas de ese ejercicio.');
+    }
+}
+
+/** @return list<array> */
+function cosechasComunesVisiblesParaUsuario(string $usuarioId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT c.*
+         FROM cosechas c
+         INNER JOIN usuario_explotacion ue ON ue.explotacion_id = c.explotacion_id
+         WHERE c.grupo_comun_id IS NOT NULL AND ue.usuario_id = ?
+         ORDER BY c.anio DESC, c.fecha_registro DESC',
+    );
+    $stmt->execute([$usuarioId]);
+
+    $grupos = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $grupoId = (string) $fila['grupo_comun_id'];
+        if (!isset($grupos[$grupoId])) {
+            $grupos[$grupoId] = [
+                'id' => $grupoId,
+                'anio' => (int) $fila['anio'],
+                'fechaRegistro' => (string) $fila['fecha_registro'],
+                'notas' => $fila['notas'],
+                'reparto' => normalizarRepartoCosechaComun((string) ($fila['reparto'] ?? 'olivas')),
+                'olivarIds' => [],
+                'partes' => [],
+            ];
+        }
+        $olivarId = (string) $fila['explotacion_id'];
+        $grupos[$grupoId]['olivarIds'][] = $olivarId;
+        $grupos[$grupoId]['partes'][$olivarId] = [
+            'cosechaId' => (string) $fila['id'],
+            'kilos' => isset($fila['kilos']) && $fila['kilos'] !== null ? (float) $fila['kilos'] : null,
+            'litrosAceite' => isset($fila['litros_aceite']) && $fila['litros_aceite'] !== null
+                ? (float) $fila['litros_aceite']
+                : null,
+        ];
+    }
+
+    $resultado = [];
+    foreach ($grupos as $grupo) {
+        sort($grupo['olivarIds']);
+        $kilosTotal = null;
+        $litrosTotal = null;
+        $hayKilos = false;
+        $hayLitros = false;
+        foreach ($grupo['partes'] as $parte) {
+            if ($parte['kilos'] !== null) {
+                $hayKilos = true;
+                $kilosTotal = ($kilosTotal ?? 0.0) + $parte['kilos'];
+            }
+            if ($parte['litrosAceite'] !== null) {
+                $hayLitros = true;
+                $litrosTotal = ($litrosTotal ?? 0.0) + $parte['litrosAceite'];
+            }
+        }
+        $grupo['kilosTotal'] = $hayKilos ? $kilosTotal : null;
+        $grupo['litrosAceiteTotal'] = $hayLitros ? $litrosTotal : null;
+        $resultado[] = $grupo;
+    }
+
+    usort(
+        $resultado,
+        fn ($a, $b) => ($b['anio'] <=> $a['anio']) ?: strcmp($b['fechaRegistro'], $a['fechaRegistro']),
+    );
+
+    return $resultado;
+}
+
+function buscarCosechaComun(string $grupoId, string $usuarioId): ?array
+{
+    foreach (cosechasComunesVisiblesParaUsuario($usuarioId) as $grupo) {
+        if ($grupo['id'] === $grupoId) {
+            return $grupo;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * @param array{
+ *     anio: int,
+ *     fechaRegistro: string,
+ *     kilos?: ?float,
+ *     litrosAceite?: ?float,
+ *     notas?: ?string,
+ *     reparto: string,
+ *     olivarIds: list<string>,
+ *     id?: string
+ * } $cosecha
+ */
+function guardarCosechaComun(array $cosecha, string $usuarioId): string
+{
+    validarOlivaresParaCosechaComun($usuarioId, $cosecha['olivarIds']);
+
+    $anio = (int) $cosecha['anio'];
+    $fechaRegistro = (string) $cosecha['fechaRegistro'];
+    $notas = $cosecha['notas'] ?? null;
+    $reparto = normalizarRepartoCosechaComun($cosecha['reparto'] ?? 'olivas');
+    $olivarIds = array_values(array_unique($cosecha['olivarIds']));
+    sort($olivarIds);
+
+    $kilosPartes = repartirValorCosechaComun($cosecha['kilos'] ?? null, $reparto, $olivarIds);
+    $litrosPartes = repartirValorCosechaComun($cosecha['litrosAceite'] ?? null, $reparto, $olivarIds);
+
+    $grupoId = !empty($cosecha['id']) ? (string) $cosecha['id'] : generarId();
+    if (!empty($cosecha['id']) && buscarCosechaComun($grupoId, $usuarioId) === null) {
+        throw new RuntimeException('Cosecha conjunta no encontrada.');
+    }
+
+    foreach ($olivarIds as $olivarId) {
+        comprobarCosechaAnioLibre($olivarId, $anio, $grupoId);
+    }
+
+    $bd = obtenerConexion();
+    $bd->beginTransaction();
+
+    try {
+        $existentesPorOlivar = [];
+        $stmt = $bd->prepare('SELECT id, explotacion_id FROM cosechas WHERE grupo_comun_id = ?');
+        $stmt->execute([$grupoId]);
+        foreach ($stmt->fetchAll() as $fila) {
+            $existentesPorOlivar[(string) $fila['explotacion_id']] = (string) $fila['id'];
+        }
+
+        foreach ($existentesPorOlivar as $olivarId => $cosechaId) {
+            if (!in_array($olivarId, $olivarIds, true)) {
+                exigirPuedeBorrarCosechaOlivar($cosechaId, $olivarId);
+                $bd->prepare('DELETE FROM cosechas WHERE id = ?')->execute([$cosechaId]);
+            }
+        }
+
+        $insert = $bd->prepare(
+            'INSERT INTO cosechas (id, explotacion_id, grupo_comun_id, anio, kilos, litros_aceite, fecha_registro, notas, reparto)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        );
+        $update = $bd->prepare(
+            'UPDATE cosechas SET anio = ?, kilos = ?, litros_aceite = ?, fecha_registro = ?, notas = ?, reparto = ?
+             WHERE id = ?',
+        );
+
+        foreach ($olivarIds as $olivarId) {
+            $kilos = $kilosPartes[$olivarId];
+            $litros = $litrosPartes[$olivarId];
+            if (isset($existentesPorOlivar[$olivarId])) {
+                $update->execute([
+                    $anio,
+                    $kilos,
+                    $litros,
+                    $fechaRegistro,
+                    $notas,
+                    $reparto,
+                    $existentesPorOlivar[$olivarId],
+                ]);
+                continue;
+            }
+
+            $insert->execute([
+                generarId(),
+                $olivarId,
+                $grupoId,
+                $anio,
+                $kilos,
+                $litros,
+                $fechaRegistro,
+                $notas,
+                $reparto,
+            ]);
+        }
+
+        $bd->commit();
+    } catch (Throwable $e) {
+        $bd->rollBack();
+        throw $e;
+    }
+
+    return $grupoId;
+}
+
+function borrarCosechaComun(string $grupoId, string $usuarioId): bool
+{
+    $grupo = buscarCosechaComun($grupoId, $usuarioId);
+    if ($grupo === null) {
+        return false;
+    }
+
+    foreach ($grupo['partes'] as $olivarId => $parte) {
+        exigirPuedeBorrarCosechaOlivar($parte['cosechaId'], (string) $olivarId);
+    }
+
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('DELETE FROM cosechas WHERE grupo_comun_id = ?');
+    $stmt->execute([$grupoId]);
+
+    return $stmt->rowCount() > 0;
+}
+
 function añadirCosecha(array $cosecha): array
 {
     $explotacionId = idExplotacionActiva();
@@ -3093,6 +3454,15 @@ function actualizarCosecha(array $cosecha): bool
     $explotacionId = idExplotacionActiva();
     $bd = obtenerConexion();
 
+    $stmt = $bd->prepare('SELECT grupo_comun_id FROM cosechas WHERE id = ? AND explotacion_id = ?');
+    $stmt->execute([$cosecha['id'], $explotacionId]);
+    $grupoComunId = $stmt->fetchColumn();
+    if ($grupoComunId !== false && $grupoComunId !== null && $grupoComunId !== '') {
+        throw new RuntimeException(
+            'Esta cosecha forma parte de una cosecha conjunta. Edítala desde Cosechas conjuntas.',
+        );
+    }
+
     $stmt = $bd->prepare(
         'SELECT 1 FROM cosechas WHERE explotacion_id = ? AND anio = ? AND id != ?',
     );
@@ -3125,30 +3495,16 @@ function borrarCosecha(string $id): bool
     $explotacionId = idExplotacionActiva();
     $bd = obtenerConexion();
 
-    $stmt = $bd->prepare(
-        'SELECT 1 FROM liquidaciones WHERE cosecha_id = ? AND explotacion_id = ?',
-    );
+    $stmt = $bd->prepare('SELECT grupo_comun_id FROM cosechas WHERE id = ? AND explotacion_id = ?');
     $stmt->execute([$id, $explotacionId]);
-    if ($stmt->fetch()) {
+    $grupoComunId = $stmt->fetchColumn();
+    if ($grupoComunId !== false && $grupoComunId !== null && $grupoComunId !== '') {
         throw new RuntimeException(
-            'No se puede borrar: tiene liquidaciones asociadas',
+            'Esta cosecha forma parte de una cosecha conjunta. Bórrala desde Cosechas conjuntas.',
         );
     }
 
-    $cosecha = buscarCosecha($id);
-    if ($cosecha !== null) {
-        $stmt = $bd->prepare(
-            'SELECT 1 FROM liquidaciones l
-             INNER JOIN liquidacion_olivares lo ON lo.liquidacion_id = l.id
-             WHERE l.explotacion_id IS NULL AND l.anio = ? AND lo.explotacion_id = ?',
-        );
-        $stmt->execute([(int) $cosecha['anio'], $explotacionId]);
-        if ($stmt->fetch()) {
-            throw new RuntimeException(
-                'No se puede borrar: hay ventas conjuntas de ese ejercicio',
-            );
-        }
-    }
+    exigirPuedeBorrarCosechaOlivar($id, $explotacionId);
 
     $stmt = $bd->prepare('DELETE FROM cosechas WHERE id = ? AND explotacion_id = ?');
     $stmt->execute([$id, $explotacionId]);
