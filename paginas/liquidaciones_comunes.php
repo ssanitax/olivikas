@@ -30,13 +30,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $anio = (int) ($_POST['anio'] ?? 0);
-        $kilos = (float) ($_POST['kilos'] ?? 0);
         $modoPrecio = (string) ($_POST['modo_precio'] ?? 'kg');
         if (!in_array($modoPrecio, ['kg', 'total'], true)) {
             $modoPrecio = 'kg';
         }
-        $precioPorKilo = precioPorKiloDeVenta(
-            $kilos,
+        $datosVenta = datosVentaDesdePost(
+            (string) ($_POST['kilos'] ?? ''),
             $modoPrecio,
             (string) ($_POST['precioPorKilo'] ?? ''),
             (string) ($_POST['importeTotal'] ?? ''),
@@ -49,14 +48,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $olivarIds = array_values(array_unique(array_map('strval', $marcados)));
 
-        if ($anio < 2000 || $kilos <= 0 || $fecha === '') {
-            throw new RuntimeException('Ejercicio, kilos y fecha son obligatorios.');
+        if ($anio < 2000 || $fecha === '') {
+            throw new RuntimeException('Ejercicio y fecha son obligatorios.');
         }
 
         $registro = [
             'anio' => $anio,
-            'kilos' => $kilos,
-            'precioPorKilo' => $precioPorKilo,
+            'kilos' => $datosVenta['kilos'],
+            'precioPorKilo' => $datosVenta['precioPorKilo'],
+            'importeTotal' => $datosVenta['importeTotal'],
             'fecha' => $fecha,
             'notas' => $notas !== '' ? $notas : null,
             'olivarIds' => $olivarIds,
@@ -91,11 +91,15 @@ $anioForm = $editando !== null
 
 $formulario = [
     'anio' => (string) $anioForm,
-    'kilos' => $editando !== null ? (string) $editando['kilos'] : '',
-    'modoPrecio' => 'kg',
-    'precioPorKilo' => $editando !== null ? formatearImporteCampo((float) $editando['precioPorKilo']) : '',
+    'kilos' => $editando !== null && ($editando['kilos'] ?? null) !== null
+        ? (string) $editando['kilos']
+        : '',
+    'modoPrecio' => ($editando !== null && ($editando['kilos'] ?? null) === null) ? 'total' : 'kg',
+    'precioPorKilo' => $editando !== null && ($editando['precioPorKilo'] ?? null) !== null
+        ? formatearImporteCampo((float) $editando['precioPorKilo'])
+        : '',
     'importeTotal' => $editando !== null
-        ? formatearImporteCampo((float) $editando['kilos'] * (float) $editando['precioPorKilo'])
+        ? formatearImporteCampo(ingresoDeLiquidacion($editando))
         : '',
     'fecha' => ($editando !== null ? substr($editando['fecha'], 0, 10) : null) ?? $hoy,
     'notas' => $editando !== null ? ($editando['notas'] ?? '') : '',
@@ -106,6 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'guard
     if (in_array($modoPost, ['kg', 'total'], true)) {
         $formulario['modoPrecio'] = $modoPost;
     }
+    $formulario['kilos'] = trim((string) ($_POST['kilos'] ?? ''));
     $formulario['precioPorKilo'] = trim((string) ($_POST['precioPorKilo'] ?? ''));
     $formulario['importeTotal'] = trim((string) ($_POST['importeTotal'] ?? ''));
 }
@@ -115,22 +120,24 @@ $kilosDisponibles = kilosDisponiblesVentaComun($anioForm, $olivaresMarcados, $ex
 $kilosPool = kilosCosechaPoolEjercicio($anioForm, $olivaresMarcados);
 $kilosVendidos = $kilosPool - $kilosDisponibles;
 
-$kilosForm = (float) ($formulario['kilos'] ?: 0);
+$kilosForm = parseKilosCosecha($formulario['kilos'] ?? '') ?? 0.0;
 $importePreview = null;
 $precioPreview = null;
-if ($kilosForm > 0) {
-    try {
-        if ($formulario['modoPrecio'] === 'total' && $formulario['importeTotal'] !== '') {
-            $importePreview = parseImporteEuro($formulario['importeTotal']);
+try {
+    if ($formulario['modoPrecio'] === 'total' && $formulario['importeTotal'] !== '') {
+        $importePreview = parseImporteEuro($formulario['importeTotal']);
+        if ($kilosForm > 0) {
             $precioPreview = $importePreview / $kilosForm;
-        } elseif ($formulario['precioPorKilo'] !== '') {
-            $precioPreview = parseImporteEuro($formulario['precioPorKilo']);
+        }
+    } elseif ($formulario['precioPorKilo'] !== '') {
+        $precioPreview = parseImporteEuro($formulario['precioPorKilo']);
+        if ($kilosForm > 0) {
             $importePreview = $kilosForm * $precioPreview;
         }
-    } catch (Throwable) {
-        $importePreview = null;
-        $precioPreview = null;
     }
+} catch (Throwable) {
+    $importePreview = null;
+    $precioPreview = null;
 }
 
 $nombresOlivar = [];
@@ -146,7 +153,7 @@ foreach ($ventas as $v) {
 iniciarPagina('Ventas', 'liquidaciones_comunes');
 cabeceraPagina(
     'Ventas',
-    'Los kg se registran por olivar (Cosechas), pero se venden juntos. Puedes liquidar poco a poco: 200 kg hoy y el resto cuando queráis.',
+    'Registra lo que os pagan por la aceituna o el aceite. Kilos opcionales: puedes indicar solo el importe total.',
 );
 ?>
 
@@ -200,21 +207,21 @@ cabeceraPagina(
                 </div>
             </fieldset>
 
+            <label class="campo">
+                <span>Kilos de esta venta (opcional)</span>
+                <input type="text" name="kilos" inputmode="decimal"
+                    value="<?= esc($formulario['kilos']) ?>"
+                    placeholder="Ej. 200">
+            </label>
+            <?php if ($kilosPool > 0): ?>
             <p class="ayuda-estadistica">
                 Pool <?= (int) $anioForm ?>:
                 <strong><?= esc(formatearKg($kilosPool)) ?></strong> en cosecha ·
                 <span class="importe-positivo"><?= esc(formatearKg($kilosVendidos)) ?> vendidos</span> ·
                 <span class="texto-tierra"><?= esc(formatearKg($kilosDisponibles)) ?> disponibles</span>
             </p>
-
-            <label class="campo">
-                <span>Kilos de esta venta</span>
-                <input type="number" name="kilos" min="1" step="1" required
-                    <?= $kilosDisponibles > 0 ? 'max="' . (int) $kilosDisponibles . '"' : '' ?>
-                    value="<?= esc($formulario['kilos']) ?>"
-                    placeholder="Ej. 200">
-            </label>
-            <small class="ayuda-estadistica">Cada venta descuenta del total conjunto; el resto queda pendiente para otra venta.</small>
+            <small class="ayuda-estadistica">Si indicas kilos, se descuentan del pool conjunto del ejercicio.</small>
+            <?php endif; ?>
 
             <fieldset class="campo">
                 <legend class="bloque-checkboxes-titulo">Precio de la venta</legend>
@@ -247,7 +254,7 @@ cabeceraPagina(
                         value="<?= esc($formulario['importeTotal']) ?>">
                 </label>
             </div>
-            <small class="ayuda-estadistica">Si indicas el total, calculamos el €/kg según los kilos de esta venta.</small>
+            <small class="ayuda-estadistica">Si indicas el total sin kilos, el ingreso se reparte entre olivares según la cosecha del ejercicio.</small>
 
             <?php if ($importePreview !== null): ?>
                 <p class="preview-ingreso">
@@ -289,14 +296,21 @@ cabeceraPagina(
             <p class="ayuda-estadistica">Aún no hay ventas registradas.</p>
         <?php else: ?>
             <ul class="lista-registros">
-                <?php foreach ($ventas as $venta): ?>
+                <?php foreach ($ventas as $venta):
+                    $kgVenta = $venta['kilos'] ?? null;
+                    $ingresoVenta = ingresoDeLiquidacion($venta);
+                ?>
                     <li>
                         <div>
                             <strong>
                                 <?= (int) $venta['anio'] ?> ·
-                                <?= esc(formatearKg((float) $venta['kilos'])) ?> ·
-                                <?= esc(formatearEuro(ingresoDeLiquidacion($venta))) ?>
-                                <span class="ayuda-estadistica">(<?= esc(formatearEuro((float) $venta['precioPorKilo'])) ?>/kg)</span>
+                                <?php if ($kgVenta !== null && $kgVenta > 0): ?>
+                                    <?= esc(formatearKg((float) $kgVenta)) ?> ·
+                                <?php endif; ?>
+                                <?= esc(formatearEuro($ingresoVenta)) ?>
+                                <?php if ($kgVenta !== null && $kgVenta > 0 && ($venta['precioPorKilo'] ?? null) !== null): ?>
+                                    <span class="ayuda-estadistica">(<?= esc(formatearEuro((float) $venta['precioPorKilo'])) ?>/kg)</span>
+                                <?php endif; ?>
                             </strong>
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($venta['fecha'])) ?>

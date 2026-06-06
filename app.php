@@ -164,17 +164,40 @@ function parseImporteEuro(string $valor): float
     return $importe;
 }
 
-function precioPorKiloDeVenta(float $kilos, string $modoPrecio, string $precioPorKiloRaw, string $importeTotalRaw): float
+/**
+ * @return array{kilos: ?float, precioPorKilo: ?float, importeTotal: float}
+ */
+function datosVentaDesdePost(string $kilosRaw, string $modoPrecio, string $precioPorKiloRaw, string $importeTotalRaw): array
 {
-    if ($kilos <= 0) {
-        throw new RuntimeException('Los kilos deben ser mayor que 0.');
-    }
+    $kilos = parseKilosCosecha($kilosRaw);
 
     if ($modoPrecio === 'total') {
-        return round(parseImporteEuro($importeTotalRaw) / $kilos, 4);
+        $importe = parseImporteEuro($importeTotalRaw);
+        if ($kilos !== null && $kilos > 0) {
+            return [
+                'kilos' => $kilos,
+                'precioPorKilo' => round($importe / $kilos, 4),
+                'importeTotal' => round($importe, 2),
+            ];
+        }
+
+        return [
+            'kilos' => null,
+            'precioPorKilo' => null,
+            'importeTotal' => round($importe, 2),
+        ];
     }
 
-    return round(parseImporteEuro($precioPorKiloRaw), 4);
+    $precio = parseImporteEuro($precioPorKiloRaw);
+    if ($kilos === null || $kilos <= 0) {
+        throw new RuntimeException('Si indicas precio por kg, también necesitas los kilos (o usa importe total).');
+    }
+
+    return [
+        'kilos' => $kilos,
+        'precioPorKilo' => round($precio, 4),
+        'importeTotal' => round($kilos * $precio, 2),
+    ];
 }
 
 function formatearImporteCampo(float $importe): string
@@ -457,8 +480,9 @@ function inicializarEsquema(PDO $bd): void
             explotacion_id CHAR(32) NULL,
             cosecha_id CHAR(32) NULL,
             anio SMALLINT NULL,
-            kilos DECIMAL(12,2) NOT NULL,
-            precio_por_kilo DECIMAL(12,4) NOT NULL,
+            kilos DECIMAL(12,2) NULL,
+            precio_por_kilo DECIMAL(12,4) NULL,
+            importe_total DECIMAL(12,2) NULL,
             fecha DATE NOT NULL,
             notas TEXT NULL,
             KEY idx_liquidaciones_explotacion (explotacion_id),
@@ -490,7 +514,24 @@ function inicializarEsquema(PDO $bd): void
     migrarLitrosAceiteCosecha($bd);
     migrarSubvencionesComunes($bd);
     migrarCosechaKilosOpcional($bd);
+    migrarVentaKilosOpcional($bd);
     migrarValorCatastralPersona($bd);
+}
+
+function migrarVentaKilosOpcional(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM liquidaciones LIKE 'importe_total'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE liquidaciones MODIFY kilos DECIMAL(12,2) NULL');
+    $bd->exec('ALTER TABLE liquidaciones MODIFY precio_por_kilo DECIMAL(12,4) NULL');
+    $bd->exec('ALTER TABLE liquidaciones ADD COLUMN importe_total DECIMAL(12,2) NULL AFTER precio_por_kilo');
+    $bd->exec(
+        'UPDATE liquidaciones SET importe_total = ROUND(kilos * precio_por_kilo, 2)
+         WHERE importe_total IS NULL AND kilos IS NOT NULL AND precio_por_kilo IS NOT NULL',
+    );
 }
 
 function migrarCosechaKilosOpcional(PDO $bd): void
@@ -2066,18 +2107,29 @@ function adjuntarPartesValoresCatastrales(array $registros): array
 function filaALiquidacion(array $fila, array $olivarIds = []): array
 {
     $esComun = ($fila['explotacion_id'] ?? null) === null || ($fila['explotacion_id'] ?? '') === '';
+    $kilos = isset($fila['kilos']) && $fila['kilos'] !== null ? (float) $fila['kilos'] : null;
+    $precioPorKilo = isset($fila['precio_por_kilo']) && $fila['precio_por_kilo'] !== null
+        ? (float) $fila['precio_por_kilo']
+        : null;
+    $importeTotal = isset($fila['importe_total']) && $fila['importe_total'] !== null
+        ? (float) $fila['importe_total']
+        : null;
+    if ($importeTotal === null && $kilos !== null && $precioPorKilo !== null) {
+        $importeTotal = round($kilos * $precioPorKilo, 2);
+    }
 
     return [
         'id' => $fila['id'],
         'cosechaId' => $fila['cosecha_id'] ?? null,
         'anio' => isset($fila['anio']) ? (int) $fila['anio'] : null,
-        'kilos' => (float) $fila['kilos'],
-        'precioPorKilo' => (float) $fila['precio_por_kilo'],
+        'kilos' => $kilos,
+        'precioPorKilo' => $precioPorKilo,
+        'importeTotal' => $importeTotal,
         'fecha' => $fila['fecha'],
         'notas' => $fila['notas'],
         'esComun' => $esComun,
         'olivarIds' => $olivarIds,
-        'kilosTotalesComun' => $esComun ? (float) $fila['kilos'] : null,
+        'kilosTotalesComun' => $esComun ? $kilos : null,
     ];
 }
 
@@ -2145,7 +2197,10 @@ function kilosVendidosPoolEjercicio(int $anio, array $olivarIds, ?string $exclui
         }
         $ids = olivarIdsDeLiquidacionComun((string) $fila['id']);
         if (olivaresCoinciden($olivarIds, $ids)) {
-            $vendidos += (float) $fila['kilos'];
+            $kg = $fila['kilos'] ?? null;
+            if ($kg !== null && $kg !== '') {
+                $vendidos += (float) $kg;
+            }
         }
     }
 
@@ -2169,6 +2224,11 @@ function kilosLiquidacionComunEnOlivar(array $liquidacionComun, string $explotac
         return 0.0;
     }
 
+    $kilosVenta = $liquidacionComun['kilos'] ?? null;
+    if ($kilosVenta === null || $kilosVenta <= 0) {
+        return 0.0;
+    }
+
     $anio = (int) $liquidacionComun['anio'];
     $olivares = $liquidacionComun['olivarIds'];
     $kilosPorOlivar = [];
@@ -2179,12 +2239,49 @@ function kilosLiquidacionComunEnOlivar(array $liquidacionComun, string $explotac
         $sumaKilos += $kg;
     }
 
-    $importeKilos = (float) $liquidacionComun['kilos'];
     if ($sumaKilos <= 0) {
-        return $importeKilos / count($olivares);
+        return (float) $kilosVenta / count($olivares);
     }
 
-    return $importeKilos * ($kilosPorOlivar[$explotacionId] / $sumaKilos);
+    return (float) $kilosVenta * ($kilosPorOlivar[$explotacionId] / $sumaKilos);
+}
+
+function importeLiquidacionComunEnOlivar(array $liquidacionComun, string $explotacionId): float
+{
+    if (empty($liquidacionComun['esComun']) || !in_array($explotacionId, $liquidacionComun['olivarIds'], true)) {
+        return 0.0;
+    }
+
+    $ingresoTotal = ingresoDeLiquidacion($liquidacionComun);
+    if ($ingresoTotal <= 0) {
+        return 0.0;
+    }
+
+    $kilosVenta = $liquidacionComun['kilos'] ?? null;
+    if ($kilosVenta !== null && $kilosVenta > 0) {
+        $parteKilos = kilosLiquidacionComunEnOlivar($liquidacionComun, $explotacionId);
+        if ($parteKilos <= 0) {
+            return 0.0;
+        }
+        $precio = $liquidacionComun['precioPorKilo'] ?? ($ingresoTotal / $kilosVenta);
+
+        return round($parteKilos * (float) $precio, 2);
+    }
+
+    $anio = (int) $liquidacionComun['anio'];
+    $olivares = $liquidacionComun['olivarIds'];
+    $kilosPorOlivar = [];
+    $sumaKilos = 0.0;
+    foreach ($olivares as $oid) {
+        $kg = kilosCosechaOlivarEnEjercicio($oid, $anio);
+        $kilosPorOlivar[$oid] = $kg;
+        $sumaKilos += $kg;
+    }
+    if ($sumaKilos <= 0) {
+        return round($ingresoTotal / count($olivares), 2);
+    }
+
+    return round($ingresoTotal * ($kilosPorOlivar[$explotacionId] / $sumaKilos), 2);
 }
 
 /** @return list<array> */
@@ -2202,7 +2299,8 @@ function partesLiquidacionesComunesEnOlivar(string $explotacionId): array
     foreach ($stmt->fetchAll() as $fila) {
         $liquidacion = filaALiquidacion($fila, olivarIdsDeLiquidacionComun((string) $fila['id']));
         $parteKilos = kilosLiquidacionComunEnOlivar($liquidacion, $explotacionId);
-        if ($parteKilos <= 0) {
+        $parteImporte = importeLiquidacionComunEnOlivar($liquidacion, $explotacionId);
+        if ($parteImporte <= 0) {
             continue;
         }
         $partes[] = [
@@ -2211,12 +2309,13 @@ function partesLiquidacionesComunesEnOlivar(string $explotacionId): array
             'cosechaId' => null,
             'anio' => (int) $liquidacion['anio'],
             'kilos' => $parteKilos,
-            'precioPorKilo' => (float) $liquidacion['precioPorKilo'],
+            'precioPorKilo' => $liquidacion['precioPorKilo'],
+            'importeTotal' => $parteImporte,
             'fecha' => $liquidacion['fecha'],
             'notas' => $liquidacion['notas'],
             'esComun' => true,
             'esParteComun' => true,
-            'kilosTotalesComun' => (float) $liquidacion['kilos'],
+            'kilosTotalesComun' => $liquidacion['kilos'],
             'olivarIds' => $liquidacion['olivarIds'],
         ];
     }
@@ -2285,24 +2384,28 @@ function guardarOlivaresDeLiquidacionComun(string $liquidacionId, array $olivarI
 }
 
 /**
- * @param array{anio: int, kilos: float, precioPorKilo: float, fecha: string, notas?: ?string, olivarIds: list<string>, id?: string} $liquidacion
+ * @param array{anio: int, kilos: ?float, precioPorKilo: ?float, importeTotal: float, fecha: string, notas?: ?string, olivarIds: list<string>, id?: string} $liquidacion
  */
 function guardarLiquidacionComun(array $liquidacion, string $usuarioId): void
 {
     validarOlivaresParaVentaComun($usuarioId, $liquidacion['olivarIds']);
     $anio = (int) $liquidacion['anio'];
-    if (kilosCosechaPoolEjercicio($anio, $liquidacion['olivarIds']) <= 0) {
-        throw new RuntimeException('No hay cosecha registrada para ese ejercicio en los olivares elegidos.');
-    }
+    $kilosVenta = $liquidacion['kilos'] ?? null;
 
-    $excluir = !empty($liquidacion['id']) ? (string) $liquidacion['id'] : null;
-    $disponibles = kilosDisponiblesVentaComun($anio, $liquidacion['olivarIds'], $excluir);
-    if ((float) $liquidacion['kilos'] > $disponibles + 0.001) {
-        throw new RuntimeException(sprintf(
-            'Solo quedan %s kg por vender en el ejercicio %d (venta conjunta).',
-            number_format($disponibles, 0, ',', '.'),
-            $anio,
-        ));
+    if ($kilosVenta !== null && $kilosVenta > 0) {
+        if (kilosCosechaPoolEjercicio($anio, $liquidacion['olivarIds']) <= 0) {
+            throw new RuntimeException('No hay cosecha registrada para ese ejercicio en los olivares elegidos.');
+        }
+
+        $excluir = !empty($liquidacion['id']) ? (string) $liquidacion['id'] : null;
+        $disponibles = kilosDisponiblesVentaComun($anio, $liquidacion['olivarIds'], $excluir);
+        if ($kilosVenta > $disponibles + 0.001) {
+            throw new RuntimeException(sprintf(
+                'Solo quedan %s kg por vender en el ejercicio %d (venta conjunta).',
+                number_format($disponibles, 0, ',', '.'),
+                $anio,
+            ));
+        }
     }
 
     $bd = obtenerConexion();
@@ -2312,12 +2415,13 @@ function guardarLiquidacionComun(array $liquidacion, string $usuarioId): void
             throw new RuntimeException('Venta conjunta no encontrada.');
         }
         $bd->prepare(
-            'UPDATE liquidaciones SET anio = ?, kilos = ?, precio_por_kilo = ?, fecha = ?, notas = ?
+            'UPDATE liquidaciones SET anio = ?, kilos = ?, precio_por_kilo = ?, importe_total = ?, fecha = ?, notas = ?
              WHERE id = ? AND explotacion_id IS NULL',
         )->execute([
             $anio,
             $liquidacion['kilos'],
             $liquidacion['precioPorKilo'],
+            $liquidacion['importeTotal'],
             $liquidacion['fecha'],
             $liquidacion['notas'] ?? null,
             $liquidacion['id'],
@@ -2329,13 +2433,14 @@ function guardarLiquidacionComun(array $liquidacion, string $usuarioId): void
 
     $id = generarId();
     $bd->prepare(
-        'INSERT INTO liquidaciones (id, explotacion_id, cosecha_id, anio, kilos, precio_por_kilo, fecha, notas)
-         VALUES (?, NULL, NULL, ?, ?, ?, ?, ?)',
+        'INSERT INTO liquidaciones (id, explotacion_id, cosecha_id, anio, kilos, precio_por_kilo, importe_total, fecha, notas)
+         VALUES (?, NULL, NULL, ?, ?, ?, ?, ?, ?)',
     )->execute([
         $id,
         $anio,
         $liquidacion['kilos'],
         $liquidacion['precioPorKilo'],
+        $liquidacion['importeTotal'],
         $liquidacion['fecha'],
         $liquidacion['notas'] ?? null,
     ]);
@@ -3142,25 +3247,33 @@ function añadirLiquidacion(array $liquidacion): array
         }
     }
 
-    $kilosNuevos = (float) $liquidacion['kilos'];
+    $kilosNuevos = $liquidacion['kilos'] ?? null;
     $topeKilos = $cosecha['kilos'] ?? null;
-    if ($topeKilos !== null && $yaLiquidados + $kilosNuevos > (float) $topeKilos) {
-        throw new RuntimeException(sprintf(
-            'Solo quedan %.0f kg por liquidar de %d',
-            max(0, (float) $topeKilos - $yaLiquidados),
-            $cosecha['anio'],
-        ));
+    if ($topeKilos !== null && $kilosNuevos !== null && $kilosNuevos > 0) {
+        if ($yaLiquidados + (float) $kilosNuevos > (float) $topeKilos) {
+            throw new RuntimeException(sprintf(
+                'Solo quedan %.0f kg por liquidar de %d',
+                max(0, (float) $topeKilos - $yaLiquidados),
+                $cosecha['anio'],
+            ));
+        }
+    }
+
+    $importeTotal = $liquidacion['importeTotal'] ?? null;
+    if ($importeTotal === null && $kilosNuevos !== null && ($liquidacion['precioPorKilo'] ?? null) !== null) {
+        $importeTotal = round((float) $kilosNuevos * (float) $liquidacion['precioPorKilo'], 2);
     }
 
     $bd->prepare(
-        'INSERT INTO liquidaciones (id, explotacion_id, cosecha_id, kilos, precio_por_kilo, fecha, notas)
-         VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO liquidaciones (id, explotacion_id, cosecha_id, kilos, precio_por_kilo, importe_total, fecha, notas)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )->execute([
         $liquidacion['id'],
         $explotacionId,
         $liquidacion['cosechaId'],
-        $liquidacion['kilos'],
-        $liquidacion['precioPorKilo'],
+        $kilosNuevos,
+        $liquidacion['precioPorKilo'] ?? null,
+        $importeTotal,
         $liquidacion['fecha'],
         $liquidacion['notas'] ?? null,
     ]);
@@ -3188,23 +3301,32 @@ function actualizarLiquidacion(array $liquidacion): bool
     }
 
     $topeKilos = $cosecha['kilos'] ?? null;
-    if ($topeKilos !== null && $otras + (float) $liquidacion['kilos'] > (float) $topeKilos) {
-        throw new RuntimeException(sprintf(
-            'Solo quedan %.0f kg por liquidar de %d',
-            max(0, (float) $topeKilos - $otras),
-            $cosecha['anio'],
-        ));
+    $kilosNuevos = $liquidacion['kilos'] ?? null;
+    if ($topeKilos !== null && $kilosNuevos !== null && $kilosNuevos > 0) {
+        if ($otras + (float) $kilosNuevos > (float) $topeKilos) {
+            throw new RuntimeException(sprintf(
+                'Solo quedan %.0f kg por liquidar de %d',
+                max(0, (float) $topeKilos - $otras),
+                $cosecha['anio'],
+            ));
+        }
+    }
+
+    $importeTotal = $liquidacion['importeTotal'] ?? null;
+    if ($importeTotal === null && $kilosNuevos !== null && ($liquidacion['precioPorKilo'] ?? null) !== null) {
+        $importeTotal = round((float) $kilosNuevos * (float) $liquidacion['precioPorKilo'], 2);
     }
 
     $bd = obtenerConexion();
     $stmt = $bd->prepare(
-        'UPDATE liquidaciones SET cosecha_id = ?, kilos = ?, precio_por_kilo = ?, fecha = ?, notas = ?
+        'UPDATE liquidaciones SET cosecha_id = ?, kilos = ?, precio_por_kilo = ?, importe_total = ?, fecha = ?, notas = ?
          WHERE id = ? AND explotacion_id = ?',
     );
     $stmt->execute([
         $liquidacion['cosechaId'],
-        $liquidacion['kilos'],
-        $liquidacion['precioPorKilo'],
+        $kilosNuevos,
+        $liquidacion['precioPorKilo'] ?? null,
+        $importeTotal,
         $liquidacion['fecha'],
         $liquidacion['notas'] ?? null,
         $liquidacion['id'],
@@ -3564,7 +3686,17 @@ function buscarLiquidacion(string $id, ?array $almacen = null): ?array
 
 function ingresoDeLiquidacion(array $liquidacion): float
 {
-    return (float) $liquidacion['kilos'] * (float) $liquidacion['precioPorKilo'];
+    if (isset($liquidacion['importeTotal']) && $liquidacion['importeTotal'] !== null) {
+        return (float) $liquidacion['importeTotal'];
+    }
+
+    $kilos = $liquidacion['kilos'] ?? null;
+    $precio = $liquidacion['precioPorKilo'] ?? null;
+    if ($kilos === null || $precio === null || $kilos <= 0) {
+        return 0.0;
+    }
+
+    return (float) $kilos * (float) $precio;
 }
 
 /**
@@ -3779,12 +3911,18 @@ function kilosLiquidadosCosecha(array $cosecha, array $liquidaciones, ?string $e
         }
         if (!empty($liquidacion['esParteComun'])) {
             if ((int) ($liquidacion['anio'] ?? 0) === (int) $cosecha['anio']) {
-                $liquidados += (float) $liquidacion['kilos'];
+                $kg = $liquidacion['kilos'] ?? null;
+                if ($kg !== null) {
+                    $liquidados += (float) $kg;
+                }
             }
             continue;
         }
         if (($liquidacion['cosechaId'] ?? '') === $cosecha['id']) {
-            $liquidados += (float) $liquidacion['kilos'];
+            $kg = $liquidacion['kilos'] ?? null;
+            if ($kg !== null) {
+                $liquidados += (float) $kg;
+            }
         }
     }
 

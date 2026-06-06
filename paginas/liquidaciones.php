@@ -36,13 +36,18 @@ selectorVistaBalance('liquidaciones');
             <?php foreach ($liquidaciones as $liquidacion):
                 $esParte = !empty($liquidacion['esParteComun']);
                 $importe = importeSegunVista(ingresoDeLiquidacion($liquidacion), $participacionOlivar);
+                $kgLinea = $liquidacion['kilos'] ?? null;
             ?>
                 <li>
                     <div>
                         <strong>
-                            <?= esc(formatearKg((float) $liquidacion['kilos'])) ?> ·
-                            <?= esc(formatearEuro(ingresoDeLiquidacion($liquidacion))) ?>
-                            <span class="ayuda-estadistica">(<?= esc(formatearEuro((float) $liquidacion['precioPorKilo'])) ?>/kg)</span>
+                            <?php if ($kgLinea !== null && $kgLinea > 0): ?>
+                                <?= esc(formatearKg((float) $kgLinea)) ?> ·
+                            <?php endif; ?>
+                            <?= esc(formatearEuro($importe)) ?>
+                            <?php if ($kgLinea !== null && $kgLinea > 0 && ($liquidacion['precioPorKilo'] ?? null) !== null): ?>
+                                <span class="ayuda-estadistica">(<?= esc(formatearEuro((float) $liquidacion['precioPorKilo'])) ?>/kg)</span>
+                            <?php endif; ?>
                         </strong>
                         <?php if ($esParte): ?>
                             <span class="ayuda-estadistica"> · venta conjunta ej. <?= (int) ($liquidacion['anio'] ?? 0) ?></span>
