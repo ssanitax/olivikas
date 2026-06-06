@@ -110,6 +110,32 @@ function parseLitrosAceite(string $valor): ?float
     return $litros;
 }
 
+function parseKilosCosecha(string $valor): ?float
+{
+    $valor = trim(str_replace(' ', '', $valor));
+    if ($valor === '') {
+        return null;
+    }
+
+    if (str_contains($valor, ',')) {
+        $valor = str_replace('.', '', $valor);
+        $valor = str_replace(',', '.', $valor);
+    } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $valor)) {
+        $valor = str_replace('.', '', $valor);
+    }
+
+    if (!is_numeric($valor)) {
+        throw new RuntimeException('Los kilos no son un número válido.');
+    }
+
+    $kilos = (float) $valor;
+    if ($kilos <= 0) {
+        throw new RuntimeException('Los kilos deben ser mayor que 0.');
+    }
+
+    return $kilos;
+}
+
 function formatearSuperficieM2(?float $metros): string
 {
     if ($metros === null || $metros <= 0) {
@@ -371,7 +397,7 @@ function inicializarEsquema(PDO $bd): void
             id CHAR(32) NOT NULL PRIMARY KEY,
             explotacion_id CHAR(32) NOT NULL,
             anio SMALLINT NOT NULL,
-            kilos DECIMAL(12,2) NOT NULL,
+            kilos DECIMAL(12,2) NULL,
             litros_aceite DECIMAL(12,2) NULL,
             fecha_registro DATE NOT NULL,
             notas TEXT NULL,
@@ -417,7 +443,19 @@ function inicializarEsquema(PDO $bd): void
     migrarPagoCadaUno($bd);
     migrarLitrosAceiteCosecha($bd);
     migrarSubvencionesComunes($bd);
+    migrarCosechaKilosOpcional($bd);
     migrarValorCatastralPersona($bd);
+}
+
+function migrarCosechaKilosOpcional(PDO $bd): void
+{
+    $stmt = $bd->query('SHOW COLUMNS FROM cosechas LIKE \'kilos\'');
+    $fila = $stmt->fetch();
+    if (!$fila || strtoupper((string) $fila['Null']) === 'YES') {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE cosechas MODIFY kilos DECIMAL(12,2) NULL');
 }
 
 function migrarSubvencionesComunes(PDO $bd): void
@@ -1891,7 +1929,9 @@ function filaACosecha(array $fila): array
     return [
         'id' => $fila['id'],
         'anio' => (int) $fila['anio'],
-        'kilos' => (float) $fila['kilos'],
+        'kilos' => isset($fila['kilos']) && $fila['kilos'] !== null
+            ? (float) $fila['kilos']
+            : null,
         'litrosAceite' => isset($fila['litros_aceite']) && $fila['litros_aceite'] !== null
             ? (float) $fila['litros_aceite']
             : null,
@@ -1915,7 +1955,7 @@ function cosechasDeExplotacion(string $explotacionId): array
 function kilosCosechaOlivarEnEjercicio(string $explotacionId, int $ejercicio): float
 {
     foreach (cosechasDeExplotacion($explotacionId) as $cosecha) {
-        if ((int) $cosecha['anio'] === $ejercicio) {
+        if ((int) $cosecha['anio'] === $ejercicio && ($cosecha['kilos'] ?? null) !== null) {
             return (float) $cosecha['kilos'];
         }
     }
@@ -2771,7 +2811,7 @@ function añadirCosecha(array $cosecha): array
         $cosecha['id'],
         $explotacionId,
         (int) $cosecha['anio'],
-        $cosecha['kilos'],
+        $cosecha['kilos'] ?? null,
         $cosecha['litrosAceite'] ?? null,
         $cosecha['fechaRegistro'],
         $cosecha['notas'] ?? null,
@@ -2801,7 +2841,7 @@ function actualizarCosecha(array $cosecha): bool
     );
     $stmt->execute([
         (int) $cosecha['anio'],
-        $cosecha['kilos'],
+        $cosecha['kilos'] ?? null,
         $cosecha['litrosAceite'] ?? null,
         $cosecha['fechaRegistro'],
         $cosecha['notas'] ?? null,
@@ -3057,10 +3097,11 @@ function añadirLiquidacion(array $liquidacion): array
     }
 
     $kilosNuevos = (float) $liquidacion['kilos'];
-    if ($yaLiquidados + $kilosNuevos > (float) $cosecha['kilos']) {
+    $topeKilos = $cosecha['kilos'] ?? null;
+    if ($topeKilos !== null && $yaLiquidados + $kilosNuevos > (float) $topeKilos) {
         throw new RuntimeException(sprintf(
             'Solo quedan %.0f kg por liquidar de %d',
-            max(0, (float) $cosecha['kilos'] - $yaLiquidados),
+            max(0, (float) $topeKilos - $yaLiquidados),
             $cosecha['anio'],
         ));
     }
@@ -3100,10 +3141,11 @@ function actualizarLiquidacion(array $liquidacion): bool
         }
     }
 
-    if ($otras + (float) $liquidacion['kilos'] > (float) $cosecha['kilos']) {
+    $topeKilos = $cosecha['kilos'] ?? null;
+    if ($topeKilos !== null && $otras + (float) $liquidacion['kilos'] > (float) $topeKilos) {
         throw new RuntimeException(sprintf(
             'Solo quedan %.0f kg por liquidar de %d',
-            max(0, (float) $cosecha['kilos'] - $otras),
+            max(0, (float) $topeKilos - $otras),
             $cosecha['anio'],
         ));
     }
@@ -3584,7 +3626,9 @@ function resumenDeAnio(int $anio, array $almacen): array
     $gastosDelAnio = gastosDeAnio($anio, $almacen);
     $subvencionesDelAnio = subvencionesDeAnio($anio, $almacen);
 
-    $kilosCosecha = $cosecha !== null ? (float) $cosecha['kilos'] : 0.0;
+    $kilosCosecha = $cosecha !== null && ($cosecha['kilos'] ?? null) !== null
+        ? (float) $cosecha['kilos']
+        : 0.0;
     $litrosAceite = $cosecha !== null && ($cosecha['litrosAceite'] ?? null) !== null
         ? (float) $cosecha['litrosAceite']
         : null;
@@ -3677,7 +3721,7 @@ function subvencionesDeAnio(int $anio, array $almacen): array
     return $resultado;
 }
 
-function kilosPendientesCosecha(array $cosecha, array $liquidaciones, ?string $excluirId = null): float
+function kilosLiquidadosCosecha(array $cosecha, array $liquidaciones, ?string $excluirId = null): float
 {
     $liquidados = 0.0;
     foreach ($liquidaciones as $liquidacion) {
@@ -3698,5 +3742,15 @@ function kilosPendientesCosecha(array $cosecha, array $liquidaciones, ?string $e
         }
     }
 
-    return max(0, (float) $cosecha['kilos'] - $liquidados);
+    return $liquidados;
+}
+
+function kilosPendientesCosecha(array $cosecha, array $liquidaciones, ?string $excluirId = null): float
+{
+    $topeKilos = $cosecha['kilos'] ?? null;
+    if ($topeKilos === null) {
+        return 0.0;
+    }
+
+    return max(0, (float) $topeKilos - kilosLiquidadosCosecha($cosecha, $liquidaciones, $excluirId));
 }

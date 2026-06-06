@@ -22,6 +22,7 @@ Si la base **ya existe**, ejecuta solo los archivos que aún no hayas aplicado, 
 | 016 | `016_pago_cada_uno.sql` | Opción «cada uno lo suyo» en quién pagó el gasto |
 | 017 | `017_litros_aceite_cosecha.sql` | Litros de aceite en cada cosecha (opcional) |
 | 018 | `018_subvenciones_comunes.sql` | Subvenciones comunes repartidas por olivas entre olivares |
+| 019 | `019_cosecha_kilos_opcional.sql` | Kilos opcionales al registrar una cosecha |
 
 Si prefieres **empezar de cero**, no uses esta carpeta: ejecuta solo `sql/olivikas.sql` (borra y recrea todo).
 

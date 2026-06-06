@@ -11,13 +11,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $anio = (int) ($_POST['anio'] ?? 0);
-        $kilos = (float) ($_POST['kilos'] ?? 0);
+        $kilos = parseKilosCosecha((string) ($_POST['kilos'] ?? ''));
         $litrosAceite = parseLitrosAceite((string) ($_POST['litrosAceite'] ?? ''));
         $fechaRegistro = (string) ($_POST['fechaRegistro'] ?? '');
         $notas = trim((string) ($_POST['notas'] ?? ''));
 
-        if ($anio < 2000 || $kilos <= 0 || $fechaRegistro === '') {
-            throw new RuntimeException('Año, kilos y fecha son obligatorios.');
+        if ($anio < 2000 || $fechaRegistro === '') {
+            throw new RuntimeException('Año y fecha de cierre son obligatorios.');
         }
 
         $registro = [
@@ -59,7 +59,9 @@ if (!empty($_GET['editar'])) {
 $hoy = date('Y-m-d');
 $formulario = [
     'anio' => $editando !== null ? (string) $editando['anio'] : (string) (int) date('Y'),
-    'kilos' => $editando !== null ? (string) $editando['kilos'] : '',
+    'kilos' => $editando !== null && ($editando['kilos'] ?? null) !== null
+        ? (string) $editando['kilos']
+        : '',
     'litrosAceite' => $editando !== null
         ? formatearLitrosCampo($editando['litrosAceite'] ?? null)
         : '',
@@ -70,7 +72,7 @@ $formulario = [
 iniciarPagina('Cosechas', 'cosechas');
 cabeceraPagina(
     'Cosechas',
-    'Los kg y litros de aceite os los dan por olivar: regístralos aquí. La venta es conjunta en Ventas (puedes liquidar 200 kg y el resto después).',
+    'Registra kg, litros de aceite y fecha de cierre por olivar. Solo la fecha de cierre es obligatoria; la venta es conjunta en Ventas.',
 );
 selectorVistaBalance('cosechas');
 ?>
@@ -91,8 +93,9 @@ selectorVistaBalance('cosechas');
                         value="<?= esc($formulario['anio']) ?>">
                 </label>
                 <label class="campo">
-                    <span>Kilos (aprox.)</span>
-                    <input type="number" name="kilos" min="1" step="1" required
+                    <span>Kilos (opcional)</span>
+                    <input type="text" name="kilos" inputmode="decimal"
+                        placeholder="Ej. 1200"
                         value="<?= esc($formulario['kilos']) ?>">
                 </label>
                 <label class="campo">
@@ -104,10 +107,10 @@ selectorVistaBalance('cosechas');
             </div>
 
             <label class="campo">
-                <span>Fecha de cierre (kg recibidos)</span>
+                <span>Fecha de cierre</span>
                 <input type="date" name="fechaRegistro" required
                     value="<?= esc($formulario['fechaRegistro']) ?>">
-                <small class="ayuda-estadistica">A partir del día siguiente, los gastos cuentan en el ejercicio siguiente</small>
+                <small class="ayuda-estadistica">Obligatoria. A partir del día siguiente, los gastos cuentan en el ejercicio siguiente</small>
             </label>
 
             <label class="campo">
@@ -134,26 +137,39 @@ selectorVistaBalance('cosechas');
         <?php else: ?>
             <ul class="lista-registros">
                 <?php foreach ($cosechas as $cosecha):
+                    $kilosCosecha = $cosecha['kilos'] ?? null;
                     $pendientes = kilosPendientesCosecha($cosecha, $liquidaciones);
-                    $liquidados = (float) $cosecha['kilos'] - $pendientes;
+                    $liquidados = kilosLiquidadosCosecha($cosecha, $liquidaciones);
                 ?>
                     <li>
                         <div>
                             <strong style="font-size:1.25rem"><?= (int) $cosecha['anio'] ?></strong>
                             <p class="ayuda-estadistica">
-                                <?= esc(formatearKg((float) $cosecha['kilos'])) ?> en cosecha
+                                <?php if ($kilosCosecha !== null): ?>
+                                    <?= esc(formatearKg((float) $kilosCosecha)) ?> en cosecha
+                                <?php endif; ?>
                                 <?php if (($cosecha['litrosAceite'] ?? null) !== null): ?>
-                                    · <?= esc(formatearLitros((float) $cosecha['litrosAceite'])) ?> de aceite
-                                    · <?= esc(number_format((float) $cosecha['litrosAceite'] / (float) $cosecha['kilos'], 2, ',', '.')) ?> L/kg
+                                    <?= $kilosCosecha !== null ? '·' : '' ?>
+                                    <?= esc(formatearLitros((float) $cosecha['litrosAceite'])) ?> de aceite
+                                    <?php if ($kilosCosecha !== null && (float) $kilosCosecha > 0): ?>
+                                        · <?= esc(number_format((float) $cosecha['litrosAceite'] / (float) $kilosCosecha, 2, ',', '.')) ?> L/kg
+                                    <?php endif; ?>
+                                <?php endif; ?>
+                                <?php if ($kilosCosecha === null && ($cosecha['litrosAceite'] ?? null) === null): ?>
+                                    Sin kg ni litros registrados
                                 <?php endif; ?>
                                 · cierre <?= esc(formatearFecha($cosecha['fechaRegistro'])) ?>
                             </p>
-                            <p>
-                                <span class="importe-positivo"><?= esc(formatearKg($liquidados)) ?> liquidados</span>
-                                <?php if ($pendientes > 0): ?>
-                                    · <span class="texto-tierra"><?= esc(formatearKg($pendientes)) ?> pendientes</span>
-                                <?php endif; ?>
-                            </p>
+                            <?php if ($liquidados > 0 || ($kilosCosecha !== null && $pendientes > 0)): ?>
+                                <p>
+                                    <?php if ($liquidados > 0): ?>
+                                        <span class="importe-positivo"><?= esc(formatearKg($liquidados)) ?> liquidados</span>
+                                    <?php endif; ?>
+                                    <?php if ($kilosCosecha !== null && $pendientes > 0): ?>
+                                        · <span class="texto-tierra"><?= esc(formatearKg($pendientes)) ?> pendientes</span>
+                                    <?php endif; ?>
+                                </p>
+                            <?php endif; ?>
                             <?php if (!empty($cosecha['notas'])): ?>
                                 <p class="ayuda-estadistica"><?= esc($cosecha['notas']) ?></p>
                             <?php endif; ?>
