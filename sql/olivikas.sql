@@ -141,7 +141,7 @@ CREATE TABLE liquidacion_olivares (
 
 CREATE TABLE subvenciones (
     id CHAR(32) NOT NULL PRIMARY KEY,
-    explotacion_id CHAR(32) NOT NULL,
+    explotacion_id CHAR(32) NULL,
     descripcion VARCHAR(500) NOT NULL,
     importe DECIMAL(12,2) NOT NULL,
     fecha DATE NOT NULL,
@@ -150,6 +150,15 @@ CREATE TABLE subvenciones (
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_subvenciones_explotacion (explotacion_id),
     CONSTRAINT fk_subvenciones_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE subvencion_olivares (
+    subvencion_id CHAR(32) NOT NULL,
+    explotacion_id CHAR(32) NOT NULL,
+    PRIMARY KEY (subvencion_id, explotacion_id),
+    KEY idx_so_explotacion (explotacion_id),
+    CONSTRAINT fk_so_subvencion FOREIGN KEY (subvencion_id) REFERENCES subvenciones (id) ON DELETE CASCADE,
+    CONSTRAINT fk_so_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------------------------------

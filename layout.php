@@ -19,6 +19,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         'cosechas' => 'Cosechas',
         'liquidaciones_comunes' => 'Ventas',
         'subvenciones' => 'Subvenciones',
+        'subvenciones_comunes' => 'Subv. comunes',
     ];
     ?>
 <!DOCTYPE html>
@@ -49,7 +50,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         </header>
 
         <?php if ($usuario !== null): ?>
-            <?php $paginaTodosOlivares = in_array($paginaActiva, ['catastro', 'olivares', 'gastos_comunes'], true); ?>
+            <?php $paginaTodosOlivares = in_array($paginaActiva, ['catastro', 'olivares', 'gastos_comunes', 'subvenciones_comunes'], true); ?>
             <div class="barra-sesion">
                 <span>
                     <strong><?= esc($usuario['nombre']) ?></strong>

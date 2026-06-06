@@ -416,7 +416,28 @@ function inicializarEsquema(PDO $bd): void
     migrarSubvenciones($bd);
     migrarPagoCadaUno($bd);
     migrarLitrosAceiteCosecha($bd);
+    migrarSubvencionesComunes($bd);
     migrarValorCatastralPersona($bd);
+}
+
+function migrarSubvencionesComunes(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW TABLES LIKE 'subvencion_olivares'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec('ALTER TABLE subvenciones MODIFY explotacion_id CHAR(32) NULL');
+    $bd->exec(<<<'SQL'
+        CREATE TABLE subvencion_olivares (
+            subvencion_id CHAR(32) NOT NULL,
+            explotacion_id CHAR(32) NOT NULL,
+            PRIMARY KEY (subvencion_id, explotacion_id),
+            KEY idx_so_explotacion (explotacion_id),
+            CONSTRAINT fk_so_subvencion FOREIGN KEY (subvencion_id) REFERENCES subvenciones (id) ON DELETE CASCADE,
+            CONSTRAINT fk_so_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    SQL);
 }
 
 function migrarLitrosAceiteCosecha(PDO $bd): void
@@ -1623,6 +1644,131 @@ function buscarGastoComun(string $id, string $usuarioId): ?array
     return null;
 }
 
+/** @return list<string> */
+function olivarIdsDeSubvencionComun(string $subvencionId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT explotacion_id FROM subvencion_olivares WHERE subvencion_id = ? ORDER BY explotacion_id',
+    );
+    $stmt->execute([$subvencionId]);
+
+    return array_column($stmt->fetchAll(), 'explotacion_id');
+}
+
+/** @param list<string> $olivarIds */
+function validarOlivaresParaSubvencionComun(string $usuarioId, array $olivarIds): void
+{
+    if (count($olivarIds) < 2) {
+        throw new RuntimeException('Marca al menos dos olivares para una subvención común.');
+    }
+    foreach ($olivarIds as $olivarId) {
+        if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
+            throw new RuntimeException('No tienes acceso a uno de los olivares seleccionados.');
+        }
+    }
+}
+
+/** @return list<array> */
+function subvencionesComunesVisiblesParaUsuario(string $usuarioId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT DISTINCT s.*
+         FROM subvenciones s
+         INNER JOIN subvencion_olivares so ON so.subvencion_id = s.id
+         INNER JOIN usuario_explotacion ue ON ue.explotacion_id = so.explotacion_id
+         WHERE s.explotacion_id IS NULL AND ue.usuario_id = ?
+         ORDER BY s.fecha DESC',
+    );
+    $stmt->execute([$usuarioId]);
+    $resultado = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $resultado[] = filaASubvencion($fila, olivarIdsDeSubvencionComun((string) $fila['id']));
+    }
+
+    return $resultado;
+}
+
+function buscarSubvencionComun(string $id, string $usuarioId): ?array
+{
+    foreach (subvencionesComunesVisiblesParaUsuario($usuarioId) as $subvencion) {
+        if ($subvencion['id'] === $id) {
+            return $subvencion;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Cuánto de una subvención común se imputa a un olivar (reparto por olivas).
+ */
+function importeSubvencionComunEnOlivar(array $subvencionComun, string $explotacionId, int $ejercicio): float
+{
+    if (empty($subvencionComun['esComun']) || !in_array($explotacionId, $subvencionComun['olivarIds'], true)) {
+        return 0.0;
+    }
+
+    $almacen = leerAlmacenDe($explotacionId);
+    if (ejercicioDeFechaGasto((string) $subvencionComun['fecha'], $almacen['cosechas']) !== $ejercicio) {
+        return 0.0;
+    }
+
+    $importe = (float) $subvencionComun['importe'];
+    $olivares = $subvencionComun['olivarIds'];
+    $olivasPorOlivar = [];
+    $sumaOlivas = 0;
+    foreach ($olivares as $oid) {
+        $olivas = numOlivasDeExplotacion($oid);
+        $olivasPorOlivar[$oid] = $olivas;
+        $sumaOlivas += $olivas;
+    }
+    if ($sumaOlivas <= 0) {
+        return $importe / count($olivares);
+    }
+
+    return $importe * ($olivasPorOlivar[$explotacionId] / $sumaOlivas);
+}
+
+/** @return list<array> */
+function partesSubvencionesComunesEnOlivar(string $explotacionId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT s.* FROM subvenciones s
+         INNER JOIN subvencion_olivares so ON so.subvencion_id = s.id
+         WHERE s.explotacion_id IS NULL AND so.explotacion_id = ?
+         ORDER BY s.fecha DESC',
+    );
+    $stmt->execute([$explotacionId]);
+    $partes = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $subvencion = filaASubvencion($fila, olivarIdsDeSubvencionComun((string) $fila['id']));
+        $almacen = leerAlmacenDe($explotacionId);
+        $ejercicio = ejercicioDeFechaGasto((string) $subvencion['fecha'], $almacen['cosechas']);
+        $parte = importeSubvencionComunEnOlivar($subvencion, $explotacionId, $ejercicio);
+        if ($parte <= 0) {
+            continue;
+        }
+        $partes[] = [
+            'id' => $subvencion['id'] . '-parte',
+            'subvencionComunId' => $subvencion['id'],
+            'descripcion' => $subvencion['descripcion'],
+            'importe' => $parte,
+            'fecha' => $subvencion['fecha'],
+            'notas' => $subvencion['notas'],
+            'archivoPdf' => $subvencion['archivoPdf'],
+            'esComun' => true,
+            'esParteComun' => true,
+            'importeTotalComun' => (float) $subvencion['importe'],
+            'olivarIds' => $subvencion['olivarIds'],
+        ];
+    }
+
+    return $partes;
+}
+
 /**
  * Cuánto del gasto común se imputa a un olivar en un ejercicio (reparto por kg, olivas o partes iguales).
  */
@@ -2131,6 +2277,11 @@ function leerAlmacenDe(string $explotacionId): array
     );
     $stmtSubvenciones->execute([$explotacionId]);
     $subvenciones = array_map('filaASubvencion', $stmtSubvenciones->fetchAll());
+    $subvenciones = array_merge($subvenciones, partesSubvencionesComunesEnOlivar($explotacionId));
+    usort(
+        $subvenciones,
+        fn ($a, $b) => strcmp((string) $b['fecha'], (string) $a['fecha']),
+    );
 
     $stmtCosechas = $bd->prepare(
         'SELECT * FROM cosechas WHERE explotacion_id = ? ORDER BY anio DESC',
@@ -2224,8 +2375,10 @@ function borrarGasto(string $id): bool
     return $stmt->rowCount() > 0;
 }
 
-function filaASubvencion(array $fila): array
+function filaASubvencion(array $fila, array $olivarIds = []): array
 {
+    $esComun = ($fila['explotacion_id'] ?? null) === null || ($fila['explotacion_id'] ?? '') === '';
+
     return [
         'id' => $fila['id'],
         'descripcion' => $fila['descripcion'],
@@ -2233,6 +2386,9 @@ function filaASubvencion(array $fila): array
         'fecha' => $fila['fecha'],
         'notas' => $fila['notas'],
         'archivoPdf' => !empty($fila['archivo_pdf']) ? (string) $fila['archivo_pdf'] : null,
+        'esComun' => $esComun,
+        'olivarIds' => $olivarIds,
+        'importeTotalComun' => $esComun ? (float) $fila['importe'] : null,
     ];
 }
 
@@ -2281,6 +2437,75 @@ function borrarSubvencion(string $id): bool
     $bd = obtenerConexion();
     $stmt = $bd->prepare('DELETE FROM subvenciones WHERE id = ? AND explotacion_id = ?');
     $stmt->execute([$id, idExplotacionActiva()]);
+
+    return $stmt->rowCount() > 0;
+}
+
+/** @param list<string> $olivarIds */
+function guardarOlivaresDeSubvencionComun(string $subvencionId, array $olivarIds): void
+{
+    $bd = obtenerConexion();
+    $bd->prepare('DELETE FROM subvencion_olivares WHERE subvencion_id = ?')->execute([$subvencionId]);
+    $stmt = $bd->prepare(
+        'INSERT INTO subvencion_olivares (subvencion_id, explotacion_id) VALUES (?, ?)',
+    );
+    foreach ($olivarIds as $olivarId) {
+        $stmt->execute([$subvencionId, $olivarId]);
+    }
+}
+
+/**
+ * @param array{descripcion: string, importe: float, fecha: string, notas?: ?string, olivarIds: list<string>, id?: string} $subvencion
+ */
+function guardarSubvencionComun(array $subvencion, string $usuarioId): string
+{
+    validarOlivaresParaSubvencionComun($usuarioId, $subvencion['olivarIds']);
+    $bd = obtenerConexion();
+
+    if (!empty($subvencion['id'])) {
+        $existente = buscarSubvencionComun((string) $subvencion['id'], $usuarioId);
+        if ($existente !== null) {
+            $bd->prepare(
+                'UPDATE subvenciones SET descripcion = ?, importe = ?, fecha = ?, notas = ?
+                 WHERE id = ? AND explotacion_id IS NULL',
+            )->execute([
+                $subvencion['descripcion'],
+                $subvencion['importe'],
+                $subvencion['fecha'],
+                $subvencion['notas'] ?? null,
+                $subvencion['id'],
+            ]);
+            guardarOlivaresDeSubvencionComun((string) $subvencion['id'], $subvencion['olivarIds']);
+
+            return (string) $subvencion['id'];
+        }
+    }
+
+    $id = generarId();
+    $bd->prepare(
+        'INSERT INTO subvenciones (id, explotacion_id, descripcion, importe, fecha, notas)
+         VALUES (?, NULL, ?, ?, ?, ?)',
+    )->execute([
+        $id,
+        $subvencion['descripcion'],
+        $subvencion['importe'],
+        $subvencion['fecha'],
+        $subvencion['notas'] ?? null,
+    ]);
+    guardarOlivaresDeSubvencionComun($id, $subvencion['olivarIds']);
+
+    return $id;
+}
+
+function borrarSubvencionComun(string $id, string $usuarioId): bool
+{
+    if (buscarSubvencionComun($id, $usuarioId) === null) {
+        return false;
+    }
+    eliminarPdfSubvencion($id);
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('DELETE FROM subvenciones WHERE id = ? AND explotacion_id IS NULL');
+    $stmt->execute([$id]);
 
     return $stmt->rowCount() > 0;
 }
@@ -2397,7 +2622,11 @@ function usuarioPuedeVerPdfSubvencion(string $subvencionId, string $usuarioId): 
         return false;
     }
 
-    return usuarioTieneAccesoOlivar($usuarioId, (string) $fila['explotacion_id']);
+    if (($fila['explotacion_id'] ?? null) !== null && $fila['explotacion_id'] !== '') {
+        return usuarioTieneAccesoOlivar($usuarioId, (string) $fila['explotacion_id']);
+    }
+
+    return buscarSubvencionComun($subvencionId, $usuarioId) !== null;
 }
 
 function servirPdfSubvencion(string $subvencionId): void

@@ -56,6 +56,8 @@ if (!empty($_GET['editar'])) {
 }
 
 $participacionOlivar = participacionActiva();
+$misOlivares = explotacionesDelUsuario((string) $_SESSION['usuario_id']);
+$tieneSubvencionesComunes = count($misOlivares) >= 2;
 $totalSubvencionesBruto = array_sum(array_map(fn ($s) => (float) $s['importe'], $subvenciones));
 $totalSubvenciones = importeSegunVista($totalSubvencionesBruto, $participacionOlivar);
 
@@ -74,6 +76,13 @@ cabeceraPagina(
     'Subvenciones de este olivar',
     'Ayudas o subvenciones que recibís por este olivar. Cuentan como ingreso en el resumen y beneficio del ejercicio.',
 );
+?>
+<?php if ($tieneSubvencionesComunes): ?>
+<p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1rem">
+    <a href="<?= esc(url('subvenciones_comunes')) ?>">Subvenciones comunes</a> — para ayudas que os dan junta a varios olivares (reparto por olivas).
+</p>
+<?php endif; ?>
+<?php
 selectorVistaBalance('subvenciones');
 ?>
 
@@ -153,32 +162,49 @@ selectorVistaBalance('subvenciones');
         <?php else: ?>
             <ul class="lista-registros">
                 <?php foreach ($subvenciones as $subvencion):
+                    $esParte = !empty($subvencion['esParteComun']);
                     $importeLinea = importeSegunVista((float) $subvencion['importe'], $participacionOlivar);
                 ?>
                     <li>
                         <div>
                             <strong><?= esc($subvencion['descripcion']) ?></strong>
+                            <?php if ($esParte): ?>
+                                <span class="ayuda-estadistica"> · parte de subvención común</span>
+                            <?php endif; ?>
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($subvencion['fecha'])) ?>
                                 · ejercicio <?= (int) ejercicioDeFechaGasto($subvencion['fecha'], $almacen['cosechas']) ?>
+                                <?php if ($esParte && !empty($subvencion['importeTotalComun'])): ?>
+                                    · total ayuda <?= esc(formatearEuro((float) $subvencion['importeTotalComun'])) ?>
+                                    · reparto por olivas
+                                <?php endif; ?>
                             </p>
                             <?php if (!empty($subvencion['notas'])): ?>
                                 <p class="ayuda-estadistica"><?= esc($subvencion['notas']) ?></p>
                             <?php endif; ?>
-                            <?php if (!empty($subvencion['archivoPdf'])) {
-                                enlacePdfSubvencion((string) $subvencion['id'], (string) $subvencion['archivoPdf']);
-                            } ?>
+                            <?php
+                            $pdfId = $esParte ? (string) ($subvencion['subvencionComunId'] ?? '') : (string) $subvencion['id'];
+                            if (!empty($subvencion['archivoPdf'])) {
+                                enlacePdfSubvencion($pdfId, (string) $subvencion['archivoPdf']);
+                            }
+                            ?>
                         </div>
                         <div>
                             <span class="importe-positivo"><?= esc(formatearEuro($importeLinea)) ?></span>
-                            <div>
-                                <a href="<?= esc(url('subvenciones', ['editar' => $subvencion['id']])) ?>" class="enlace-accion">Editar</a>
-                                <form method="post" action="<?= esc(url('subvenciones')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar esta subvención?')">
-                                    <input type="hidden" name="accion" value="borrar">
-                                    <input type="hidden" name="id" value="<?= esc($subvencion['id']) ?>">
-                                    <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
-                                </form>
-                            </div>
+                            <?php if ($esParte): ?>
+                                <div>
+                                    <a href="<?= esc(url('subvenciones_comunes', ['editar' => $subvencion['subvencionComunId']])) ?>" class="enlace-accion">Editar subvención</a>
+                                </div>
+                            <?php else: ?>
+                                <div>
+                                    <a href="<?= esc(url('subvenciones', ['editar' => $subvencion['id']])) ?>" class="enlace-accion">Editar</a>
+                                    <form method="post" action="<?= esc(url('subvenciones')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar esta subvención?')">
+                                        <input type="hidden" name="accion" value="borrar">
+                                        <input type="hidden" name="id" value="<?= esc($subvencion['id']) ?>">
+                                        <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
+                                    </form>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     </li>
                 <?php endforeach; ?>
