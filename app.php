@@ -1710,8 +1710,8 @@ function importeSubvencionComunEnOlivar(array $subvencionComun, string $explotac
         return 0.0;
     }
 
-    $almacen = leerAlmacenDe($explotacionId);
-    if (ejercicioDeFechaGasto((string) $subvencionComun['fecha'], $almacen['cosechas']) !== $ejercicio) {
+    $cosechas = cosechasDeExplotacion($explotacionId);
+    if (ejercicioDeFechaGasto((string) $subvencionComun['fecha'], $cosechas) !== $ejercicio) {
         return 0.0;
     }
 
@@ -1745,8 +1745,10 @@ function partesSubvencionesComunesEnOlivar(string $explotacionId): array
     $partes = [];
     foreach ($stmt->fetchAll() as $fila) {
         $subvencion = filaASubvencion($fila, olivarIdsDeSubvencionComun((string) $fila['id']));
-        $almacen = leerAlmacenDe($explotacionId);
-        $ejercicio = ejercicioDeFechaGasto((string) $subvencion['fecha'], $almacen['cosechas']);
+        $ejercicio = ejercicioDeFechaGasto(
+            (string) $subvencion['fecha'],
+            cosechasDeExplotacion($explotacionId),
+        );
         $parte = importeSubvencionComunEnOlivar($subvencion, $explotacionId, $ejercicio);
         if ($parte <= 0) {
             continue;
@@ -1778,8 +1780,8 @@ function importeGastoComunEnOlivar(array $gastoComun, string $explotacionId, int
         return 0.0;
     }
 
-    $almacen = leerAlmacenDe($explotacionId);
-    if (ejercicioDeFechaGasto((string) $gastoComun['fecha'], $almacen['cosechas']) !== $ejercicio) {
+    $cosechas = cosechasDeExplotacion($explotacionId);
+    if (ejercicioDeFechaGasto((string) $gastoComun['fecha'], $cosechas) !== $ejercicio) {
         return 0.0;
     }
 
@@ -1809,13 +1811,7 @@ function importeGastoComunEnOlivar(array $gastoComun, string $explotacionId, int
     $kilosPorOlivar = [];
     $sumaKilos = 0.0;
     foreach ($olivares as $oid) {
-        $kg = 0.0;
-        foreach (leerAlmacenDe($oid)['cosechas'] as $cosecha) {
-            if ((int) $cosecha['anio'] === $ejercicio) {
-                $kg = (float) $cosecha['kilos'];
-                break;
-            }
-        }
+        $kg = kilosCosechaOlivarEnEjercicio($oid, $ejercicio);
         $kilosPorOlivar[$oid] = $kg;
         $sumaKilos += $kg;
     }
@@ -1835,8 +1831,10 @@ function importeTeCorrespondeGastoComun(array $gastoComun, string $usuarioId): f
         if ($pct <= 0) {
             continue;
         }
-        $almacen = leerAlmacenDe($olivarId);
-        $ejercicio = ejercicioDeFechaGasto((string) $gastoComun['fecha'], $almacen['cosechas']);
+        $ejercicio = ejercicioDeFechaGasto(
+            (string) $gastoComun['fecha'],
+            cosechasDeExplotacion($olivarId),
+        );
         $parteOlivar = importeGastoComunEnOlivar($gastoComun, $olivarId, $ejercicio);
         $total += $parteOlivar * ($pct / 100);
     }
@@ -1858,8 +1856,10 @@ function partesGastosComunesEnOlivar(string $explotacionId): array
     $partes = [];
     foreach ($stmt->fetchAll() as $fila) {
         $gasto = filaAGasto($fila, olivarIdsDeGastoComun((string) $fila['id']));
-        $almacen = leerAlmacenDe($explotacionId);
-        $ejercicio = ejercicioDeFechaGasto((string) $gasto['fecha'], $almacen['cosechas']);
+        $ejercicio = ejercicioDeFechaGasto(
+            (string) $gasto['fecha'],
+            cosechasDeExplotacion($explotacionId),
+        );
         $parte = importeGastoComunEnOlivar($gasto, $explotacionId, $ejercicio);
         if ($parte <= 0) {
             continue;
@@ -1898,6 +1898,29 @@ function filaACosecha(array $fila): array
         'fechaRegistro' => $fila['fecha_registro'],
         'notas' => $fila['notas'],
     ];
+}
+
+/** Cosechas de un olivar (sin gastos/subvenciones comunes; evita recursión con leerAlmacenDe). */
+function cosechasDeExplotacion(string $explotacionId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT * FROM cosechas WHERE explotacion_id = ? ORDER BY anio DESC',
+    );
+    $stmt->execute([$explotacionId]);
+
+    return array_map('filaACosecha', $stmt->fetchAll());
+}
+
+function kilosCosechaOlivarEnEjercicio(string $explotacionId, int $ejercicio): float
+{
+    foreach (cosechasDeExplotacion($explotacionId) as $cosecha) {
+        if ((int) $cosecha['anio'] === $ejercicio) {
+            return (float) $cosecha['kilos'];
+        }
+    }
+
+    return 0.0;
 }
 
 /** @param list<array{usuarioId: string, nombre: string, participacion: float, valor: float}> $partes */
@@ -2013,12 +2036,7 @@ function kilosCosechaPoolEjercicio(int $anio, array $olivarIds): float
 {
     $total = 0.0;
     foreach ($olivarIds as $olivarId) {
-        foreach (leerAlmacenDe($olivarId)['cosechas'] as $cosecha) {
-            if ((int) $cosecha['anio'] === $anio) {
-                $total += (float) $cosecha['kilos'];
-                break;
-            }
-        }
+        $total += kilosCosechaOlivarEnEjercicio($olivarId, $anio);
     }
 
     return $total;
@@ -2070,13 +2088,7 @@ function kilosLiquidacionComunEnOlivar(array $liquidacionComun, string $explotac
     $kilosPorOlivar = [];
     $sumaKilos = 0.0;
     foreach ($olivares as $oid) {
-        $kg = 0.0;
-        foreach (leerAlmacenDe($oid)['cosechas'] as $cosecha) {
-            if ((int) $cosecha['anio'] === $anio) {
-                $kg = (float) $cosecha['kilos'];
-                break;
-            }
-        }
+        $kg = kilosCosechaOlivarEnEjercicio($oid, $anio);
         $kilosPorOlivar[$oid] = $kg;
         $sumaKilos += $kg;
     }
@@ -2163,7 +2175,7 @@ function ejerciciosConCosechaParaUsuario(string $usuarioId): array
 {
     $anios = [];
     foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
-        foreach (leerAlmacenDe((string) $olivar['id'])['cosechas'] as $cosecha) {
+        foreach (cosechasDeExplotacion((string) $olivar['id']) as $cosecha) {
             $anios[(int) $cosecha['anio']] = true;
         }
     }
@@ -2283,11 +2295,7 @@ function leerAlmacenDe(string $explotacionId): array
         fn ($a, $b) => strcmp((string) $b['fecha'], (string) $a['fecha']),
     );
 
-    $stmtCosechas = $bd->prepare(
-        'SELECT * FROM cosechas WHERE explotacion_id = ? ORDER BY anio DESC',
-    );
-    $stmtCosechas->execute([$explotacionId]);
-    $cosechas = array_map('filaACosecha', $stmtCosechas->fetchAll());
+    $cosechas = cosechasDeExplotacion($explotacionId);
 
     $stmtCatastro = $bd->prepare(
         'SELECT * FROM valores_catastrales WHERE explotacion_id = ? ORDER BY anio DESC',
