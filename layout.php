@@ -40,7 +40,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
     <title><?= esc($titulo) ?> — Olivikas</title>
     <link rel="stylesheet" href="estilos.css">
 </head>
-<body class="pagina-<?= esc($paginaActiva) ?>">
+<body class="pagina-<?= esc($paginaActiva) ?><?= esPlanBasico() ? ' plan-basico' : '' ?>">
     <div class="contenedor">
         <header class="cabecera-sitio">
             <div>

@@ -21,10 +21,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $olivares = olivaresConResumenParaUsuario($usuarioId, $soloMiParte);
-usort($olivares, fn ($a, $b) => ($soloMiParte ? $b['beneficioMio'] : $b['beneficio']) <=> ($soloMiParte ? $a['beneficioMio'] : $a['beneficio']));
-
-$global = resumenGlobalParaUsuario($usuarioId, $soloMiParte);
-$saldoPagos = saldoPagosGastosParaUsuario($usuarioId);
+if (!$planBasico) {
+    usort($olivares, fn ($a, $b) => ($soloMiParte ? $b['beneficioMio'] : $b['beneficio']) <=> ($soloMiParte ? $a['beneficioMio'] : $a['beneficio']));
+    $global = resumenGlobalParaUsuario($usuarioId, $soloMiParte);
+    $saldoPagos = saldoPagosGastosParaUsuario($usuarioId);
+}
 $esAdmin = !empty($_SESSION['es_admin']);
 
 iniciarPagina('Olivares', 'olivares');
@@ -49,11 +50,10 @@ if (!$planBasico) {
         <?php endif; ?>
     </section>
 <?php else: ?>
+    <?php if (!$planBasico): ?>
     <section class="tarjeta">
         <h3 class="titulo-tarjeta">
-            <?= $planBasico
-                ? 'Resumen conjunto'
-                : ($soloMiParte ? 'Resumen — solo lo mío' : 'Resumen — total de mis olivares') ?>
+            <?= $soloMiParte ? 'Resumen — solo lo mío' : 'Resumen — total de mis olivares' ?>
         </h3>
         <div class="rejilla-estadisticas">
             <?php
@@ -61,16 +61,12 @@ if (!$planBasico) {
             tarjetaEstadistica(
                 'Beneficio neto',
                 formatearEuro($global['totalBeneficio']),
-                $planBasico
-                    ? ($soloMiParte ? 'Tu mitad (50 %)' : 'Total conjunto')
-                    : ($soloMiParte ? 'Tu parte según % de cada olivar' : 'Suma real de todos tus olivares'),
+                $soloMiParte ? 'Tu parte según % de cada olivar' : 'Suma real de todos tus olivares',
                 $tono,
             );
             tarjetaEstadistica('Ingresos', formatearEuro($global['totalIngresos']));
             tarjetaEstadistica('Gastos', formatearEuro($global['totalGastos']), null, 'negativo');
-            if (!$planBasico) {
-                tarjetaEstadistica('Kg pendientes', formatearKg($global['kilosPendientesTotal']), null, 'tierra');
-            }
+            tarjetaEstadistica('Kg pendientes', formatearKg($global['kilosPendientesTotal']), null, 'tierra');
             tarjetaEstadistica(
                 'Olivas',
                 formatearOlivas($global['totalOlivas']),
@@ -79,7 +75,7 @@ if (!$planBasico) {
             );
             ?>
         </div>
-        <?php if (!$planBasico && $soloMiParte && $saldoPagos !== null): ?>
+        <?php if ($soloMiParte && $saldoPagos !== null): ?>
             <p class="aviso aviso-saldo" style="margin-top:1rem">
                 Gastos: has pagado <?= esc(formatearEuro($saldoPagos['hasPagado'])) ?>,
                 te corresponde <?= esc(formatearEuro($saldoPagos['teCorrespondePagar'])) ?>.
@@ -91,6 +87,7 @@ if (!$planBasico) {
             </p>
         <?php endif; ?>
     </section>
+    <?php endif; ?>
 
     <?php if (!$planBasico): ?>
     <section class="tarjeta tarjeta-comparativa" style="margin-top:1.5rem">
@@ -161,11 +158,13 @@ if (!$planBasico) {
     </section>
     <?php endif; ?>
 
-    <h3 class="titulo-seccion-olivares"><?= $planBasico ? 'Tus olivares' : 'Acceso rápido' ?></h3>
+    <?php if (!$planBasico): ?>
+    <h3 class="titulo-seccion-olivares">Acceso rápido</h3>
+    <?php endif; ?>
     <div class="rejilla-olivares">
         <?php foreach ($olivares as $olivar): ?>
-            <article class="tarjeta tarjeta-olivar<?= $olivar['activo'] ? ' olivar-activo' : '' ?>">
-                <?php if ($olivar['activo']): ?>
+            <article class="tarjeta tarjeta-olivar<?= !$planBasico && $olivar['activo'] ? ' olivar-activo' : '' ?>">
+                <?php if (!$planBasico && $olivar['activo']): ?>
                     <span class="etiqueta-activo">Activo</span>
                 <?php endif; ?>
                 <h3 class="nombre-olivar">

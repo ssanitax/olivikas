@@ -561,32 +561,32 @@ body {
   color: var(--olive-800);
 }
 
-body.pagina-olivares .contenedor {
+body.pagina-olivares:not(.plan-basico) .contenedor {
   max-width: none;
   padding-left: 0.5rem;
   padding-right: 0.5rem;
 }
 
 @media (min-width: 640px) {
-  body.pagina-olivares .contenedor {
+  body.pagina-olivares:not(.plan-basico) .contenedor {
     padding-left: 0.75rem;
     padding-right: 0.75rem;
   }
 }
 
 @media (min-width: 1024px) {
-  body.pagina-olivares .contenedor {
+  body.pagina-olivares:not(.plan-basico) .contenedor {
     padding-left: 1rem;
     padding-right: 1rem;
   }
 }
 
-body.pagina-olivares .rejilla-olivares {
+body.pagina-olivares:not(.plan-basico) .rejilla-olivares {
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 }
 
 @media (min-width: 900px) {
-  body.pagina-olivares .rejilla-olivares {
+  body.pagina-olivares:not(.plan-basico) .rejilla-olivares {
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   }
 }
