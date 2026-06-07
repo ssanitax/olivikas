@@ -48,12 +48,11 @@ if (!defined('BD_CHARSET')) {
 
 if (!defined('BD_HOST')) {
     if (OLIVIKAS_ENTORNO === 'produccion') {
-        // InfinityFree — sustituye por los valores de tu panel de control
-        define('BD_HOST', 'EL_HOST_QUE_TE_DE_INFINITYFREE');       // ej. sql123.infinityfree.com
+        define('BD_HOST', 'sql111.infinityfree.com');
         define('BD_PUERTO', '3306');
-        define('BD_NOMBRE', 'EL_NOMBRE_DE_BD_QUE_TE_DE_INFINITYFREE'); // ej. if0_12345678_olivikas
-        define('BD_USUARIO', 'EL_USUARIO_QUE_TE_DE_INFINITYFREE');     // ej. if0_12345678
-        define('BD_PASSWORD', 'LA_CONTRASEÑA_QUE_TE_DE_INFINITYFREE');
+        define('BD_NOMBRE', 'if0_42122088_olivikas'); // confirma el nombre exacto en el panel de InfinityFree
+        define('BD_USUARIO', 'if0_42122088');
+        define('BD_PASSWORD', '8jVoCMrQY5');
     } else {
         // Local (PC / VM / XAMPP)
         define('BD_HOST', '127.0.0.1');
