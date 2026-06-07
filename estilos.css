@@ -113,6 +113,16 @@ body {
   color: white;
 }
 
+.enlace-nav-salir {
+  background: #dc2626;
+  color: white;
+}
+
+.enlace-nav-salir:hover {
+  background: #b91c1c;
+  color: white;
+}
+
 .cabecera-pagina {
   margin-bottom: 2rem;
 }

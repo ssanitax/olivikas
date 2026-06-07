@@ -50,7 +50,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $olivarIds = array_values(array_unique(array_map('strval', $marcados)));
 
-        if ($descripcion === '' || $importe <= 0 || $fecha === '') {
+        if ($planBasico) {
+            $descripcion = 'Subvención';
+            if ($importe <= 0 || $fecha === '') {
+                throw new RuntimeException('Importe y fecha son obligatorios.');
+            }
+        } elseif ($descripcion === '' || $importe <= 0 || $fecha === '') {
             throw new RuntimeException('Descripción, importe y fecha son obligatorios.');
         }
 
@@ -67,7 +72,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $subvencionId = guardarSubvencionComun($registro, $usuarioId);
-        procesarPdfSubvencionDesdePost($subvencionId);
+        if (!$planBasico) {
+            procesarPdfSubvencionDesdePost($subvencionId);
+        }
         ponerMensaje('ok', !empty($_POST['id']) ? 'Subvención común actualizada.' : 'Subvención común registrada.');
         redirigir(url('subvenciones_comunes'));
     } catch (Throwable $e) {
@@ -117,12 +124,16 @@ cabeceraPagina(
                 <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
             <?php endif; ?>
 
+            <?php if ($planBasico): ?>
+                <input type="hidden" name="descripcion" value="Subvención">
+            <?php else: ?>
             <label class="campo">
                 <span>Descripción</span>
                 <input type="text" name="descripcion" required
                     placeholder="Ej. Ayuda PAC conjunta, subvención Junta…"
                     value="<?= esc($formulario['descripcion']) ?>">
             </label>
+            <?php endif; ?>
 
             <div class="rejilla-campos">
                 <label class="campo">
@@ -171,6 +182,7 @@ cabeceraPagina(
                 <textarea name="notas" rows="2"><?= esc($formulario['notas']) ?></textarea>
             </label>
 
+            <?php if (!$planBasico): ?>
             <label class="campo">
                 <span>Documento PDF (opcional)</span>
                 <input type="file" name="pdf" accept="application/pdf,.pdf">
@@ -187,6 +199,7 @@ cabeceraPagina(
                     <small class="ayuda-estadistica">PDF, máximo 10 MB</small>
                 <?php endif; ?>
             </label>
+            <?php endif; ?>
 
             <div class="fila-botones">
                 <button type="submit" class="boton boton-primario">
@@ -240,7 +253,7 @@ cabeceraPagina(
                                 ?>
                             </p>
                             <?php endif; ?>
-                            <?php if (!empty($subvencion['archivoPdf'])) {
+                            <?php if (!$planBasico && !empty($subvencion['archivoPdf'])) {
                                 enlacePdfSubvencion((string) $subvencion['id'], (string) $subvencion['archivoPdf']);
                             } ?>
                         </div>

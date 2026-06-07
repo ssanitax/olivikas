@@ -3084,6 +3084,9 @@ function guardarOlivaresDeSubvencionComun(string $subvencionId, array $olivarIds
 function guardarSubvencionComun(array $subvencion, string $usuarioId): string
 {
     $subvencion['olivarIds'] = olivaresConjuntoSegunPlan($usuarioId, $subvencion['olivarIds']);
+    if (esPlanBasico()) {
+        $subvencion['descripcion'] = 'Subvención';
+    }
     validarOlivaresParaSubvencionComun($usuarioId, $subvencion['olivarIds']);
     $bd = obtenerConexion();
 
@@ -3313,6 +3316,7 @@ function guardarGastoComun(array $gasto, string $usuarioId): string
         $gasto['reparto'] = 'olivas';
         $gasto['pagoCadaUno'] = true;
         $gasto['pagadoPorUsuarioId'] = null;
+        $gasto['categoria'] = null;
     }
     validarOlivaresParaGastoComun($usuarioId, $gasto['olivarIds']);
     $reparto = normalizarRepartoGastoComun($gasto['reparto']);

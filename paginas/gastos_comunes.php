@@ -75,7 +75,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $gastoId = guardarGastoComun($registro, $usuarioId);
-        procesarPdfGastoDesdePost($gastoId);
+        if (!$planBasico) {
+            procesarPdfGastoDesdePost($gastoId);
+        }
         ponerMensaje('ok', !empty($_POST['id']) ? 'Factura común actualizada.' : 'Factura común registrada.');
         redirigir(url('gastos_comunes'));
     } catch (Throwable $e) {
@@ -194,6 +196,7 @@ cabeceraPagina(
             </label>
             <?php endif; ?>
 
+            <?php if (!$planBasico): ?>
             <label class="campo">
                 <span>Categoría</span>
                 <select name="categoria">
@@ -204,6 +207,7 @@ cabeceraPagina(
                     <?php endforeach; ?>
                 </select>
             </label>
+            <?php endif; ?>
 
             <?php if (!$planBasico): ?>
             <label class="campo">
@@ -233,6 +237,7 @@ cabeceraPagina(
                 <textarea name="notas" rows="2"><?= esc($formulario['notas']) ?></textarea>
             </label>
 
+            <?php if (!$planBasico): ?>
             <label class="campo">
                 <span>Factura PDF (opcional)</span>
                 <input type="file" name="pdf" accept="application/pdf,.pdf">
@@ -249,6 +254,7 @@ cabeceraPagina(
                     <small class="ayuda-estadistica">PDF, máximo 10 MB</small>
                 <?php endif; ?>
             </label>
+            <?php endif; ?>
 
             <div class="fila-botones">
                 <button type="submit" class="boton boton-primario">
@@ -295,7 +301,7 @@ cabeceraPagina(
                                 ?>
                             </p>
                             <?php endif; ?>
-                            <?php if (!empty($gasto['archivoPdf'])) {
+                            <?php if (!$planBasico && !empty($gasto['archivoPdf'])) {
                                 enlacePdfGasto((string) $gasto['id'], (string) $gasto['archivoPdf']);
                             } ?>
                         </div>

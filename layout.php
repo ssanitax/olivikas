@@ -56,6 +56,9 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                 <?php if (!empty($_SESSION['es_admin'])): ?>
                     <a href="<?= esc(url('admin')) ?>" class="enlace-nav<?= $paginaActiva === 'admin' ? ' activo' : '' ?>">Admin</a>
                 <?php endif; ?>
+                <?php if ($usuario !== null): ?>
+                    <a href="<?= esc(url('logout')) ?>" class="enlace-nav enlace-nav-salir">Cerrar sesión</a>
+                <?php endif; ?>
             </nav>
         </header>
 
@@ -77,8 +80,8 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                         <?php enlacesUtilidadOlivar($explotacion); ?>
                     <?php endif; ?>
                 </span>
+                <?php if (count($misExplotaciones) > 0 && !$paginaTodosOlivares && esPlanPro()): ?>
                 <div class="barra-sesion-acciones">
-                    <?php if (count($misExplotaciones) > 0 && !$paginaTodosOlivares && esPlanPro()): ?>
                         <form method="post" class="formulario-inline">
                             <input type="hidden" name="accion" value="cambiar_explotacion">
                             <input type="hidden" name="redirigir" value="<?= esc($paginaActiva) ?>">
@@ -93,9 +96,8 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                                 </select>
                             </label>
                         </form>
-                    <?php endif; ?>
-                    <a href="<?= esc(url('logout')) ?>" class="enlace-accion">Salir</a>
                 </div>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
 
