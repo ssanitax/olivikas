@@ -106,7 +106,7 @@ cabeceraPagina(
         <label class="campo">
             <span>Plan de contabilidad</span>
             <select name="plan">
-                <option value="basico">Básico — año natural, todo conjunto, pagos a medias</option>
+                <option value="basico">Básico — año natural, conjunto, reparto por olivas, pagos a medias</option>
                 <option value="pro">Pro — por olivar, cosecha y % real</option>
             </select>
         </label>
@@ -157,7 +157,7 @@ cabeceraPagina(
             </table>
         </div>
         <p class="ayuda-estadistica" style="margin-top:1rem">
-            <strong>Básico:</strong> contabilidad por año calendario, sin elegir olivares ni repartos; pagos siempre a medias (50 %).
+            <strong>Básico:</strong> contabilidad por año calendario, todo conjunto, reparto siempre por olivas, pagos a medias (50 %); sin kg, litros ni comparativa por olivar.
             <strong>Pro:</strong> comportamiento actual (por olivar, cosecha, % en copropiedad).
         </p>
     <?php endif; ?>

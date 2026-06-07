@@ -2,12 +2,13 @@
 
 $usuarioId = (string) $_SESSION['usuario_id'];
 $soloMiParte = esVistaMiParte();
+$planBasico = esPlanBasico();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = $_POST['accion'] ?? '';
 
     try {
-        if ($accion === 'entrar_olivar' && !empty($_POST['explotacion_id'])) {
+        if ($accion === 'entrar_olivar' && !empty($_POST['explotacion_id']) && !$planBasico) {
             entrarOlivar((string) $_POST['explotacion_id']);
             redirigir(urlConVista('resumen'));
         }
@@ -29,9 +30,13 @@ $esAdmin = !empty($_SESSION['es_admin']);
 iniciarPagina('Olivares', 'olivares');
 cabeceraPagina(
     'Mis olivares',
-    'Kg por olivar en Cosechas; se venden juntos en Ventas (poco a poco si hace falta). Facturas comunes en su menú.',
+    $planBasico
+        ? 'Datos de referencia de tus olivares (superficie, olivas, catastro). La contabilidad va toda junta en el resumen.'
+        : 'Kg por olivar en Cosechas; se venden juntos en Ventas (poco a poco si hace falta). Facturas comunes en su menú.',
 );
-selectorVistaBalance('olivares');
+if (!$planBasico) {
+    selectorVistaBalance('olivares');
+}
 ?>
 
 <?php if (count($olivares) === 0): ?>
@@ -46,7 +51,9 @@ selectorVistaBalance('olivares');
 <?php else: ?>
     <section class="tarjeta">
         <h3 class="titulo-tarjeta">
-            <?= $soloMiParte ? 'Resumen — solo lo mío' : 'Resumen — total de mis olivares' ?>
+            <?= $planBasico
+                ? 'Resumen conjunto'
+                : ($soloMiParte ? 'Resumen — solo lo mío' : 'Resumen — total de mis olivares') ?>
         </h3>
         <div class="rejilla-estadisticas">
             <?php
@@ -54,12 +61,16 @@ selectorVistaBalance('olivares');
             tarjetaEstadistica(
                 'Beneficio neto',
                 formatearEuro($global['totalBeneficio']),
-                $soloMiParte ? 'Tu parte según % de cada olivar' : 'Suma real de todos tus olivares',
+                $planBasico
+                    ? ($soloMiParte ? 'Tu mitad (50 %)' : 'Total conjunto')
+                    : ($soloMiParte ? 'Tu parte según % de cada olivar' : 'Suma real de todos tus olivares'),
                 $tono,
             );
             tarjetaEstadistica('Ingresos', formatearEuro($global['totalIngresos']));
             tarjetaEstadistica('Gastos', formatearEuro($global['totalGastos']), null, 'negativo');
-            tarjetaEstadistica('Kg pendientes', formatearKg($global['kilosPendientesTotal']), null, 'tierra');
+            if (!$planBasico) {
+                tarjetaEstadistica('Kg pendientes', formatearKg($global['kilosPendientesTotal']), null, 'tierra');
+            }
             tarjetaEstadistica(
                 'Olivas',
                 formatearOlivas($global['totalOlivas']),
@@ -68,7 +79,7 @@ selectorVistaBalance('olivares');
             );
             ?>
         </div>
-        <?php if ($soloMiParte && $saldoPagos !== null): ?>
+        <?php if (!$planBasico && $soloMiParte && $saldoPagos !== null): ?>
             <p class="aviso aviso-saldo" style="margin-top:1rem">
                 Gastos: has pagado <?= esc(formatearEuro($saldoPagos['hasPagado'])) ?>,
                 te corresponde <?= esc(formatearEuro($saldoPagos['teCorrespondePagar'])) ?>.
@@ -81,6 +92,7 @@ selectorVistaBalance('olivares');
         <?php endif; ?>
     </section>
 
+    <?php if (!$planBasico): ?>
     <section class="tarjeta tarjeta-comparativa" style="margin-top:1.5rem">
         <h3 class="titulo-tarjeta">Comparativa por olivar</h3>
         <div class="tabla-contenedor tabla-contenedor-ancha">
@@ -92,7 +104,6 @@ selectorVistaBalance('olivares');
                         <th class="col-num">m²</th>
                         <th class="col-num">Olivas</th>
                         <th class="col-ref">Ref. cat.</th>
-                        <th class="col-importe">Valor cat.</th>
                         <th class="col-importe"><?= $soloMiParte ? 'Tu beneficio' : 'Beneficio total' ?></th>
                         <th class="col-num">Kg pend.</th>
                         <th class="col-accion">Mapa</th>
@@ -124,14 +135,6 @@ selectorVistaBalance('olivares');
                                     ? esc($olivar['referenciaCatastral'])
                                     : '—' ?>
                             </td>
-                            <td class="col-importe texto-tierra">
-                                <?php if (($olivar['valorCatastral'] ?? null) !== null): ?>
-                                    <span class="celda-importe"><?= esc(formatearEuro($olivar['valorCatastral'])) ?></span>
-                                    <small class="celda-anio"><?= (int) $olivar['anioValorCatastral'] ?></small>
-                                <?php else: ?>
-                                    —
-                                <?php endif; ?>
-                            </td>
                             <td class="col-importe <?= ($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio']) >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
                                 <?= esc(formatearEuro($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio'])) ?>
                             </td>
@@ -156,8 +159,9 @@ selectorVistaBalance('olivares');
             </table>
         </div>
     </section>
+    <?php endif; ?>
 
-    <h3 class="titulo-seccion-olivares">Acceso rápido</h3>
+    <h3 class="titulo-seccion-olivares"><?= $planBasico ? 'Tus olivares' : 'Acceso rápido' ?></h3>
     <div class="rejilla-olivares">
         <?php foreach ($olivares as $olivar): ?>
             <article class="tarjeta tarjeta-olivar<?= $olivar['activo'] ? ' olivar-activo' : '' ?>">
@@ -175,7 +179,7 @@ selectorVistaBalance('olivares');
                         <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-olivar-util" target="_blank" rel="noopener noreferrer">Ver cartografía</a>
                     </p>
                 <?php endif; ?>
-                <?php if ($olivar['compartido']): ?>
+                <?php if (!$planBasico && $olivar['compartido']): ?>
                     <p class="ayuda-estadistica">Compartido · tu parte <?= (int) $olivar['participacion'] ?> %</p>
                 <?php endif; ?>
                 <dl class="mini-resumen">
@@ -201,6 +205,7 @@ selectorVistaBalance('olivares');
                             <dd class="texto-tierra"><?= esc(formatearEuro($olivar['valorCatastral'])) ?></dd>
                         </div>
                     <?php endif; ?>
+                    <?php if (!$planBasico): ?>
                     <div>
                         <dt><?= $soloMiParte ? 'Tu beneficio' : 'Beneficio' ?></dt>
                         <dd class="<?= ($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio']) >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
@@ -211,12 +216,15 @@ selectorVistaBalance('olivares');
                         <dt>Kg pendientes</dt>
                         <dd class="texto-tierra"><?= esc(formatearKg($olivar['kilosPendientes'])) ?></dd>
                     </div>
+                    <?php endif; ?>
                 </dl>
+                <?php if (!$planBasico): ?>
                 <form method="post" action="<?= esc(urlConVista('olivares')) ?>">
                     <input type="hidden" name="accion" value="entrar_olivar">
                     <input type="hidden" name="explotacion_id" value="<?= esc($olivar['id']) ?>">
                     <button type="submit" class="boton boton-primario" style="width:100%">Entrar</button>
                 </form>
+                <?php endif; ?>
             </article>
         <?php endforeach; ?>
     </div>

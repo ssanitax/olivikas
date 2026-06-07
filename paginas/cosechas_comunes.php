@@ -112,7 +112,7 @@ iniciarPagina($planBasico ? 'Cosechas' : 'Cosechas conjuntas', 'cosechas_comunes
 cabeceraPagina(
     $planBasico ? 'Cosechas' : 'Cosechas conjuntas',
     $planBasico
-        ? 'Kg y aceite del conjunto (opcional). En plan básico los gastos van por año calendario, no por fecha de cierre.'
+        ? 'Registra el año de campaña del conjunto. Los importes se reparten siempre según el número de olivas de cada olivar.'
         : 'Misma campaña y misma fecha de cierre en varios olivares. Así gastos y subvenciones comunes caen en el mismo ejercicio en todos.',
 );
 ?>
@@ -173,6 +173,7 @@ cabeceraPagina(
             </fieldset>
             <?php endif; ?>
 
+            <?php if (!$planBasico): ?>
             <div class="rejilla-campos">
                 <label class="campo">
                     <span>Kilos totales (opcional)</span>
@@ -188,7 +189,6 @@ cabeceraPagina(
                 </label>
             </div>
 
-            <?php if (!$planBasico): ?>
             <label class="campo">
                 <span>Reparto de kg y litros entre olivares</span>
                 <select name="reparto">
@@ -222,9 +222,9 @@ cabeceraPagina(
     </section>
 
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta">Cosechas conjuntas registradas</h3>
+        <h3 class="titulo-tarjeta"><?= $planBasico ? 'Cosechas registradas' : 'Cosechas conjuntas registradas' ?></h3>
         <?php if (count($cosechasComunes) === 0): ?>
-            <p class="ayuda-estadistica">Aún no hay cosechas conjuntas.</p>
+            <p class="ayuda-estadistica"><?= $planBasico ? 'Aún no hay cosechas.' : 'Aún no hay cosechas conjuntas.' ?></p>
         <?php else: ?>
             <ul class="lista-registros">
                 <?php foreach ($cosechasComunes as $grupo): ?>
@@ -232,15 +232,20 @@ cabeceraPagina(
                         <div>
                             <strong style="font-size:1.25rem"><?= (int) $grupo['anio'] ?></strong>
                             <p class="ayuda-estadistica">
-                                cierre <?= esc(formatearFecha($grupo['fechaRegistro'])) ?>
-                                · reparto <?= esc(etiquetaRepartoCosechaComun($grupo['reparto'])) ?>
+                                <?php if ($planBasico): ?>
+                                    <?= esc(formatearFecha($grupo['fechaRegistro'])) ?>
+                                <?php else: ?>
+                                    cierre <?= esc(formatearFecha($grupo['fechaRegistro'])) ?>
+                                    · reparto <?= esc(etiquetaRepartoCosechaComun($grupo['reparto'])) ?>
+                                <?php endif; ?>
                             </p>
-                            <?php if (($grupo['kilosTotal'] ?? null) !== null): ?>
+                            <?php if (!$planBasico && ($grupo['kilosTotal'] ?? null) !== null): ?>
                                 <p class="ayuda-estadistica"><?= esc(formatearKg((float) $grupo['kilosTotal'])) ?> en total</p>
                             <?php endif; ?>
-                            <?php if (($grupo['litrosAceiteTotal'] ?? null) !== null): ?>
+                            <?php if (!$planBasico && ($grupo['litrosAceiteTotal'] ?? null) !== null): ?>
                                 <p class="ayuda-estadistica"><?= esc(formatearLitros((float) $grupo['litrosAceiteTotal'])) ?> de aceite en total</p>
                             <?php endif; ?>
+                            <?php if (!$planBasico): ?>
                             <p class="ayuda-estadistica">
                                 <?php
                                 $detalle = [];
@@ -256,6 +261,7 @@ cabeceraPagina(
                                 echo esc(implode(' · ', $detalle));
                                 ?>
                             </p>
+                            <?php endif; ?>
                         </div>
                         <div>
                             <a href="<?= esc(url('cosechas_comunes', ['editar' => $grupo['id']])) ?>" class="enlace-accion">Editar</a>

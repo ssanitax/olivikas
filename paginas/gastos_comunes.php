@@ -117,7 +117,7 @@ iniciarPagina($planBasico ? 'Gastos' : 'Facturas comunes', 'gastos_comunes');
 cabeceraPagina(
     $planBasico ? 'Gastos' : 'Facturas comunes',
     $planBasico
-        ? 'Todo el conjunto de olivares. Cuentan en el año de la fecha de pago; entre socios se asume que cada uno paga lo suyo (50 %).'
+        ? 'Todo el conjunto de olivares. Cuentan en el año de la fecha de pago; reparto automático por olivas; pagos a medias (50 %).'
         : 'Lo que os cobran junto (una factura) se registra aquí. Los kg van por olivar en Cosechas; las ventas conjuntas (también a trozos) en Ventas.',
 );
 ?>
@@ -262,9 +262,9 @@ cabeceraPagina(
     </section>
 
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta">Facturas registradas</h3>
+        <h3 class="titulo-tarjeta"><?= $planBasico ? 'Gastos registrados' : 'Facturas registradas' ?></h3>
         <?php if (count($gastosComunes) === 0): ?>
-            <p class="ayuda-estadistica">Aún no hay facturas comunes.</p>
+            <p class="ayuda-estadistica"><?= $planBasico ? 'Aún no hay gastos.' : 'Aún no hay facturas comunes.' ?></p>
         <?php else: ?>
             <ul class="lista-registros">
                 <?php foreach ($gastosComunes as $gasto): ?>
@@ -273,14 +273,17 @@ cabeceraPagina(
                             <strong><?= esc($gasto['descripcion']) ?></strong>
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($gasto['fecha'])) ?> ·
-                                <?= esc(formatearEuro((float) $gasto['importe'])) ?> total ·
-                                reparto <?= esc(etiquetaRepartoGastoComun((string) ($gasto['reparto'] ?? 'kilos'))) ?>
-                                <?php
-                                $etiquetaPago = etiquetaPagoGasto($gasto);
-                                if ($etiquetaPago !== null): ?>
-                                    · Pagado: <?= esc($etiquetaPago) ?>
+                                <?= esc(formatearEuro((float) $gasto['importe'])) ?>
+                                <?php if (!$planBasico): ?>
+                                    total · reparto <?= esc(etiquetaRepartoGastoComun((string) ($gasto['reparto'] ?? 'kilos'))) ?>
+                                    <?php
+                                    $etiquetaPago = etiquetaPagoGasto($gasto);
+                                    if ($etiquetaPago !== null): ?>
+                                        · Pagado: <?= esc($etiquetaPago) ?>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </p>
+                            <?php if (!$planBasico): ?>
                             <p class="ayuda-estadistica">
                                 Olivares:
                                 <?php
@@ -291,6 +294,7 @@ cabeceraPagina(
                                 echo esc(implode(', ', $nombres));
                                 ?>
                             </p>
+                            <?php endif; ?>
                             <?php if (!empty($gasto['archivoPdf'])) {
                                 enlacePdfGasto((string) $gasto['id'], (string) $gasto['archivoPdf']);
                             } ?>

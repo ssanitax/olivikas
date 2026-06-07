@@ -16,7 +16,7 @@ if ($planBasico) {
         'totalBeneficio' => $beneficio,
         'totalIngresos' => $ingresos,
         'totalGastos' => $gastos,
-        'kilosPendientesTotal' => $global['kilosPendientesTotal'],
+        'kilosPendientesTotal' => 0.0,
         'kilosLiquidadosTotal' => 0.0,
     ];
     $almacen = ['liquidaciones' => [], 'gastos' => [], 'cosechas' => []];
@@ -71,11 +71,6 @@ cabeceraPagina(
         <?php if (!empty($olivarActivo['referencia_catastral'])): ?>
             · Ref. cat. <code class="ref-catastral"><?= esc($olivarActivo['referencia_catastral']) ?></code>
         <?php endif; ?>
-        <?php if ($ultimoCatastro !== null): ?>
-            · Valor cat. <?= (int) $ultimoCatastro['anio'] ?> (100 %):
-            <?= esc(formatearEuro((float) $ultimoCatastro['valor'])) ?>
-            (<a href="<?= esc(url('catastro')) ?>">ver histórico</a>)
-        <?php endif; ?>
     <?php endif; ?>
 </p>
 <?php endif; ?>
@@ -85,7 +80,9 @@ cabeceraPagina(
     <?php tarjetaEstadistica('Beneficio', formatearEuro($beneficio), 'Ingresos − gastos', $tonoBeneficio); ?>
     <?php tarjetaEstadistica('Ingresos', formatearEuro($ingresos), 'Ventas + subvenciones'); ?>
     <?php tarjetaEstadistica('Gastos', formatearEuro($gastos), null, 'negativo'); ?>
-    <?php tarjetaEstadistica('Kilos pendientes', formatearKg($resumen['kilosPendientesTotal']), formatearKg($resumen['kilosLiquidadosTotal']) . ' vendidos', 'tierra'); ?>
+    <?php if (!$planBasico): ?>
+        <?php tarjetaEstadistica('Kilos pendientes', formatearKg($resumen['kilosPendientesTotal']), formatearKg($resumen['kilosLiquidadosTotal']) . ' vendidos', 'tierra'); ?>
+    <?php endif; ?>
 </div>
 
 <?php if (!$planBasico && $participacionOlivar < 100 && !$soloMiParte): ?>
@@ -129,7 +126,7 @@ cabeceraPagina(
                 <thead>
                     <tr>
                         <th>Ejercicio</th><th>Cosecha</th><th>Aceite</th><th>Cierre</th><th>Liquidado</th><th>Pendiente</th>
-                        <th>Valor cat. (100 %)</th><th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Beneficio</th>
+                        <th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Beneficio</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -158,9 +155,6 @@ cabeceraPagina(
                             </td>
                             <td><?= $fila['kilosLiquidados'] > 0 ? esc(formatearKg($fila['kilosLiquidados'])) : '—' ?></td>
                             <td class="texto-tierra"><?= $fila['kilosPendientes'] > 0 ? esc(formatearKg($fila['kilosPendientes'])) : '—' ?></td>
-                            <td class="texto-tierra">
-                                <?= $fila['valorCatastral'] !== null ? esc(formatearEuro($fila['valorCatastral'])) : '—' ?>
-                            </td>
                             <td><?= $ventas > 0 ? esc(formatearEuro($ventas)) : '—' ?></td>
                             <td class="importe-positivo"><?= $subv > 0 ? esc(formatearEuro($subv)) : '—' ?></td>
                             <td class="importe-negativo"><?= esc(formatearEuro($gas)) ?></td>
@@ -209,8 +203,11 @@ cabeceraPagina(
             <table class="tabla">
                 <thead>
                     <tr>
-                        <th>Ejercicio</th><th>Cosecha</th><th>Aceite</th><th>Liquidado</th><th>Pendiente</th>
-                        <th>Valor cat. (100 %)</th><th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Beneficio</th>
+                        <th>Ejercicio</th>
+                        <?php if (!$planBasico): ?>
+                            <th>Cosecha</th><th>Aceite</th><th>Liquidado</th><th>Pendiente</th>
+                        <?php endif; ?>
+                        <th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Beneficio</th>
                         <?php if (!$planBasico && $resumenGlobalPorAnio['numOlivares'] > 1): ?>
                             <?php foreach ($resumenGlobalPorAnio['olivares'] as $olivar): ?>
                                 <th class="texto-tierra"><?= esc($olivar['nombre']) ?></th>
@@ -227,7 +224,13 @@ cabeceraPagina(
                         }
                         ?>
                         <tr>
-                            <td><strong><?= (int) $fila['anio'] ?></strong></td>
+                            <td>
+                                <strong><?= (int) $fila['anio'] ?></strong>
+                                <?php if (!$planBasico && $fila['numOlivares'] < $resumenGlobalPorAnio['numOlivares']): ?>
+                                    <br><small class="texto-tierra"><?= (int) $fila['numOlivares'] ?> de <?= (int) $resumenGlobalPorAnio['numOlivares'] ?> olivares</small>
+                                <?php endif; ?>
+                            </td>
+                            <?php if (!$planBasico): ?>
                             <td><?= $fila['kilosCosecha'] > 0 ? esc(formatearKg($fila['kilosCosecha'])) : '—' ?></td>
                             <td class="texto-tierra">
                                 <?php if (($fila['litrosAceite'] ?? null) !== null): ?>
@@ -241,12 +244,7 @@ cabeceraPagina(
                             </td>
                             <td><?= $fila['kilosLiquidados'] > 0 ? esc(formatearKg($fila['kilosLiquidados'])) : '—' ?></td>
                             <td class="texto-tierra"><?= $fila['kilosPendientes'] > 0 ? esc(formatearKg($fila['kilosPendientes'])) : '—' ?></td>
-                            <td class="texto-tierra">
-                                <?= $fila['valorCatastral'] !== null ? esc(formatearEuro($fila['valorCatastral'])) : '—' ?>
-                                <?php if ($fila['numOlivares'] < $resumenGlobalPorAnio['numOlivares']): ?>
-                                    <br><small><?= (int) $fila['numOlivares'] ?> de <?= (int) $resumenGlobalPorAnio['numOlivares'] ?> olivares</small>
-                                <?php endif; ?>
-                            </td>
+                            <?php endif; ?>
                             <td><?= $fila['ingresosVentas'] > 0 ? esc(formatearEuro($fila['ingresosVentas'])) : '—' ?></td>
                             <td class="importe-positivo"><?= $fila['subvenciones'] > 0 ? esc(formatearEuro($fila['subvenciones'])) : '—' ?></td>
                             <td class="importe-negativo"><?= esc(formatearEuro($fila['gastos'])) ?></td>

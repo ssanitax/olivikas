@@ -103,7 +103,7 @@ iniciarPagina($planBasico ? 'Subvenciones' : 'Subvenciones comunes', 'subvencion
 cabeceraPagina(
     $planBasico ? 'Subvenciones' : 'Subvenciones comunes',
     $planBasico
-        ? 'Ayudas del conjunto. Cuentan en el año de la fecha de cobro.'
+        ? 'Ayudas del conjunto. Cuentan en el año de la fecha de cobro; reparto automático por olivas.'
         : 'Ayudas que os dan para varios olivares a la vez. El importe se reparte entre ellos según el número de olivas de cada uno (regla de tres).',
 );
 ?>
@@ -211,9 +211,12 @@ cabeceraPagina(
                             <strong><?= esc($subvencion['descripcion']) ?></strong>
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($subvencion['fecha'])) ?> ·
-                                <?= esc(formatearEuro((float) $subvencion['importe'])) ?> total ·
-                                reparto por olivas
+                                <?= esc(formatearEuro((float) $subvencion['importe'])) ?>
+                                <?php if (!$planBasico): ?>
+                                    total · reparto por olivas
+                                <?php endif; ?>
                             </p>
+                            <?php if (!$planBasico): ?>
                             <p class="ayuda-estadistica">
                                 Olivares:
                                 <?php
@@ -236,6 +239,7 @@ cabeceraPagina(
                                 echo esc(implode(' · ', $detalle));
                                 ?>
                             </p>
+                            <?php endif; ?>
                             <?php if (!empty($subvencion['archivoPdf'])) {
                                 enlacePdfSubvencion((string) $subvencion['id'], (string) $subvencion['archivoPdf']);
                             } ?>
