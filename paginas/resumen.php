@@ -83,13 +83,13 @@ cabeceraPagina(
 <?php selectorVistaBalance('resumen'); ?>
 
 <div class="rejilla-estadisticas">
-    <?php tarjetaEstadistica('Ventas', formatearEuro($ventas), 'Lo cobrado por la aceituna o el aceite', 'positivo'); ?>
+    <?php tarjetaEstadistica('Liquidaciones', formatearEuro($ventas), 'Lo cobrado por la aceituna o el aceite', 'positivo'); ?>
     <?php tarjetaEstadistica('Subvenciones', formatearEuro($subvenciones), 'Ayudas recibidas', 'positivo'); ?>
     <?php tarjetaEstadistica('Gastos', formatearEuro($gastos), null, 'negativo'); ?>
-    <?php tarjetaEstadistica('Ingresos totales', formatearEuro($ingresos), 'Ventas + subvenciones', 'positivo'); ?>
+    <?php tarjetaEstadistica('Ingresos totales', formatearEuro($ingresos), 'Liquidaciones + subvenciones', 'positivo'); ?>
     <?php tarjetaEstadistica('Ganancias', formatearEuro($ganancias), 'Ingresos totales − gastos', $tonoGanancias); ?>
     <?php if (!$planBasico): ?>
-        <?php tarjetaEstadistica('Kilos pendientes', formatearKg($resumen['kilosPendientesTotal']), formatearKg($resumen['kilosLiquidadosTotal']) . ' vendidos', 'tierra'); ?>
+        <?php tarjetaEstadistica('Kilos pendientes', formatearKg($resumen['kilosPendientesTotal']), formatearKg($resumen['kilosLiquidadosTotal']) . ' liquidados', 'tierra'); ?>
     <?php endif; ?>
 </div>
 
@@ -126,7 +126,7 @@ cabeceraPagina(
     <?php if (count($resumen['porAnio']) === 0): ?>
         <div class="vacio">
             <p><strong>Aún no hay datos</strong></p>
-            <p>Empieza con <a href="<?= esc(urlConVista('cosechas')) ?>">cosecha</a>, <a href="<?= esc(urlConVista('gastos')) ?>">gastos</a>, <a href="<?= esc(urlConVista('subvenciones')) ?>">subvenciones</a> o <a href="<?= esc(url('liquidaciones_comunes')) ?>">venta</a>.</p>
+            <p>Empieza con <a href="<?= esc(urlConVista('cosechas')) ?>">cosecha</a>, <a href="<?= esc(urlConVista('gastos')) ?>">gastos</a>, <a href="<?= esc(urlConVista('subvenciones')) ?>">subvenciones</a> o <a href="<?= esc(url('liquidaciones_comunes')) ?>">liquidación</a>.</p>
         </div>
     <?php else: ?>
         <div class="tabla-contenedor">
@@ -134,7 +134,7 @@ cabeceraPagina(
                 <thead>
                     <tr>
                         <th>Ejercicio</th><th>Cosecha</th><th>Aceite</th><th>Cierre</th><th>Liquidado</th><th>Pendiente</th>
-                        <th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Ganancias</th>
+                        <th>Liquidaciones</th><th>Subvenc.</th><th>Gastos</th><th>Ganancias</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -186,7 +186,7 @@ cabeceraPagina(
         </div>
         <div class="vacio">
             <p><strong>Aún no hay datos</strong></p>
-            <p>Empieza con <a href="<?= esc(url('liquidaciones_comunes')) ?>">venta</a>, <a href="<?= esc(url('gastos_comunes')) ?>">gastos</a> o <a href="<?= esc(url('subvenciones_comunes')) ?>">subvenciones</a>.</p>
+            <p>Empieza con <a href="<?= esc(url('liquidaciones_comunes')) ?>">liquidación</a>, <a href="<?= esc(url('gastos_comunes')) ?>">gastos</a> o <a href="<?= esc(url('subvenciones_comunes')) ?>">subvenciones</a>.</p>
         </div>
     </section>
 <?php endif; ?>
@@ -215,7 +215,7 @@ cabeceraPagina(
                         <?php if (!$planBasico): ?>
                             <th>Cosecha</th><th>Aceite</th><th>Liquidado</th><th>Pendiente</th>
                         <?php endif; ?>
-                        <th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Ganancias</th>
+                        <th>Liquidaciones</th><th>Subvenc.</th><th>Gastos</th><th>Ganancias</th>
                         <?php if (!$planBasico && $resumenGlobalPorAnio['numOlivares'] > 1): ?>
                             <?php foreach ($resumenGlobalPorAnio['olivares'] as $olivar): ?>
                                 <th class="texto-tierra"><?= esc($olivar['nombre']) ?></th>

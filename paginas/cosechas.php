@@ -80,7 +80,7 @@ cabeceraPagina(
 selectorVistaBalance('cosechas');
 ?>
 <p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1rem">
-    <a href="<?= esc(url('cosechas_comunes')) ?>">Cosechas conjuntas</a> — misma fecha de cierre en varios olivares a la vez (recomendado si compartís ventas y gastos comunes).
+    <a href="<?= esc(url('cosechas_comunes')) ?>">Cosechas conjuntas</a> — misma fecha de cierre en varios olivares a la vez (recomendado si compartís liquidaciones y gastos comunes).
 </p>
 
 <div class="rejilla-dos-columnas">

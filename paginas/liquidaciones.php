@@ -10,16 +10,16 @@ foreach ($liquidaciones as $l) {
 }
 $totalIngresos = importeSegunVista($totalIngresos, $participacionOlivar);
 
-iniciarPagina('Ventas en este olivar', 'liquidaciones');
+iniciarPagina('Liquidaciones en este olivar', 'liquidaciones');
 cabeceraPagina(
-    'Ventas en este olivar',
-    'Tu parte de las ventas conjuntas. Para registrar una venta nueva (200 kg hoy, más después…), usa Ventas en el menú.',
+    'Liquidaciones en este olivar',
+    'Tu parte de las liquidaciones conjuntas. Para registrar una liquidación nueva (200 kg hoy, más después…), usa Liquidaciones en el menú.',
 );
 selectorVistaBalance('liquidaciones');
 ?>
 
 <p class="aviso" style="margin-bottom:1rem">
-    <a href="<?= esc(url('liquidaciones_comunes')) ?>">→ Registrar venta conjunta</a>
+    <a href="<?= esc(url('liquidaciones_comunes')) ?>">→ Registrar liquidación conjunta</a>
     (puedes liquidar poco a poco hasta agotar los kg del ejercicio).
 </p>
 
@@ -30,7 +30,7 @@ selectorVistaBalance('liquidaciones');
     </div>
 
     <?php if (count($liquidaciones) === 0): ?>
-        <p class="ayuda-estadistica">Aún no hay ventas que afecten a este olivar.</p>
+        <p class="ayuda-estadistica">Aún no hay liquidaciones que afecten a este olivar.</p>
     <?php else: ?>
         <ul class="lista-registros">
             <?php foreach ($liquidaciones as $liquidacion):
@@ -50,12 +50,12 @@ selectorVistaBalance('liquidaciones');
                             <?php endif; ?>
                         </strong>
                         <?php if ($esParte): ?>
-                            <span class="ayuda-estadistica"> · venta conjunta ej. <?= (int) ($liquidacion['anio'] ?? 0) ?></span>
+                            <span class="ayuda-estadistica"> · liquidación conjunta ej. <?= (int) ($liquidacion['anio'] ?? 0) ?></span>
                         <?php endif; ?>
                         <p class="ayuda-estadistica">
                             <?= esc(formatearFecha($liquidacion['fecha'])) ?>
                             <?php if ($esParte && !empty($liquidacion['kilosTotalesComun'])): ?>
-                                · venta total <?= esc(formatearKg((float) $liquidacion['kilosTotalesComun'])) ?>
+                                · liquidación total <?= esc(formatearKg((float) $liquidacion['kilosTotalesComun'])) ?>
                             <?php endif; ?>
                         </p>
                         <?php if (!empty($liquidacion['notas'])): ?>
@@ -66,7 +66,7 @@ selectorVistaBalance('liquidaciones');
                         <span class="importe-positivo"><?= esc(formatearEuro($importe)) ?></span>
                         <?php if ($esParte): ?>
                             <div>
-                                <a href="<?= esc(url('liquidaciones_comunes', ['editar' => $liquidacion['liquidacionComunId']])) ?>" class="enlace-accion">Editar venta</a>
+                                <a href="<?= esc(url('liquidaciones_comunes', ['editar' => $liquidacion['liquidacionComunId']])) ?>" class="enlace-accion">Editar liquidación</a>
                             </div>
                         <?php endif; ?>
                     </div>

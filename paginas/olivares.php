@@ -32,7 +32,7 @@ cabeceraPagina(
     'Mis olivares',
     $planBasico
         ? 'Datos de referencia de tus olivares (superficie, olivas, catastro). La contabilidad va toda junta en el resumen.'
-        : 'Kg por olivar en Cosechas; se venden juntos en Ventas (poco a poco si hace falta). Facturas comunes en su menú.',
+        : 'Kg por olivar en Cosechas; se liquidan juntos en Liquidaciones (poco a poco si hace falta). Facturas comunes en su menú.',
 );
 if (!$planBasico) {
     selectorVistaBalance('olivares');

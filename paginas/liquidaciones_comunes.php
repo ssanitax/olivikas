@@ -6,8 +6,8 @@ $planBasico = esPlanBasico();
 $ejercicios = ejerciciosFormularioUsuario($usuarioId);
 
 if (count($misOlivares) === 0) {
-    iniciarPagina('Ventas', 'liquidaciones_comunes');
-    cabeceraPagina('Ventas', 'Registra las ventas de aceituna o aceite.');
+    iniciarPagina('Liquidaciones', 'liquidaciones_comunes');
+    cabeceraPagina('Liquidaciones', 'Registra las liquidaciones de aceituna o aceite.');
     ?>
     <section class="tarjeta vacio">
         <p><strong>Aún no tienes olivares asignados</strong></p>
@@ -26,14 +26,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!borrarLiquidacionComun((string) ($_POST['id'] ?? ''), $usuarioId)) {
                 throw new RuntimeException('No se pudo borrar.');
             }
-            ponerMensaje('ok', 'Venta borrada.');
+            ponerMensaje('ok', 'Liquidación borrada.');
             redirigir(url('liquidaciones_comunes'));
         }
 
         $fecha = (string) ($_POST['fecha'] ?? '');
         $notas = trim((string) ($_POST['notas'] ?? ''));
         if ($fecha === '') {
-            throw new RuntimeException('La fecha de venta es obligatoria.');
+            throw new RuntimeException('La fecha de liquidación es obligatoria.');
         }
 
         if ($planBasico) {
@@ -81,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         guardarLiquidacionComun($registro, $usuarioId);
-        ponerMensaje('ok', !empty($registro['id']) ? 'Venta actualizada.' : 'Venta registrada.');
+        ponerMensaje('ok', !empty($registro['id']) ? 'Liquidación actualizada.' : 'Liquidación registrada.');
         redirigir(url('liquidaciones_comunes'));
     } catch (Throwable $e) {
         ponerMensaje('error', $e->getMessage());
@@ -168,9 +168,9 @@ foreach ($ventas as $v) {
     $totalIngresos += ingresoDeLiquidacion($v);
 }
 
-iniciarPagina('Ventas', 'liquidaciones_comunes');
+iniciarPagina('Liquidaciones', 'liquidaciones_comunes');
 cabeceraPagina(
-    'Ventas',
+    'Liquidaciones',
     $planBasico
         ? 'Ingresos del conjunto por año calendario. El reparto interno es siempre según olivas de cada olivar.'
         : 'Registra lo que os pagan por la aceituna o el aceite. El importe se reparte entre olivares (por olivas, kg o partes iguales).',
@@ -179,14 +179,14 @@ cabeceraPagina(
 
 <?php if (!$planBasico && count($ejercicios) === 0): ?>
     <section class="tarjeta vacio">
-        <p>Primero registra las <strong>cosechas</strong> (kg por olivar o <a href="<?= esc(url('cosechas_comunes')) ?>">cosecha conjunta</a>) antes de vender.</p>
+        <p>Primero registra las <strong>cosechas</strong> (kg por olivar o <a href="<?= esc(url('cosechas_comunes')) ?>">cosecha conjunta</a>) antes de registrar liquidaciones.</p>
         <p><a href="<?= esc(url('olivares')) ?>">Ir a mis olivares</a></p>
     </section>
 <?php else: ?>
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar venta' : 'Nueva venta' ?></h3>
+        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar liquidación' : 'Nueva liquidación' ?></h3>
         <form method="post" action="<?= esc(url('liquidaciones_comunes')) ?>">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
@@ -203,7 +203,7 @@ cabeceraPagina(
             <input type="hidden" name="modo_precio" value="total">
 
             <label class="campo">
-                <span>Fecha de venta</span>
+                <span>Fecha de liquidación</span>
                 <input type="date" name="fecha" required value="<?= esc($formulario['fecha']) ?>">
             </label>
             <small class="ayuda-estadistica">El ingreso se contabiliza en el año de esta fecha. El reparto entre socios es siempre por número de olivas.</small>
@@ -225,9 +225,9 @@ cabeceraPagina(
             </label>
 
             <fieldset class="campo bloque-checkboxes">
-                <legend class="bloque-checkboxes-titulo">Olivares que se venden juntos</legend>
+                <legend class="bloque-checkboxes-titulo">Olivares que se liquidan juntos</legend>
                 <p class="bloque-checkboxes-ayuda">
-                    Marca los olivares que entran en esta venta conjunta.
+                    Marca los olivares que entran en esta liquidación conjunta.
                 </p>
                 <div class="tabla-checkboxes tabla-checkboxes--tres">
                     <div class="tabla-checkboxes-cabecera" aria-hidden="true">
@@ -270,7 +270,7 @@ cabeceraPagina(
             </label>
 
             <label class="campo">
-                <span>Kilos de esta venta (opcional)</span>
+                <span>Kilos de esta liquidación (opcional)</span>
                 <input type="text" name="kilos" inputmode="decimal"
                     value="<?= esc($formulario['kilos']) ?>"
                     placeholder="Ej. 200">
@@ -279,14 +279,14 @@ cabeceraPagina(
             <p class="ayuda-estadistica">
                 Pool <?= (int) $anioForm ?>:
                 <strong><?= esc(formatearKg($kilosPool)) ?></strong> en cosecha ·
-                <span class="importe-positivo"><?= esc(formatearKg($kilosVendidos)) ?> vendidos</span> ·
+                <span class="importe-positivo"><?= esc(formatearKg($kilosVendidos)) ?> liquidados</span> ·
                 <span class="texto-tierra"><?= esc(formatearKg($kilosDisponibles)) ?> disponibles</span>
             </p>
             <small class="ayuda-estadistica">Si indicas kilos, se descuentan del pool conjunto del ejercicio.</small>
             <?php endif; ?>
 
             <fieldset class="campo">
-                <legend class="bloque-checkboxes-titulo">Precio de la venta</legend>
+                <legend class="bloque-checkboxes-titulo">Precio de la liquidación</legend>
                 <p class="bloque-checkboxes-ayuda">Indica el precio por kg o el dinero total que os han pagado.</p>
                 <label class="fila-radio">
                     <input type="radio" name="modo_precio" value="kg"
@@ -298,7 +298,7 @@ cabeceraPagina(
                     <input type="radio" name="modo_precio" value="total"
                         <?= $formulario['modoPrecio'] === 'total' ? 'checked' : '' ?>
                         data-modo-precio="total">
-                    Importe total de la venta
+                    Importe total de la liquidación
                 </label>
             </fieldset>
 
@@ -320,7 +320,7 @@ cabeceraPagina(
 
             <?php if ($importePreview !== null): ?>
                 <p class="preview-ingreso">
-                    Ingreso de esta venta: <strong><?= esc(formatearEuro($importePreview)) ?></strong>
+                    Ingreso de esta liquidación: <strong><?= esc(formatearEuro($importePreview)) ?></strong>
                     <?php if ($precioPreview !== null): ?>
                         · <?= esc(formatearEuro($precioPreview)) ?>/kg
                     <?php endif; ?>
@@ -328,7 +328,7 @@ cabeceraPagina(
             <?php endif; ?>
 
             <label class="campo">
-                <span>Fecha de venta</span>
+                <span>Fecha de liquidación</span>
                 <input type="date" name="fecha" required value="<?= esc($formulario['fecha']) ?>">
             </label>
 
@@ -340,7 +340,7 @@ cabeceraPagina(
 
             <div class="fila-botones">
                 <button type="submit" class="boton boton-primario">
-                    <?= $editando ? 'Guardar cambios' : 'Registrar venta' ?>
+                    <?= $editando ? 'Guardar cambios' : 'Registrar liquidación' ?>
                 </button>
                 <?php if ($editando): ?>
                     <a href="<?= esc(url('liquidaciones_comunes')) ?>" class="boton boton-secundario">Cancelar</a>
@@ -351,12 +351,12 @@ cabeceraPagina(
 
     <section class="tarjeta">
         <div class="cabecera-tarjeta">
-            <h3 class="titulo-tarjeta">Historial de ventas</h3>
+            <h3 class="titulo-tarjeta">Historial de liquidaciones</h3>
             <span class="importe-positivo">Total: <?= esc(formatearEuro($totalIngresos)) ?></span>
         </div>
 
         <?php if (count($ventas) === 0): ?>
-            <p class="ayuda-estadistica">Aún no hay ventas registradas.</p>
+            <p class="ayuda-estadistica">Aún no hay liquidaciones registradas.</p>
         <?php else: ?>
             <ul class="lista-registros">
                 <?php foreach ($ventas as $venta):
@@ -401,7 +401,7 @@ cabeceraPagina(
                         </div>
                         <div>
                             <a href="<?= esc(url('liquidaciones_comunes', ['editar' => $venta['id']])) ?>" class="enlace-accion">Editar</a>
-                            <form method="post" action="<?= esc(url('liquidaciones_comunes')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar esta venta?')">
+                            <form method="post" action="<?= esc(url('liquidaciones_comunes')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar esta liquidación?')">
                                 <input type="hidden" name="accion" value="borrar">
                                 <input type="hidden" name="id" value="<?= esc($venta['id']) ?>">
                                 <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>

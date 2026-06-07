@@ -2561,7 +2561,7 @@ function validarOlivaresParaVentaComun(string $usuarioId, array $olivarIds): voi
         throw new RuntimeException(
             esPlanBasico()
                 ? 'Necesitas al menos un olivar asignado.'
-                : 'Marca al menos un olivar en la venta.',
+                : 'Marca al menos un olivar en la liquidación.',
         );
     }
     foreach ($olivarIds as $olivarId) {
@@ -2824,7 +2824,7 @@ function guardarLiquidacionComun(array $liquidacion, string $usuarioId): void
         $disponibles = kilosDisponiblesVentaComun($anio, $liquidacion['olivarIds'], $excluir);
         if ($kilosVenta > $disponibles + 0.001) {
             throw new RuntimeException(sprintf(
-                'Solo quedan %s kg por vender en el ejercicio %d (venta conjunta).',
+                'Solo quedan %s kg por liquidar en el ejercicio %d (liquidación conjunta).',
                 number_format($disponibles, 0, ',', '.'),
                 $anio,
             ));
@@ -2835,7 +2835,7 @@ function guardarLiquidacionComun(array $liquidacion, string $usuarioId): void
     if (!empty($liquidacion['id'])) {
         $existente = buscarLiquidacionComun((string) $liquidacion['id'], $usuarioId);
         if ($existente === null) {
-            throw new RuntimeException('Venta conjunta no encontrada.');
+            throw new RuntimeException('Liquidación conjunta no encontrada.');
         }
         $bd->prepare(
             'UPDATE liquidaciones SET anio = ?, kilos = ?, precio_por_kilo = ?, importe_total = ?, fecha = ?, notas = ?, reparto = ?
@@ -3546,7 +3546,7 @@ function exigirPuedeBorrarCosechaOlivar(string $cosechaId, string $olivarId): vo
     );
     $stmt->execute([$cosechaId, $olivarId]);
     if ($stmt->fetch()) {
-        throw new RuntimeException('No se puede borrar: tiene ventas asociadas.');
+        throw new RuntimeException('No se puede borrar: tiene liquidaciones asociadas.');
     }
 
     $stmt = $bd->prepare(
@@ -3565,7 +3565,7 @@ function exigirPuedeBorrarCosechaOlivar(string $cosechaId, string $olivarId): vo
     );
     $stmt->execute([(int) $anio, $olivarId]);
     if ($stmt->fetch()) {
-        throw new RuntimeException('No se puede borrar: hay ventas conjuntas de ese ejercicio.');
+        throw new RuntimeException('No se puede borrar: hay liquidaciones conjuntas de ese ejercicio.');
     }
 }
 

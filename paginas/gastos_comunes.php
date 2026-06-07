@@ -118,7 +118,7 @@ cabeceraPagina(
     $planBasico ? 'Gastos' : 'Facturas comunes',
     $planBasico
         ? 'Todo el conjunto de olivares. Cuentan en el año de la fecha de pago; reparto automático por olivas; pagos a medias (50 %).'
-        : 'Lo que os cobran junto (una factura) se registra aquí. Los kg van por olivar en Cosechas; las ventas conjuntas (también a trozos) en Ventas.',
+        : 'Lo que os cobran junto (una factura) se registra aquí. Los kg van por olivar en Cosechas; las liquidaciones conjuntas (también a trozos) en Liquidaciones.',
 );
 ?>
 

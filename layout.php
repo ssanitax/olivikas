@@ -16,7 +16,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
             'olivares' => 'Olivares',
             'catastro' => 'Catastro',
             'gastos_comunes' => 'Gastos',
-            'liquidaciones_comunes' => 'Ventas',
+            'liquidaciones_comunes' => 'Liquidaciones',
             'subvenciones_comunes' => 'Subvenciones',
         ]
         : [
@@ -27,7 +27,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
             'gastos_comunes' => 'Facturas comunes',
             'cosechas_comunes' => 'Cosechas conj.',
             'cosechas' => 'Cosechas',
-            'liquidaciones_comunes' => 'Ventas',
+            'liquidaciones_comunes' => 'Liquidaciones',
             'subvenciones' => 'Subvenciones',
             'subvenciones_comunes' => 'Subv. comunes',
         ];
