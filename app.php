@@ -4,11 +4,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 
-if (PHP_SAPI !== 'cli' && realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === realpath(__FILE__)) {
-    http_response_code(403);
-    exit;
-}
-
 // --- utilidades.php ---
 
 function generarId(): string
@@ -567,7 +562,7 @@ function obtenerConexion(): PDO
         throw new RuntimeException(
             'No se pudo conectar a MySQL (base de datos «' . BD_NOMBRE . '»). '
             . 'Crea la base en phpMyAdmin o ejecuta sql/olivikas.sql. '
-            . 'Revisa config.local.php. Detalle: ' . $e->getMessage(),
+            . 'Detalle: ' . $e->getMessage(),
             0,
             $e,
         );

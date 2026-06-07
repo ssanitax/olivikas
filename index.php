@@ -5,11 +5,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/app.php';
 require_once __DIR__ . '/layout.php';
 
-exigirAccesoLocalSiConfigurado();
-enviarCabecerasSeguridad();
-
-define('OLIVIKAS_ENTRADA', true);
-
 $pagina = (string) ($_GET['p'] ?? 'olivares');
 $permitidas = [
     'olivares', 'resumen', 'catastro', 'gastos', 'gastos_comunes', 'gastos_pdf', 'subvenciones', 'subvenciones_comunes', 'subvenciones_pdf',
