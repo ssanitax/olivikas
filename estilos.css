@@ -22,6 +22,7 @@ body {
   color: var(--olive-900);
   min-height: 100vh;
   line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
 }
 
 .contenedor {
@@ -1054,4 +1055,316 @@ legend.bloque-checkboxes-titulo {
 
 .fila-parte-catastro {
   margin-bottom: 0.5rem;
+}
+
+/* ——— Móvil ——— */
+@media (max-width: 639px) {
+  .contenedor {
+    padding: 1rem 0.75rem 1.5rem;
+  }
+
+  .cabecera-sitio {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    margin: -1rem -0.75rem 1rem;
+    padding: 0.75rem 0.75rem 0.85rem;
+    background: linear-gradient(160deg, var(--olive-50) 0%, #faf8f4 55%, #f3efe6 100%);
+    border-bottom: 1px solid var(--olive-200);
+  }
+
+  .cabecera-sitio > div:first-child {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.65rem;
+  }
+
+  .marca {
+    font-size: 0.65rem;
+  }
+
+  .eslogan {
+    margin: 0;
+    font-size: 1.125rem;
+  }
+
+  .navegacion {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 0.4rem;
+    padding-bottom: 0.15rem;
+  }
+
+  .navegacion::-webkit-scrollbar {
+    display: none;
+  }
+
+  .enlace-nav {
+    flex-shrink: 0;
+    padding: 0.55rem 0.85rem;
+    font-size: 0.8125rem;
+    min-height: 2.5rem;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .barra-sesion {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+    padding: 0.65rem 0.85rem;
+    font-size: 0.8125rem;
+  }
+
+  .barra-sesion-acciones {
+    width: 100%;
+  }
+
+  .selector-olivar {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    gap: 0.25rem;
+  }
+
+  .selector-olivar select,
+  .formulario-inline select {
+    width: 100%;
+    min-height: 2.75rem;
+    font-size: 16px;
+  }
+
+  .cabecera-pagina {
+    margin-bottom: 1.25rem;
+  }
+
+  .titulo-pagina {
+    font-size: 1.5rem;
+  }
+
+  .descripcion-pagina {
+    font-size: 0.9375rem;
+  }
+
+  .selector-vista-balance {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    width: 100%;
+    margin-bottom: 1.25rem;
+  }
+
+  .selector-vista-balance a {
+    min-height: 2.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0.5rem 0.65rem;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+  }
+
+  .rejilla-estadisticas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .tarjeta-estadistica,
+  .tarjeta {
+    padding: 1rem;
+    border-radius: 0.85rem;
+  }
+
+  .valor-estadistica {
+    font-size: 1.25rem;
+  }
+
+  .rejilla-dos-columnas {
+    gap: 1.25rem;
+  }
+
+  .campo input,
+  .campo select,
+  .campo textarea {
+    font-size: 16px;
+    min-height: 2.75rem;
+  }
+
+  .campo textarea {
+    min-height: 5rem;
+  }
+
+  .boton {
+    min-height: 2.75rem;
+    padding: 0.65rem 1rem;
+    font-size: 0.9375rem;
+  }
+
+  .fila-botones {
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .fila-botones .boton {
+    width: 100%;
+    text-align: center;
+  }
+
+  .cabecera-tarjeta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+  }
+
+  .lista-registros li {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+    padding: 0.85rem 0;
+  }
+
+  .lista-registros li > div:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 1rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--olive-100);
+  }
+
+  .lista-registros .enlace-accion,
+  .lista-registros .enlace-borrar {
+    min-height: 2.5rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.35rem 0.25rem;
+    font-size: 0.875rem;
+  }
+
+  .bloque-checkboxes {
+    padding: 0.85rem;
+  }
+
+  .tabla-checkboxes-cabecera,
+  .fila-checkbox {
+    grid-template-columns: 3.25rem 1fr;
+    column-gap: 0.5rem;
+  }
+
+  .tabla-checkboxes--tres .tabla-checkboxes-cabecera,
+  .tabla-checkboxes--tres .fila-checkbox {
+    grid-template-columns: 3.25rem 1fr 4.25rem;
+  }
+
+  .tabla-checkboxes-cabecera {
+    font-size: 0.62rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  .fila-checkbox {
+    padding: 0.7rem 0.5rem;
+  }
+
+  .col-check input[type="checkbox"] {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+
+  .col-etiqueta {
+    font-size: 0.875rem;
+  }
+
+  .col-dato {
+    font-size: 0.8125rem;
+  }
+
+  .rejilla-olivares {
+    grid-template-columns: 1fr;
+  }
+
+  .nombre-olivar {
+    font-size: 1.125rem;
+    padding-right: 0;
+  }
+
+  .tarjeta-olivar .boton-primario {
+    width: 100%;
+  }
+
+  .titulo-seccion-olivares {
+    margin-top: 1.25rem;
+  }
+
+  .tabla-contenedor {
+    margin-left: -0.25rem;
+    margin-right: -0.25rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tabla {
+    font-size: 0.8125rem;
+  }
+
+  .aviso {
+    font-size: 0.875rem;
+  }
+
+  .fila-dato-olivar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fila-dato-olivar .boton {
+    width: 100%;
+  }
+
+  .fila-acciones-usuario {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fila-acciones-usuario .boton {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+@supports (padding: max(0px)) {
+  @media (max-width: 639px) {
+    .contenedor {
+      padding-left: max(0.75rem, env(safe-area-inset-left));
+      padding-right: max(0.75rem, env(safe-area-inset-right));
+      padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+    }
+
+    .cabecera-sitio {
+      padding-top: max(0.75rem, env(safe-area-inset-top));
+      padding-left: max(0.75rem, env(safe-area-inset-left));
+      padding-right: max(0.75rem, env(safe-area-inset-right));
+    }
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .enlace-nav:active,
+  .boton:active,
+  .selector-vista-balance a:active,
+  .fila-checkbox:active {
+    opacity: 0.85;
+  }
+
+  .enlace-accion,
+  .enlace-borrar {
+    padding: 0.35rem 0.15rem;
+  }
 }

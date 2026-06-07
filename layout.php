@@ -36,7 +36,8 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#434d2e">
     <title><?= esc($titulo) ?> — Olivikas</title>
     <link rel="stylesheet" href="estilos.css">
 </head>
@@ -457,7 +458,8 @@ function paginaAuth(string $titulo): void
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#434d2e">
     <title><?= esc($titulo) ?> — Olivikas</title>
     <link rel="stylesheet" href="estilos.css">
 </head>
