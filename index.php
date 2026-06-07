@@ -50,6 +50,9 @@ if ($pagina === 'olivares' || $pagina === 'catastro' || $pagina === 'gastos_comu
 }
 
 if (!empty($_SESSION['usuario_id']) && esPlanBasico()) {
+    if (in_array($pagina, paginasBloqueadasPlanBasico(), true)) {
+        redirigir(url('liquidaciones_comunes'));
+    }
     $equiv = equivalentePlanBasico($pagina);
     if ($equiv !== null) {
         redirigir(url($equiv));

@@ -186,7 +186,7 @@ cabeceraPagina(
         </div>
         <div class="vacio">
             <p><strong>Aún no hay datos</strong></p>
-            <p>Empieza con <a href="<?= esc(url('cosechas_comunes')) ?>">cosecha</a>, <a href="<?= esc(url('gastos_comunes')) ?>">gastos</a>, <a href="<?= esc(url('subvenciones_comunes')) ?>">subvenciones</a> o <a href="<?= esc(url('liquidaciones_comunes')) ?>">venta</a>.</p>
+            <p>Empieza con <a href="<?= esc(url('liquidaciones_comunes')) ?>">venta</a>, <a href="<?= esc(url('gastos_comunes')) ?>">gastos</a> o <a href="<?= esc(url('subvenciones_comunes')) ?>">subvenciones</a>.</p>
         </div>
     </section>
 <?php endif; ?>

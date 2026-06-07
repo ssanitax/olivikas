@@ -108,10 +108,15 @@ function equivalentePlanBasico(string $paginaPro): ?string
     return match ($paginaPro) {
         'gastos' => 'gastos_comunes',
         'subvenciones' => 'subvenciones_comunes',
-        'cosechas' => 'cosechas_comunes',
         'liquidaciones' => 'liquidaciones_comunes',
         default => null,
     };
+}
+
+/** @return list<string> */
+function paginasBloqueadasPlanBasico(): array
+{
+    return ['cosechas', 'cosechas_comunes'];
 }
 
 function normalizarRepartoCosechaComun(string $reparto): string
@@ -2768,9 +2773,6 @@ function ejerciciosFormularioUsuario(string $usuarioId): array
         }
         foreach (liquidacionesComunesVisiblesParaUsuario($usuarioId) as $venta) {
             $anios[anioContableDeVentaComun($venta)] = true;
-        }
-        foreach (cosechasComunesVisiblesParaUsuario($usuarioId) as $cosecha) {
-            $anios[(int) $cosecha['anio']] = true;
         }
     } else {
         foreach (ejerciciosConCosechaParaUsuario($usuarioId) as $anio) {
