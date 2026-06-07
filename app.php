@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 
+if (PHP_SAPI !== 'cli' && realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === realpath(__FILE__)) {
+    http_response_code(403);
+    exit;
+}
+
 // --- utilidades.php ---
 
 function generarId(): string
@@ -1147,20 +1152,76 @@ function parteCorrespondiente(float $importe, ?float $participacion = null): flo
     return $importe * ($p / 100);
 }
 
+function passwordUsuarioValido(string $password, string $almacenado): bool
+{
+    if ($almacenado !== '' && str_starts_with($almacenado, '$')) {
+        return password_verify($password, $almacenado);
+    }
+
+    return hash_equals($almacenado, $password);
+}
+
+function guardarPasswordUsuario(string $usuarioId, string $passwordPlano): void
+{
+    $hash = password_hash($passwordPlano, PASSWORD_DEFAULT);
+    $bd = obtenerConexion();
+    $bd->prepare('UPDATE usuarios SET password = ? WHERE id = ?')->execute([$hash, $usuarioId]);
+}
+
+function loginEstaBloqueado(): bool
+{
+    return time() < (int) ($_SESSION['login_bloqueo_hasta'] ?? 0);
+}
+
+function segundosRestantesBloqueoLogin(): int
+{
+    return max(0, (int) ($_SESSION['login_bloqueo_hasta'] ?? 0) - time());
+}
+
+function registrarFalloLogin(): void
+{
+    $fallos = (int) ($_SESSION['login_fallos'] ?? 0) + 1;
+    $_SESSION['login_fallos'] = $fallos;
+    if ($fallos >= 5) {
+        $_SESSION['login_bloqueo_hasta'] = time() + 300;
+    }
+}
+
+function limpiarFallosLogin(): void
+{
+    unset($_SESSION['login_fallos'], $_SESSION['login_bloqueo_hasta']);
+}
+
 function iniciarSesion(string $usuarioLogin, string $password): bool
 {
+    if (loginEstaBloqueado()) {
+        return false;
+    }
+
     $bd = obtenerConexion();
     $stmt = $bd->prepare('SELECT * FROM usuarios WHERE usuario = ?');
     $stmt->execute([trim($usuarioLogin)]);
     $usuario = $stmt->fetch();
 
     if (!$usuario) {
+        registrarFalloLogin();
+
         return false;
     }
 
-    if ($password !== (string) $usuario['password']) {
+    $almacenado = (string) $usuario['password'];
+    if (!passwordUsuarioValido($password, $almacenado)) {
+        registrarFalloLogin();
+
         return false;
     }
+
+    if ($almacenado === '' || !str_starts_with($almacenado, '$')) {
+        guardarPasswordUsuario((string) $usuario['id'], $password);
+    }
+
+    limpiarFallosLogin();
+    session_regenerate_id(true);
 
     $_SESSION['usuario_id'] = $usuario['id'];
     $_SESSION['usuario_nombre'] = $usuario['nombre'];
@@ -1234,7 +1295,7 @@ function crearUsuario(
         $id,
         trim($usuarioLogin),
         trim($nombre),
-        $password,
+        password_hash($password, PASSWORD_DEFAULT),
         $esAdmin ? 1 : 0,
         normalizarPlanUsuario($plan),
     ]);

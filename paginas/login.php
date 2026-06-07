@@ -9,10 +9,17 @@ if (!empty($_SESSION['usuario_id'])) {
 
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (iniciarSesion((string) ($_POST['usuario'] ?? ''), (string) ($_POST['password'] ?? ''))) {
+    if (loginEstaBloqueado()) {
+        $segundos = segundosRestantesBloqueoLogin();
+        $minutos = (int) ceil($segundos / 60);
+        $error = 'Demasiados intentos fallidos. Espera ' . $minutos . ' min antes de volver a intentarlo.';
+    } elseif (iniciarSesion((string) ($_POST['usuario'] ?? ''), (string) ($_POST['password'] ?? ''))) {
         redirigir(urlTrasLogin());
+    } else {
+        $error = loginEstaBloqueado()
+            ? 'Demasiados intentos fallidos. Espera unos minutos antes de volver a intentarlo.'
+            : 'Usuario o contraseña incorrectos.';
     }
-    $error = 'Usuario o contraseña incorrectos.';
 }
 
 paginaAuth('Entrar');
@@ -32,7 +39,7 @@ paginaAuth('Entrar');
         </label>
         <label class="campo">
             <span>Contraseña</span>
-            <input type="text" name="password" autocomplete="current-password">
+            <input type="password" name="password" autocomplete="current-password">
         </label>
         <button type="submit" class="boton boton-primario">Entrar</button>
     </form>

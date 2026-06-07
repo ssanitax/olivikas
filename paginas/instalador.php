@@ -42,7 +42,7 @@ paginaAuth('Instalación');
     <?php endif; ?>
     <form method="post" action="<?= esc(url('instalador')) ?>">
         <label class="campo"><span>Usuario (para entrar)</span><input type="text" name="usuario" value="<?= esc((string) ($_POST['usuario'] ?? '')) ?>"></label>
-        <label class="campo"><span>Contraseña</span><input type="text" name="password"></label>
+        <label class="campo"><span>Contraseña</span><input type="password" name="password" autocomplete="new-password"></label>
         <label class="campo"><span>Nombre visible (opcional)</span><input type="text" name="nombre" value="<?= esc((string) ($_POST['nombre'] ?? '')) ?>" placeholder="Ej. María"></label>
         <button type="submit" class="boton boton-primario" style="margin-top:1rem">Crear cuenta</button>
     </form>

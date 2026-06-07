@@ -101,7 +101,7 @@ cabeceraPagina(
         </label>
         <label class="campo">
             <span>Contraseña</span>
-            <input type="text" name="password">
+            <input type="password" name="password" autocomplete="new-password">
         </label>
         <label class="campo">
             <span>Plan de contabilidad</span>
