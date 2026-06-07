@@ -8,13 +8,17 @@ $global = resumenGlobalParaUsuario($usuarioId, $soloMiParte);
 $resumenGlobalPorAnio = resumenPorAnioTodosOlivares($usuarioId, $soloMiParte);
 
 if ($planBasico) {
-    $beneficio = $global['totalBeneficio'];
+    $ventas = $global['totalVentas'];
+    $subvenciones = $global['totalSubvenciones'];
     $ingresos = $global['totalIngresos'];
     $gastos = $global['totalGastos'];
+    $ganancias = $global['totalBeneficio'];
     $resumen = [
         'porAnio' => [],
-        'totalBeneficio' => $beneficio,
+        'totalBeneficio' => $ganancias,
         'totalIngresos' => $ingresos,
+        'totalVentas' => $ventas,
+        'totalSubvenciones' => $subvenciones,
         'totalGastos' => $gastos,
         'kilosPendientesTotal' => 0.0,
         'kilosLiquidadosTotal' => 0.0,
@@ -28,13 +32,15 @@ if ($planBasico) {
     $participacionOlivar = participacionActiva();
     $resumen = calcularResumen($almacen);
     $ultimoCatastro = ultimoValorCatastral($almacen);
-    $beneficio = importeSegunVista($resumen['totalBeneficio'], $participacionOlivar);
+    $ventas = importeSegunVista($resumen['totalVentas'], $participacionOlivar);
+    $subvenciones = importeSegunVista($resumen['totalSubvenciones'], $participacionOlivar);
     $ingresos = importeSegunVista($resumen['totalIngresos'], $participacionOlivar);
     $gastos = importeSegunVista($resumen['totalGastos'], $participacionOlivar);
+    $ganancias = importeSegunVista($resumen['totalBeneficio'], $participacionOlivar);
     $olivarActivo = explotacionActiva();
 }
 
-$tonoBeneficio = $beneficio >= 0 ? 'positivo' : 'negativo';
+$tonoGanancias = $ganancias >= 0 ? 'positivo' : 'negativo';
 
 iniciarPagina('Resumen', 'resumen');
 cabeceraPagina(
@@ -77,9 +83,11 @@ cabeceraPagina(
 <?php selectorVistaBalance('resumen'); ?>
 
 <div class="rejilla-estadisticas">
-    <?php tarjetaEstadistica('Beneficio', formatearEuro($beneficio), 'Ingresos − gastos', $tonoBeneficio); ?>
-    <?php tarjetaEstadistica('Ingresos', formatearEuro($ingresos), 'Ventas + subvenciones'); ?>
+    <?php tarjetaEstadistica('Ventas', formatearEuro($ventas), 'Lo cobrado por la aceituna o el aceite', 'positivo'); ?>
+    <?php tarjetaEstadistica('Subvenciones', formatearEuro($subvenciones), 'Ayudas recibidas', 'positivo'); ?>
     <?php tarjetaEstadistica('Gastos', formatearEuro($gastos), null, 'negativo'); ?>
+    <?php tarjetaEstadistica('Ingresos totales', formatearEuro($ingresos), 'Ventas + subvenciones', 'positivo'); ?>
+    <?php tarjetaEstadistica('Ganancias', formatearEuro($ganancias), 'Ingresos totales − gastos', $tonoGanancias); ?>
     <?php if (!$planBasico): ?>
         <?php tarjetaEstadistica('Kilos pendientes', formatearKg($resumen['kilosPendientesTotal']), formatearKg($resumen['kilosLiquidadosTotal']) . ' vendidos', 'tierra'); ?>
     <?php endif; ?>
@@ -126,7 +134,7 @@ cabeceraPagina(
                 <thead>
                     <tr>
                         <th>Ejercicio</th><th>Cosecha</th><th>Aceite</th><th>Cierre</th><th>Liquidado</th><th>Pendiente</th>
-                        <th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Beneficio</th>
+                        <th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Ganancias</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -207,7 +215,7 @@ cabeceraPagina(
                         <?php if (!$planBasico): ?>
                             <th>Cosecha</th><th>Aceite</th><th>Liquidado</th><th>Pendiente</th>
                         <?php endif; ?>
-                        <th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Beneficio</th>
+                        <th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Ganancias</th>
                         <?php if (!$planBasico && $resumenGlobalPorAnio['numOlivares'] > 1): ?>
                             <?php foreach ($resumenGlobalPorAnio['olivares'] as $olivar): ?>
                                 <th class="texto-tierra"><?= esc($olivar['nombre']) ?></th>

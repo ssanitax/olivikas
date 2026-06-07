@@ -1587,11 +1587,13 @@ function propietariosDesdePost(array $asignar, array $partes): array
     return $propietarios;
 }
 
-/** @return array{totalBeneficio: float, totalIngresos: float, totalGastos: float, kilosPendientesTotal: float, totalOlivas: ?int} */
+/** @return array{totalBeneficio: float, totalIngresos: float, totalVentas: float, totalSubvenciones: float, totalGastos: float, kilosPendientesTotal: float, totalOlivas: ?int} */
 function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false): array
 {
     $totalBeneficio = 0.0;
     $totalIngresos = 0.0;
+    $totalVentas = 0.0;
+    $totalSubvenciones = 0.0;
     $totalGastos = 0.0;
     $kilosPendientesTotal = 0.0;
     $totalOlivas = 0;
@@ -1603,6 +1605,8 @@ function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false):
         $factor = $pct / 100;
         $totalBeneficio += $resumen['totalBeneficio'] * $factor;
         $totalIngresos += $resumen['totalIngresos'] * $factor;
+        $totalVentas += $resumen['totalVentas'] * $factor;
+        $totalSubvenciones += $resumen['totalSubvenciones'] * $factor;
         $totalGastos += $resumen['totalGastos'] * $factor;
         if (esPlanPro()) {
             $kilosPendientesTotal += $resumen['kilosPendientesTotal'] * $factor;
@@ -1616,6 +1620,8 @@ function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false):
     return [
         'totalBeneficio' => $totalBeneficio,
         'totalIngresos' => $totalIngresos,
+        'totalVentas' => $totalVentas,
+        'totalSubvenciones' => $totalSubvenciones,
         'totalGastos' => $totalGastos,
         'kilosPendientesTotal' => $kilosPendientesTotal,
         'totalOlivas' => $hayOlivas ? $totalOlivas : null,
@@ -4641,10 +4647,14 @@ function calcularResumen(array $almacen): array
 
     $totalIngresos = array_sum(array_column($porAnio, 'ingresos'));
     $totalGastos = array_sum(array_column($porAnio, 'gastos'));
+    $totalVentas = array_sum(array_column($porAnio, 'ingresosVentas'));
+    $totalSubvenciones = array_sum(array_column($porAnio, 'subvenciones'));
 
     return [
         'porAnio' => $porAnio,
         'totalIngresos' => $totalIngresos,
+        'totalVentas' => $totalVentas,
+        'totalSubvenciones' => $totalSubvenciones,
         'totalGastos' => $totalGastos,
         'totalBeneficio' => $totalIngresos - $totalGastos,
         'kilosCosechaTotal' => array_sum(array_column($porAnio, 'kilosCosecha')),
