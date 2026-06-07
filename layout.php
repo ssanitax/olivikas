@@ -10,18 +10,28 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         ? explotacionesDelUsuario((string) $_SESSION['usuario_id'])
         : [];
 
-    $menu = [
-        'olivares' => 'Olivares',
-        'resumen' => 'Resumen',
-        'catastro' => 'Catastro',
-        'gastos' => 'Gastos',
-        'gastos_comunes' => 'Facturas comunes',
-        'cosechas_comunes' => 'Cosechas conj.',
-        'cosechas' => 'Cosechas',
-        'liquidaciones_comunes' => 'Ventas',
-        'subvenciones' => 'Subvenciones',
-        'subvenciones_comunes' => 'Subv. comunes',
-    ];
+    $menu = esPlanBasico()
+        ? [
+            'resumen' => 'Resumen',
+            'olivares' => 'Olivares',
+            'catastro' => 'Catastro',
+            'gastos_comunes' => 'Gastos',
+            'liquidaciones_comunes' => 'Ventas',
+            'subvenciones_comunes' => 'Subvenciones',
+            'cosechas_comunes' => 'Cosechas',
+        ]
+        : [
+            'olivares' => 'Olivares',
+            'resumen' => 'Resumen',
+            'catastro' => 'Catastro',
+            'gastos' => 'Gastos',
+            'gastos_comunes' => 'Facturas comunes',
+            'cosechas_comunes' => 'Cosechas conj.',
+            'cosechas' => 'Cosechas',
+            'liquidaciones_comunes' => 'Ventas',
+            'subvenciones' => 'Subvenciones',
+            'subvenciones_comunes' => 'Subv. comunes',
+        ];
     ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -51,13 +61,14 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         </header>
 
         <?php if ($usuario !== null): ?>
-            <?php $paginaTodosOlivares = in_array($paginaActiva, ['catastro', 'olivares', 'gastos_comunes', 'subvenciones_comunes', 'cosechas_comunes'], true); ?>
+            <?php $paginaTodosOlivares = esPlanBasico() || in_array($paginaActiva, ['catastro', 'olivares', 'gastos_comunes', 'subvenciones_comunes', 'cosechas_comunes', 'liquidaciones_comunes'], true); ?>
             <div class="barra-sesion">
                 <span>
                     <strong><?= esc($usuario['nombre']) ?></strong>
+                    · <span class="texto-tierra">Plan <?= esc(etiquetaPlanUsuario(planUsuarioActivo())) ?></span>
                     <?php if ($paginaTodosOlivares): ?>
-                        · <span class="texto-tierra">Todos tus olivares</span>
-                    <?php elseif ($explotacion !== null): ?>
+                        · <span class="texto-tierra"><?= esPlanBasico() ? 'Contabilidad conjunta' : 'Todos tus olivares' ?></span>
+                    <?php elseif ($explotacion !== null && esPlanPro()): ?>
                         · <?php mostrarNombreOlivar((string) $explotacion['nombre'], $explotacion['mote'] ?? null); ?>
                         <?php
                         $participacionOlivar = participacionActiva();
@@ -68,7 +79,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                     <?php endif; ?>
                 </span>
                 <div class="barra-sesion-acciones">
-                    <?php if (count($misExplotaciones) > 0 && !$paginaTodosOlivares): ?>
+                    <?php if (count($misExplotaciones) > 0 && !$paginaTodosOlivares && esPlanPro()): ?>
                         <form method="post" class="formulario-inline">
                             <input type="hidden" name="accion" value="cambiar_explotacion">
                             <input type="hidden" name="redirigir" value="<?= esc($paginaActiva) ?>">
@@ -112,13 +123,19 @@ function selectorVistaBalance(string $paginaActiva): void
         return;
     }
     $vista = vistaBalanceActiva();
-    $etiquetaTotal = $paginaActiva === 'olivares' ? 'Total de los olivares' : 'Total del olivar';
+    if (esPlanBasico()) {
+        $etiquetaTotal = 'Total conjunto';
+        $etiquetaMio = 'Mi mitad (50 %)';
+    } else {
+        $etiquetaTotal = $paginaActiva === 'olivares' ? 'Total de los olivares' : 'Total del olivar';
+        $etiquetaMio = 'Solo lo mío';
+    }
     ?>
     <nav class="selector-vista-balance" aria-label="Cómo ver los importes">
         <a href="<?= esc(url($paginaActiva, ['vista' => 'total'])) ?>"
             class="<?= $vista === 'total' ? 'activo' : '' ?>"><?= esc($etiquetaTotal) ?></a>
         <a href="<?= esc(url($paginaActiva, ['vista' => 'mio'])) ?>"
-            class="<?= $vista === 'mio' ? 'activo' : '' ?>">Solo lo mío</a>
+            class="<?= $vista === 'mio' ? 'activo' : '' ?>"><?= esc($etiquetaMio) ?></a>
     </nav>
     <?php
 }

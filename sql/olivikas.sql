@@ -29,6 +29,7 @@ CREATE TABLE usuarios (
     nombre VARCHAR(255) NOT NULL,
     password VARCHAR(255) NOT NULL,
     es_admin TINYINT(1) NOT NULL DEFAULT 0,
+    plan VARCHAR(10) NOT NULL DEFAULT 'pro',
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uk_usuarios_usuario (usuario)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

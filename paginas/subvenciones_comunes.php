@@ -2,18 +2,26 @@
 
 $usuarioId = (string) $_SESSION['usuario_id'];
 $misOlivares = explotacionesDelUsuario($usuarioId);
+$planBasico = esPlanBasico();
+$minOlivares = minimoOlivaresConjunto();
 
-if (count($misOlivares) < 2) {
-    iniciarPagina('Subvenciones comunes', 'subvenciones_comunes');
+if (count($misOlivares) < $minOlivares) {
+    iniciarPagina($planBasico ? 'Subvenciones' : 'Subvenciones comunes', 'subvenciones_comunes');
     cabeceraPagina(
-        'Subvenciones comunes',
-        'Cuando una ayuda o subvención os la dan junta para varios olivares.',
+        $planBasico ? 'Subvenciones' : 'Subvenciones comunes',
+        $planBasico
+            ? 'Ayudas y subvenciones del conjunto de olivares.'
+            : 'Cuando una ayuda o subvención os la dan junta para varios olivares.',
     );
     ?>
     <section class="tarjeta vacio">
-        <p><strong>Necesitas al menos dos olivares</strong></p>
-        <p>Las subvenciones comunes reparten un importe entre varios olivares según sus olivas. Con un solo olivar, usa <a href="<?= esc(url('subvenciones')) ?>">Subvenciones</a> dentro de ese olivar.</p>
-        <p><a href="<?= esc(url('olivares')) ?>" class="boton boton-secundario">Volver a olivares</a></p>
+        <p><strong><?= $planBasico ? 'Aún no tienes olivares asignados' : 'Necesitas al menos dos olivares' ?></strong></p>
+        <p><?= $planBasico
+            ? 'Pide al administrador que te asigne acceso a tus olivares.'
+            : 'Las subvenciones comunes reparten un importe entre varios olivares según sus olivas. Con un solo olivar, usa <a href="' . esc(url('subvenciones')) . '">Subvenciones</a> dentro de ese olivar.' ?></p>
+        <?php if (!$planBasico): ?>
+            <p><a href="<?= esc(url('olivares')) ?>" class="boton boton-secundario">Volver a olivares</a></p>
+        <?php endif; ?>
     </section>
     <?php
     cerrarPagina();
@@ -91,16 +99,18 @@ foreach ($misOlivares as $o) {
         ? (int) $o['num_olivas'] : null;
 }
 
-iniciarPagina('Subvenciones comunes', 'subvenciones_comunes');
+iniciarPagina($planBasico ? 'Subvenciones' : 'Subvenciones comunes', 'subvenciones_comunes');
 cabeceraPagina(
-    'Subvenciones comunes',
-    'Ayudas que os dan para varios olivares a la vez. El importe se reparte entre ellos según el número de olivas de cada uno (regla de tres).',
+    $planBasico ? 'Subvenciones' : 'Subvenciones comunes',
+    $planBasico
+        ? 'Ayudas del conjunto. Cuentan en el año de la fecha de cobro.'
+        : 'Ayudas que os dan para varios olivares a la vez. El importe se reparte entre ellos según el número de olivas de cada uno (regla de tres).',
 );
 ?>
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar subvención común' : 'Nueva subvención común' ?></h3>
+        <h3 class="titulo-tarjeta"><?= $editando ? ($planBasico ? 'Editar subvención' : 'Editar subvención común') : ($planBasico ? 'Nueva subvención' : 'Nueva subvención común') ?></h3>
         <form method="post" action="<?= esc(url('subvenciones_comunes')) ?>" enctype="multipart/form-data">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
@@ -126,6 +136,7 @@ cabeceraPagina(
                 </label>
             </div>
 
+            <?php if (!$planBasico): ?>
             <fieldset class="campo bloque-checkboxes">
                 <legend class="bloque-checkboxes-titulo">Olivares incluidos</legend>
                 <p class="bloque-checkboxes-ayuda">
@@ -153,6 +164,7 @@ cabeceraPagina(
                     <?php endforeach; ?>
                 </div>
             </fieldset>
+            <?php endif; ?>
 
             <label class="campo">
                 <span>Notas (opcional)</span>

@@ -1,30 +1,56 @@
 <?php
 
-$almacen = leerAlmacen();
-$participacionOlivar = participacionActiva();
-$resumen = calcularResumen($almacen);
-$ultimoCatastro = ultimoValorCatastral($almacen);
+$planBasico = esPlanBasico();
+$usuarioId = (string) $_SESSION['usuario_id'];
 $soloMiParte = esVistaMiParte();
-$global = resumenGlobalParaUsuario((string) $_SESSION['usuario_id'], $soloMiParte);
-$resumenGlobalPorAnio = resumenPorAnioTodosOlivares((string) $_SESSION['usuario_id'], $soloMiParte);
-$misOlivares = explotacionesDelUsuario((string) $_SESSION['usuario_id']);
+$misOlivares = explotacionesDelUsuario($usuarioId);
+$global = resumenGlobalParaUsuario($usuarioId, $soloMiParte);
+$resumenGlobalPorAnio = resumenPorAnioTodosOlivares($usuarioId, $soloMiParte);
 
-$beneficio = importeSegunVista($resumen['totalBeneficio'], $participacionOlivar);
-$ingresos = importeSegunVista($resumen['totalIngresos'], $participacionOlivar);
-$gastos = importeSegunVista($resumen['totalGastos'], $participacionOlivar);
+if ($planBasico) {
+    $beneficio = $global['totalBeneficio'];
+    $ingresos = $global['totalIngresos'];
+    $gastos = $global['totalGastos'];
+    $resumen = [
+        'porAnio' => [],
+        'totalBeneficio' => $beneficio,
+        'totalIngresos' => $ingresos,
+        'totalGastos' => $gastos,
+        'kilosPendientesTotal' => $global['kilosPendientesTotal'],
+        'kilosLiquidadosTotal' => 0.0,
+    ];
+    $almacen = ['liquidaciones' => [], 'gastos' => [], 'cosechas' => []];
+    $participacionOlivar = participacionPlanBasico();
+    $ultimoCatastro = null;
+    $olivarActivo = null;
+} else {
+    $almacen = leerAlmacen();
+    $participacionOlivar = participacionActiva();
+    $resumen = calcularResumen($almacen);
+    $ultimoCatastro = ultimoValorCatastral($almacen);
+    $beneficio = importeSegunVista($resumen['totalBeneficio'], $participacionOlivar);
+    $ingresos = importeSegunVista($resumen['totalIngresos'], $participacionOlivar);
+    $gastos = importeSegunVista($resumen['totalGastos'], $participacionOlivar);
+    $olivarActivo = explotacionActiva();
+}
+
 $tonoBeneficio = $beneficio >= 0 ? 'positivo' : 'negativo';
 
 iniciarPagina('Resumen', 'resumen');
-$olivarActivo = explotacionActiva();
 cabeceraPagina(
-    'Resumen' . ($olivarActivo !== null
+    'Resumen' . (!$planBasico && $olivarActivo !== null
         ? ' — ' . etiquetaOlivarLista((string) $olivarActivo['nombre'], $olivarActivo['mote'] ?? null)
         : ''),
-    $soloMiParte
-        ? 'Cifras de este olivar según tu ' . (int) $participacionOlivar . ' %.'
-        : 'Cifras completas de este olivar (todos los socios).',
+    $planBasico
+        ? ($soloMiParte
+            ? 'Contabilidad conjunta por año natural. Tu mitad (50 %).'
+            : 'Contabilidad conjunta por año natural (todos los socios).')
+        : ($soloMiParte
+            ? 'Cifras de este olivar según tu ' . (int) $participacionOlivar . ' %.'
+            : 'Cifras completas de este olivar (todos los socios).'),
 );
 ?>
+<?php if (!$planBasico): ?>
 <p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1rem">
     <a href="<?= esc(urlConVista('olivares')) ?>">← Mis olivares</a>
     <?php if ($olivarActivo !== null): ?>
@@ -52,6 +78,7 @@ cabeceraPagina(
         <?php endif; ?>
     <?php endif; ?>
 </p>
+<?php endif; ?>
 <?php selectorVistaBalance('resumen'); ?>
 
 <div class="rejilla-estadisticas">
@@ -61,7 +88,7 @@ cabeceraPagina(
     <?php tarjetaEstadistica('Kilos pendientes', formatearKg($resumen['kilosPendientesTotal']), formatearKg($resumen['kilosLiquidadosTotal']) . ' vendidos', 'tierra'); ?>
 </div>
 
-<?php if ($participacionOlivar < 100 && !$soloMiParte): ?>
+<?php if (!$planBasico && $participacionOlivar < 100 && !$soloMiParte): ?>
     <p class="aviso" style="background:var(--olive-100);color:var(--olive-800)">
         Compartes este olivar al <strong><?= (int) $participacionOlivar ?> %</strong>.
         <a href="<?= esc(url('resumen', ['vista' => 'mio'])) ?>">Ver solo lo mío</a>:
@@ -69,7 +96,7 @@ cabeceraPagina(
     </p>
 <?php endif; ?>
 
-<?php if ($soloMiParte): ?>
+<?php if ($soloMiParte && !$planBasico): ?>
     <p class="aviso" style="background:var(--olive-100);color:var(--olive-800)">
         Total real del olivar: beneficio <?= esc(formatearEuro($resumen['totalBeneficio'])) ?>.
         <a href="<?= esc(url('resumen', ['vista' => 'total'])) ?>">Ver total del olivar</a>.
@@ -77,6 +104,15 @@ cabeceraPagina(
     </p>
 <?php endif; ?>
 
+<?php if ($planBasico && $soloMiParte): ?>
+    <p class="aviso" style="background:var(--olive-100);color:var(--olive-800)">
+        Total conjunto: beneficio <?= esc(formatearEuro($global['totalBeneficio'])) ?>.
+        <a href="<?= esc(url('resumen', ['vista' => 'total'])) ?>">Ver total conjunto</a>.
+        Los pagos se contabilizan siempre a medias entre socios.
+    </p>
+<?php endif; ?>
+
+<?php if (!$planBasico): ?>
 <section class="tarjeta">
     <div class="cabecera-tarjeta">
         <h3 class="titulo-tarjeta">Por año</h3>
@@ -138,14 +174,36 @@ cabeceraPagina(
         </div>
     <?php endif; ?>
 </section>
+<?php endif; ?>
 
-<?php if (count($misOlivares) > 1 && count($resumenGlobalPorAnio['porAnio']) > 0): ?>
+<?php if ($planBasico && count($resumenGlobalPorAnio['porAnio']) === 0): ?>
+    <section class="tarjeta">
+        <div class="cabecera-tarjeta">
+            <h3 class="titulo-tarjeta">Por año</h3>
+            <p class="ayuda-estadistica">Todo lo registrado en el año calendario (fecha de pago o cobro).</p>
+        </div>
+        <div class="vacio">
+            <p><strong>Aún no hay datos</strong></p>
+            <p>Empieza con <a href="<?= esc(url('cosechas_comunes')) ?>">cosecha</a>, <a href="<?= esc(url('gastos_comunes')) ?>">gastos</a>, <a href="<?= esc(url('subvenciones_comunes')) ?>">subvenciones</a> o <a href="<?= esc(url('liquidaciones_comunes')) ?>">venta</a>.</p>
+        </div>
+    </section>
+<?php endif; ?>
+
+<?php if (($planBasico || count($misOlivares) > 1) && count($resumenGlobalPorAnio['porAnio']) > 0): ?>
     <section class="tarjeta" style="margin-top:1.5rem">
         <div class="cabecera-tarjeta">
             <h3 class="titulo-tarjeta">
-                Total por año — <?= $soloMiParte ? 'solo lo mío' : 'todos tus olivares' ?>
+                <?php if ($planBasico): ?>
+                    Por año — <?= $soloMiParte ? 'mi mitad (50 %)' : 'total conjunto' ?>
+                <?php else: ?>
+                    Total por año — <?= $soloMiParte ? 'solo lo mío' : 'todos tus olivares' ?>
+                <?php endif; ?>
             </h3>
-            <p class="ayuda-estadistica">Suma de todos tus olivares por ejercicio<?= $soloMiParte ? ' (según tu % en cada uno)' : '' ?>.</p>
+            <p class="ayuda-estadistica">
+                <?= $planBasico
+                    ? 'Todo lo registrado en el año calendario (fecha de pago o cobro).'
+                    : 'Suma de todos tus olivares por ejercicio' . ($soloMiParte ? ' (según tu % en cada uno)' : '') . '.' ?>
+            </p>
         </div>
         <div class="tabla-contenedor">
             <table class="tabla">
@@ -153,7 +211,7 @@ cabeceraPagina(
                     <tr>
                         <th>Ejercicio</th><th>Cosecha</th><th>Aceite</th><th>Liquidado</th><th>Pendiente</th>
                         <th>Valor cat. (100 %)</th><th>Ventas</th><th>Subvenc.</th><th>Gastos</th><th>Beneficio</th>
-                        <?php if ($resumenGlobalPorAnio['numOlivares'] > 1): ?>
+                        <?php if (!$planBasico && $resumenGlobalPorAnio['numOlivares'] > 1): ?>
                             <?php foreach ($resumenGlobalPorAnio['olivares'] as $olivar): ?>
                                 <th class="texto-tierra"><?= esc($olivar['nombre']) ?></th>
                             <?php endforeach; ?>
@@ -195,7 +253,7 @@ cabeceraPagina(
                             <td class="<?= $fila['beneficio'] >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
                                 <?= esc(formatearEuro($fila['beneficio'])) ?>
                             </td>
-                            <?php if ($resumenGlobalPorAnio['numOlivares'] > 1): ?>
+                            <?php if (!$planBasico && $resumenGlobalPorAnio['numOlivares'] > 1): ?>
                                 <?php foreach ($resumenGlobalPorAnio['olivares'] as $olivar): ?>
                                     <?php
                                     $benOlivar = $beneficiosPorOlivar[$olivar['id']] ?? null;
@@ -215,7 +273,8 @@ cabeceraPagina(
 <?php endif; ?>
 
 <?php
-$ultimasLiquidaciones = array_slice($almacen['liquidaciones'], 0, 5);
+if (!$planBasico):
+    $ultimasLiquidaciones = array_slice($almacen['liquidaciones'], 0, 5);
 $ultimosGastos = array_slice($almacen['gastos'], 0, 5);
 if (count($ultimasLiquidaciones) > 0 || count($ultimosGastos) > 0):
 ?>

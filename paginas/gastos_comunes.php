@@ -3,18 +3,26 @@
 $categorias = categoriasGasto();
 $usuarioId = (string) $_SESSION['usuario_id'];
 $misOlivares = explotacionesDelUsuario($usuarioId);
+$planBasico = esPlanBasico();
+$minOlivares = minimoOlivaresConjunto();
 
-if (count($misOlivares) < 2) {
-    iniciarPagina('Facturas comunes', 'gastos_comunes');
+if (count($misOlivares) < $minOlivares) {
+    iniciarPagina($planBasico ? 'Gastos' : 'Facturas comunes', 'gastos_comunes');
     cabeceraPagina(
-        'Facturas comunes',
-        'Cuando la cooperativa o el proveedor os cobra varios olivares en una sola factura.',
+        $planBasico ? 'Gastos' : 'Facturas comunes',
+        $planBasico
+            ? 'Registra los gastos del conjunto de olivares.'
+            : 'Cuando la cooperativa o el proveedor os cobra varios olivares en una sola factura.',
     );
     ?>
     <section class="tarjeta vacio">
-        <p><strong>Necesitas al menos dos olivares</strong></p>
-        <p>Las facturas comunes reparten un importe entre varios olivares. Con un solo olivar, usa <a href="<?= esc(url('gastos')) ?>">Gastos</a> dentro de ese olivar.</p>
-        <p><a href="<?= esc(url('olivares')) ?>" class="boton boton-secundario">Volver a olivares</a></p>
+        <p><strong><?= $planBasico ? 'Aún no tienes olivares asignados' : 'Necesitas al menos dos olivares' ?></strong></p>
+        <p><?= $planBasico
+            ? 'Pide al administrador que te asigne acceso a tus olivares.'
+            : 'Las facturas comunes reparten un importe entre varios olivares. Con un solo olivar, usa <a href="' . esc(url('gastos')) . '">Gastos</a> dentro de ese olivar.' ?></p>
+        <?php if (!$planBasico): ?>
+            <p><a href="<?= esc(url('olivares')) ?>" class="boton boton-secundario">Volver a olivares</a></p>
+        <?php endif; ?>
     </section>
     <?php
     cerrarPagina();
@@ -105,16 +113,18 @@ foreach ($misOlivares as $o) {
     $nombresOlivar[(string) $o['id']] = (string) $o['nombre'];
 }
 
-iniciarPagina('Facturas comunes', 'gastos_comunes');
+iniciarPagina($planBasico ? 'Gastos' : 'Facturas comunes', 'gastos_comunes');
 cabeceraPagina(
-    'Facturas comunes',
-    'Lo que os cobran junto (una factura) se registra aquí. Los kg van por olivar en Cosechas; las ventas conjuntas (también a trozos) en Ventas.',
+    $planBasico ? 'Gastos' : 'Facturas comunes',
+    $planBasico
+        ? 'Todo el conjunto de olivares. Cuentan en el año de la fecha de pago; entre socios se asume que cada uno paga lo suyo (50 %).'
+        : 'Lo que os cobran junto (una factura) se registra aquí. Los kg van por olivar en Cosechas; las ventas conjuntas (también a trozos) en Ventas.',
 );
 ?>
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar factura común' : 'Nueva factura común' ?></h3>
+        <h3 class="titulo-tarjeta"><?= $editando ? ($planBasico ? 'Editar gasto' : 'Editar factura común') : ($planBasico ? 'Nuevo gasto' : 'Nueva factura común') ?></h3>
         <form method="post" action="<?= esc(url('gastos_comunes')) ?>" enctype="multipart/form-data">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
@@ -140,6 +150,7 @@ cabeceraPagina(
                 </label>
             </div>
 
+            <?php if (!$planBasico): ?>
             <fieldset class="campo bloque-checkboxes">
                 <legend class="bloque-checkboxes-titulo">Olivares incluidos en la factura</legend>
                 <p class="bloque-checkboxes-ayuda">
@@ -181,6 +192,7 @@ cabeceraPagina(
                     Por olivas: usa el dato de Admin; si falta en algún olivar, se reparte a partes iguales.
                 </small>
             </label>
+            <?php endif; ?>
 
             <label class="campo">
                 <span>Categoría</span>
@@ -193,6 +205,7 @@ cabeceraPagina(
                 </select>
             </label>
 
+            <?php if (!$planBasico): ?>
             <label class="campo">
                 <span>¿Quién pagó?</span>
                 <select name="modo_pago">
@@ -213,6 +226,7 @@ cabeceraPagina(
                     <small class="ayuda-estadistica">Si cada persona pagó lo que le tocaba, no queda deuda entre socios.</small>
                 <?php endif; ?>
             </label>
+            <?php endif; ?>
 
             <label class="campo">
                 <span>Notas (opcional)</span>

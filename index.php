@@ -41,12 +41,19 @@ if ($pagina === 'subvenciones_pdf') {
     servirPdfSubvencion((string) ($_GET['id'] ?? ''));
 }
 
-if ($pagina === 'olivares' || $pagina === 'catastro' || $pagina === 'gastos_comunes' || $pagina === 'subvenciones_comunes' || $pagina === 'cosechas_comunes') {
+if ($pagina === 'olivares' || $pagina === 'catastro' || $pagina === 'gastos_comunes' || $pagina === 'subvenciones_comunes' || $pagina === 'cosechas_comunes' || $pagina === 'liquidaciones_comunes') {
     exigirUsuario();
 } elseif ($pagina === 'admin') {
     exigirAdmin();
 } else {
     exigirSesion();
+}
+
+if (!empty($_SESSION['usuario_id']) && esPlanBasico()) {
+    $equiv = equivalentePlanBasico($pagina);
+    if ($equiv !== null) {
+        redirigir(url($equiv));
+    }
 }
 
 $archivo = __DIR__ . '/paginas/' . $pagina . '.php';

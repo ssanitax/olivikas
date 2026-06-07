@@ -2,7 +2,8 @@
 
 $usuarioId = (string) $_SESSION['usuario_id'];
 $misOlivares = explotacionesDelUsuario($usuarioId);
-$ejercicios = ejerciciosConCosechaParaUsuario($usuarioId);
+$planBasico = esPlanBasico();
+$ejercicios = ejerciciosFormularioUsuario($usuarioId);
 
 if (count($misOlivares) === 0) {
     iniciarPagina('Ventas', 'liquidaciones_comunes');
@@ -159,11 +160,13 @@ foreach ($ventas as $v) {
 iniciarPagina('Ventas', 'liquidaciones_comunes');
 cabeceraPagina(
     'Ventas',
-    'Registra lo que os pagan por la aceituna o el aceite. El importe se reparte entre olivares (por olivas, kg o partes iguales).',
+    $planBasico
+        ? 'Ingresos del conjunto. Cuentan en el año de la fecha de venta.'
+        : 'Registra lo que os pagan por la aceituna o el aceite. El importe se reparte entre olivares (por olivas, kg o partes iguales).',
 );
 ?>
 
-<?php if (count($ejercicios) === 0): ?>
+<?php if (!$planBasico && count($ejercicios) === 0): ?>
     <section class="tarjeta vacio">
         <p>Primero registra las <strong>cosechas</strong> (kg por olivar o <a href="<?= esc(url('cosechas_comunes')) ?>">cosecha conjunta</a>) antes de vender.</p>
         <p><a href="<?= esc(url('olivares')) ?>">Ir a mis olivares</a></p>
@@ -180,7 +183,7 @@ cabeceraPagina(
             <?php endif; ?>
 
             <label class="campo">
-                <span>Ejercicio (campaña)</span>
+                <span><?= $planBasico ? 'Año' : 'Ejercicio (campaña)' ?></span>
                 <select name="anio" required>
                     <?php foreach ($ejercicios as $ej): ?>
                         <option value="<?= (int) $ej ?>" <?= $formulario['anio'] === (string) $ej ? 'selected' : '' ?>>
@@ -188,8 +191,12 @@ cabeceraPagina(
                         </option>
                     <?php endforeach; ?>
                 </select>
+                <?php if ($planBasico): ?>
+                    <small class="ayuda-estadistica">En plan básico el ingreso se contabiliza según la fecha de venta; este año es orientativo si no indicas fecha aún.</small>
+                <?php endif; ?>
             </label>
 
+            <?php if (!$planBasico): ?>
             <fieldset class="campo bloque-checkboxes">
                 <legend class="bloque-checkboxes-titulo">Olivares que se venden juntos</legend>
                 <p class="bloque-checkboxes-ayuda">
@@ -234,6 +241,7 @@ cabeceraPagina(
                     Por olivas: regla de tres según el dato de Admin. Si no hay kg en cosecha, «por kg» usa olivas.
                 </small>
             </label>
+            <?php endif; ?>
 
             <label class="campo">
                 <span>Kilos de esta venta (opcional)</span>
@@ -241,7 +249,7 @@ cabeceraPagina(
                     value="<?= esc($formulario['kilos']) ?>"
                     placeholder="Ej. 200">
             </label>
-            <?php if ($kilosPool > 0): ?>
+            <?php if (!$planBasico && $kilosPool > 0): ?>
             <p class="ayuda-estadistica">
                 Pool <?= (int) $anioForm ?>:
                 <strong><?= esc(formatearKg($kilosPool)) ?></strong> en cosecha ·

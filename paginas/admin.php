@@ -8,14 +8,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $usuarioLogin = trim((string) ($_POST['usuario'] ?? ''));
             $password = (string) ($_POST['password'] ?? '');
             $nombre = trim((string) ($_POST['nombre'] ?? ''));
+            $plan = (string) ($_POST['plan'] ?? 'basico');
             if ($usuarioLogin === '' || $password === '') {
                 throw new RuntimeException('Usuario y contraseña son obligatorios.');
             }
             if ($nombre === '') {
                 $nombre = $usuarioLogin;
             }
-            crearUsuario($nombre, $usuarioLogin, $password, !empty($_POST['es_admin']));
+            crearUsuario($nombre, $usuarioLogin, $password, !empty($_POST['es_admin']), $plan);
             ponerMensaje('ok', 'Usuario creado.');
+        }
+
+        if ($accion === 'cambiar_plan') {
+            $usuarioId = (string) ($_POST['usuario_id'] ?? '');
+            $plan = (string) ($_POST['plan'] ?? 'pro');
+            if ($usuarioId === '') {
+                throw new RuntimeException('Usuario no indicado.');
+            }
+            actualizarPlanUsuario($usuarioId, $plan);
+            if ($usuarioId === (string) $_SESSION['usuario_id']) {
+                $_SESSION['plan'] = normalizarPlanUsuario($plan);
+            }
+            ponerMensaje('ok', 'Plan actualizado.');
         }
 
         if ($accion === 'crear_olivar') {
@@ -89,8 +103,64 @@ cabeceraPagina(
             <span>Contraseña</span>
             <input type="text" name="password">
         </label>
+        <label class="campo">
+            <span>Plan de contabilidad</span>
+            <select name="plan">
+                <option value="basico">Básico — año natural, todo conjunto, pagos a medias</option>
+                <option value="pro">Pro — por olivar, cosecha y % real</option>
+            </select>
+        </label>
         <button type="submit" class="boton boton-primario">Crear usuario</button>
     </form>
+</section>
+
+<section class="tarjeta" style="margin-top:2rem">
+    <h3 class="titulo-tarjeta">Usuarios</h3>
+    <?php if (count($usuarios) === 0): ?>
+        <p class="ayuda-estadistica">Aún no hay usuarios.</p>
+    <?php else: ?>
+        <div class="tabla-contenedor">
+            <table class="tabla">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Usuario</th>
+                        <th>Plan</th>
+                        <th>Cambiar plan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($usuarios as $u): ?>
+                        <tr>
+                            <td>
+                                <?= esc($u['nombre']) ?>
+                                <?php if ((int) $u['es_admin'] === 1): ?>
+                                    <span class="texto-tierra"> · admin</span>
+                                <?php endif; ?>
+                            </td>
+                            <td><?= esc($u['usuario']) ?></td>
+                            <td><?= esc(etiquetaPlanUsuario((string) ($u['plan'] ?? 'pro'))) ?></td>
+                            <td>
+                                <form method="post" action="<?= esc(url('admin')) ?>" class="form-inline-plan">
+                                    <input type="hidden" name="accion" value="cambiar_plan">
+                                    <input type="hidden" name="usuario_id" value="<?= esc($u['id']) ?>">
+                                    <select name="plan">
+                                        <option value="basico" <?= normalizarPlanUsuario((string) ($u['plan'] ?? 'pro')) === 'basico' ? 'selected' : '' ?>>Básico</option>
+                                        <option value="pro" <?= normalizarPlanUsuario((string) ($u['plan'] ?? 'pro')) === 'pro' ? 'selected' : '' ?>>Pro</option>
+                                    </select>
+                                    <button type="submit" class="boton boton-secundario">Guardar</button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <p class="ayuda-estadistica" style="margin-top:1rem">
+            <strong>Básico:</strong> contabilidad por año calendario, sin elegir olivares ni repartos; pagos siempre a medias (50 %).
+            <strong>Pro:</strong> comportamiento actual (por olivar, cosecha, % en copropiedad).
+        </p>
+    <?php endif; ?>
 </section>
 
 <section class="tarjeta" style="margin-top:2rem">

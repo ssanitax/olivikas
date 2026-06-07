@@ -35,6 +35,85 @@ function normalizarRepartoGastoComun(string $reparto): string
     };
 }
 
+function normalizarPlanUsuario(string $plan): string
+{
+    return $plan === 'basico' ? 'basico' : 'pro';
+}
+
+function planUsuarioActivo(): string
+{
+    return normalizarPlanUsuario((string) ($_SESSION['plan'] ?? 'pro'));
+}
+
+function esPlanPro(): bool
+{
+    return planUsuarioActivo() === 'pro';
+}
+
+function esPlanBasico(): bool
+{
+    return !esPlanPro();
+}
+
+/** En plan básico los socios se asumen siempre al 50 %. */
+function participacionPlanBasico(): float
+{
+    return 50.0;
+}
+
+function etiquetaPlanUsuario(string $plan): string
+{
+    return normalizarPlanUsuario($plan) === 'basico' ? 'Básico' : 'Pro';
+}
+
+/** @return list<string> */
+function olivarIdsConjuntoUsuario(string $usuarioId): array
+{
+    return array_column(explotacionesDelUsuario($usuarioId), 'id');
+}
+
+/**
+ * @param list<string> $olivarIds
+ * @return list<string>
+ */
+function olivaresConjuntoSegunPlan(string $usuarioId, array $olivarIds): array
+{
+    if (!esPlanBasico()) {
+        return array_values(array_unique($olivarIds));
+    }
+
+    return olivarIdsConjuntoUsuario($usuarioId);
+}
+
+function participacionContableUsuario(string $usuarioId, string $olivarId, bool $soloMiParte): float
+{
+    if (!$soloMiParte) {
+        return 100.0;
+    }
+    if (esPlanBasico()) {
+        return participacionPlanBasico();
+    }
+
+    return participacionEnOlivar($usuarioId, $olivarId);
+}
+
+/** @return list<string> */
+function paginasSoloPlanPro(): array
+{
+    return ['gastos', 'subvenciones', 'cosechas', 'liquidaciones'];
+}
+
+function equivalentePlanBasico(string $paginaPro): ?string
+{
+    return match ($paginaPro) {
+        'gastos' => 'gastos_comunes',
+        'subvenciones' => 'subvenciones_comunes',
+        'cosechas' => 'cosechas_comunes',
+        'liquidaciones' => 'liquidaciones_comunes',
+        default => null,
+    };
+}
+
 function normalizarRepartoCosechaComun(string $reparto): string
 {
     return match ($reparto) {
@@ -498,6 +577,7 @@ function inicializarEsquema(PDO $bd): void
             nombre VARCHAR(255) NOT NULL,
             password VARCHAR(255) NOT NULL,
             es_admin TINYINT(1) NOT NULL DEFAULT 0,
+            plan VARCHAR(10) NOT NULL DEFAULT 'pro',
             creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             UNIQUE KEY uk_usuarios_usuario (usuario)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -608,6 +688,7 @@ function inicializarEsquema(PDO $bd): void
     migrarVentaKilosOpcional($bd);
     migrarCosechasComunes($bd);
     migrarVentaRepartoOlivas($bd);
+    migrarPlanUsuario($bd);
     migrarValorCatastralPersona($bd);
 }
 
@@ -658,6 +739,17 @@ function migrarVentaRepartoOlivas(PDO $bd): void
     }
 
     $bd->exec('ALTER TABLE liquidaciones ADD COLUMN reparto VARCHAR(20) NULL AFTER notas');
+}
+
+function migrarPlanUsuario(PDO $bd): void
+{
+    $tiene = $bd->query("SHOW COLUMNS FROM usuarios LIKE 'plan'")->fetch();
+    if ($tiene) {
+        return;
+    }
+
+    $bd->exec("ALTER TABLE usuarios ADD COLUMN plan VARCHAR(10) NOT NULL DEFAULT 'pro' AFTER es_admin");
+    $bd->exec("UPDATE usuarios SET plan = 'pro' WHERE plan IS NULL OR plan = ''");
 }
 
 function migrarSubvencionesComunes(PDO $bd): void
@@ -881,7 +973,25 @@ function exigirUsuario(): void
     if (empty($_SESSION['usuario_id'])) {
         redirigir(url('login'));
     }
+    cargarPlanEnSesion();
     cargarParticipacionEnSesion();
+}
+
+function cargarPlanEnSesion(): void
+{
+    if (empty($_SESSION['usuario_id'])) {
+        unset($_SESSION['plan']);
+
+        return;
+    }
+    if (!empty($_SESSION['plan'])) {
+        return;
+    }
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT plan FROM usuarios WHERE id = ?');
+    $stmt->execute([(string) $_SESSION['usuario_id']]);
+    $plan = $stmt->fetchColumn();
+    $_SESSION['plan'] = normalizarPlanUsuario($plan !== false ? (string) $plan : 'pro');
 }
 
 function procesarVistaBalance(): void
@@ -926,6 +1036,9 @@ function asignarPrimerOlivarSiFalta(): void
 function exigirSesion(): void
 {
     exigirUsuario();
+    if (esPlanBasico()) {
+        return;
+    }
     asignarPrimerOlivarSiFalta();
     if (empty($_SESSION['explotacion_id'])) {
         ponerMensaje('error', 'Elige un olivar para continuar.');
@@ -949,7 +1062,7 @@ function usuarioActual(): ?array
     }
 
     $bd = obtenerConexion();
-    $stmt = $bd->prepare('SELECT id, usuario, nombre, es_admin FROM usuarios WHERE id = ?');
+    $stmt = $bd->prepare('SELECT id, usuario, nombre, es_admin, plan FROM usuarios WHERE id = ?');
     $stmt->execute([$_SESSION['usuario_id']]);
     $fila = $stmt->fetch();
 
@@ -1047,6 +1160,7 @@ function iniciarSesion(string $usuarioLogin, string $password): bool
     $_SESSION['usuario_id'] = $usuario['id'];
     $_SESSION['usuario_nombre'] = $usuario['nombre'];
     $_SESSION['es_admin'] = (int) $usuario['es_admin'] === 1;
+    $_SESSION['plan'] = normalizarPlanUsuario((string) ($usuario['plan'] ?? 'pro'));
     unset($_SESSION['explotacion_id'], $_SESSION['participacion']);
 
     $explotaciones = explotacionesDelUsuario($usuario['id']);
@@ -1103,12 +1217,13 @@ function crearUsuario(
     string $usuarioLogin,
     string $password,
     bool $esAdmin = false,
+    string $plan = 'basico',
 ): string {
     $bd = obtenerConexion();
     $id = generarId();
     $stmt = $bd->prepare(
-        'INSERT INTO usuarios (id, usuario, nombre, password, es_admin)
-         VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO usuarios (id, usuario, nombre, password, es_admin, plan)
+         VALUES (?, ?, ?, ?, ?, ?)',
     );
     $stmt->execute([
         $id,
@@ -1116,9 +1231,19 @@ function crearUsuario(
         trim($nombre),
         $password,
         $esAdmin ? 1 : 0,
+        normalizarPlanUsuario($plan),
     ]);
 
     return $id;
+}
+
+function actualizarPlanUsuario(string $usuarioId, string $plan): void
+{
+    $bd = obtenerConexion();
+    $bd->prepare('UPDATE usuarios SET plan = ? WHERE id = ?')->execute([
+        normalizarPlanUsuario($plan),
+        $usuarioId,
+    ]);
 }
 
 function normalizarEnlaceOlivar(string $url, string $tipo = 'enlace'): ?string
@@ -1360,7 +1485,7 @@ function listarUsuarios(): array
     $bd = obtenerConexion();
 
     return $bd->query(
-        'SELECT id, usuario, nombre, es_admin FROM usuarios ORDER BY nombre',
+        'SELECT id, usuario, nombre, es_admin, plan FROM usuarios ORDER BY nombre',
     )->fetchAll();
 }
 
@@ -1391,7 +1516,7 @@ function miembrosDeExplotacion(string $explotacionId): array
 
 function urlTrasLogin(): string
 {
-    return url('olivares');
+    return url(esPlanBasico() ? 'resumen' : 'olivares');
 }
 
 function entrarOlivar(string $explotacionId): void
@@ -1474,7 +1599,7 @@ function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false):
 
     foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
         $resumen = calcularResumen(leerAlmacenDe((string) $olivar['id']));
-        $pct = $soloMiParte ? (float) $olivar['participacion'] : 100.0;
+        $pct = participacionContableUsuario($usuarioId, (string) $olivar['id'], $soloMiParte);
         $factor = $pct / 100;
         $totalBeneficio += $resumen['totalBeneficio'] * $factor;
         $totalIngresos += $resumen['totalIngresos'] * $factor;
@@ -1512,8 +1637,8 @@ function resumenPorAnioTodosOlivares(string $usuarioId, bool $soloMiParte = fals
 
     foreach ($olivares as $olivar) {
         $resumen = calcularResumen(leerAlmacenDe((string) $olivar['id']));
-        $pct = (float) $olivar['participacion'];
-        $factor = $soloMiParte ? ($pct / 100) : 1.0;
+        $pct = participacionContableUsuario($usuarioId, (string) $olivar['id'], $soloMiParte);
+        $factor = $pct / 100;
         $porAnioOlivar = [];
 
         foreach ($resumen['porAnio'] as $fila) {
@@ -1626,7 +1751,7 @@ function saldoPagosGastosParaUsuario(string $usuarioId): ?array
     $otrosIds = [];
 
     foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
-        $pct = (float) $olivar['participacion'];
+        $pct = esPlanBasico() ? participacionPlanBasico() : (float) $olivar['participacion'];
         if ($pct < 100) {
             $hayCopropiedad = true;
         }
@@ -1709,6 +1834,10 @@ function importeSegunVista(float $importeTotal, float $participacionOlivar): flo
 {
     if (!esVistaMiParte()) {
         return $importeTotal;
+    }
+
+    if (esPlanBasico()) {
+        return parteCorrespondiente($importeTotal, participacionPlanBasico());
     }
 
     return parteCorrespondiente($importeTotal, $participacionOlivar);
@@ -1801,6 +1930,8 @@ function importePagadoPorUsuarioEnGasto(array $gasto, string $usuarioId, float $
 
     return 0.0;
 }
+
+function directorioGastosPdf(): string
 {
     $dir = __DIR__ . '/datos/gastos';
     if (!is_dir($dir)) {
@@ -1956,11 +2087,20 @@ function usuarioTieneAccesoOlivar(string $usuarioId, string $explotacionId): boo
     return (bool) $stmt->fetch();
 }
 
+function minimoOlivaresConjunto(): int
+{
+    return esPlanBasico() ? 1 : 2;
+}
+
 /** @param list<string> $olivarIds */
 function validarOlivaresParaGastoComun(string $usuarioId, array $olivarIds): void
 {
-    if (count($olivarIds) < 2) {
-        throw new RuntimeException('Marca al menos dos olivares para una factura común.');
+    if (count($olivarIds) < minimoOlivaresConjunto()) {
+        throw new RuntimeException(
+            esPlanBasico()
+                ? 'Necesitas al menos un olivar asignado.'
+                : 'Marca al menos dos olivares para una factura común.',
+        );
     }
     foreach ($olivarIds as $olivarId) {
         if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
@@ -2016,8 +2156,12 @@ function olivarIdsDeSubvencionComun(string $subvencionId): array
 /** @param list<string> $olivarIds */
 function validarOlivaresParaSubvencionComun(string $usuarioId, array $olivarIds): void
 {
-    if (count($olivarIds) < 2) {
-        throw new RuntimeException('Marca al menos dos olivares para una subvención común.');
+    if (count($olivarIds) < minimoOlivaresConjunto()) {
+        throw new RuntimeException(
+            esPlanBasico()
+                ? 'Necesitas al menos un olivar asignado.'
+                : 'Marca al menos dos olivares para una subvención común.',
+        );
     }
     foreach ($olivarIds as $olivarId) {
         if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
@@ -2184,7 +2328,7 @@ function importeTeCorrespondeGastoComun(array $gastoComun, string $usuarioId): f
 {
     $total = 0.0;
     foreach ($gastoComun['olivarIds'] as $olivarId) {
-        $pct = participacionEnOlivar($usuarioId, $olivarId);
+        $pct = esPlanBasico() ? participacionPlanBasico() : participacionEnOlivar($usuarioId, $olivarId);
         if ($pct <= 0) {
             continue;
         }
@@ -2394,8 +2538,12 @@ function olivarIdsDeLiquidacionComun(string $liquidacionId): array
 /** @param list<string> $olivarIds */
 function validarOlivaresParaVentaComun(string $usuarioId, array $olivarIds): void
 {
-    if (count($olivarIds) === 0) {
-        throw new RuntimeException('Marca al menos un olivar en la venta.');
+    if (count($olivarIds) < minimoOlivaresConjunto()) {
+        throw new RuntimeException(
+            esPlanBasico()
+                ? 'Necesitas al menos un olivar asignado.'
+                : 'Marca al menos un olivar en la venta.',
+        );
     }
     foreach ($olivarIds as $olivarId) {
         if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
@@ -2515,7 +2663,7 @@ function partesLiquidacionesComunesEnOlivar(string $explotacionId): array
             'id' => $liquidacion['id'] . '-parte',
             'liquidacionComunId' => $liquidacion['id'],
             'cosechaId' => null,
-            'anio' => (int) $liquidacion['anio'],
+            'anio' => anioContableDeVentaComun($liquidacion),
             'kilos' => $parteKilos,
             'precioPorKilo' => $liquidacion['precioPorKilo'],
             'importeTotal' => $parteImporte,
@@ -2578,6 +2726,49 @@ function ejerciciosConCosechaParaUsuario(string $usuarioId): array
     return $lista;
 }
 
+function anioCalendarioDeFecha(string $fecha): int
+{
+    $ts = strtotime(substr($fecha, 0, 10));
+
+    return $ts !== false ? (int) date('Y', $ts) : (int) date('Y');
+}
+
+/** Año contable de una venta conjunta (calendario en plan básico). */
+function anioContableDeVentaComun(array $liquidacion): int
+{
+    if (esPlanBasico()) {
+        return anioCalendarioDeFecha((string) $liquidacion['fecha']);
+    }
+
+    return (int) ($liquidacion['anio'] ?? 0);
+}
+
+/** @return list<int> */
+function ejerciciosFormularioUsuario(string $usuarioId): array
+{
+    $anios = [];
+    if (esPlanBasico()) {
+        $actual = (int) date('Y');
+        for ($a = $actual; $a >= $actual - 15; $a--) {
+            $anios[$a] = true;
+        }
+        foreach (liquidacionesComunesVisiblesParaUsuario($usuarioId) as $venta) {
+            $anios[anioContableDeVentaComun($venta)] = true;
+        }
+        foreach (cosechasComunesVisiblesParaUsuario($usuarioId) as $cosecha) {
+            $anios[(int) $cosecha['anio']] = true;
+        }
+    } else {
+        foreach (ejerciciosConCosechaParaUsuario($usuarioId) as $anio) {
+            $anios[$anio] = true;
+        }
+    }
+    $lista = array_keys($anios);
+    rsort($lista, SORT_NUMERIC);
+
+    return $lista;
+}
+
 /** @param list<string> $olivarIds */
 function guardarOlivaresDeLiquidacionComun(string $liquidacionId, array $olivarIds): void
 {
@@ -2596,12 +2787,17 @@ function guardarOlivaresDeLiquidacionComun(string $liquidacionId, array $olivarI
  */
 function guardarLiquidacionComun(array $liquidacion, string $usuarioId): void
 {
+    $liquidacion['olivarIds'] = olivaresConjuntoSegunPlan($usuarioId, $liquidacion['olivarIds']);
+    if (esPlanBasico()) {
+        $liquidacion['reparto'] = 'olivas';
+        $liquidacion['anio'] = anioCalendarioDeFecha((string) $liquidacion['fecha']);
+    }
     validarOlivaresParaVentaComun($usuarioId, $liquidacion['olivarIds']);
     $anio = (int) $liquidacion['anio'];
     $kilosVenta = $liquidacion['kilos'] ?? null;
     $reparto = normalizarRepartoVentaComun($liquidacion['reparto'] ?? 'olivas');
 
-    if ($kilosVenta !== null && $kilosVenta > 0) {
+    if (!esPlanBasico() && $kilosVenta !== null && $kilosVenta > 0) {
         if (kilosCosechaPoolEjercicio($anio, $liquidacion['olivarIds']) <= 0) {
             throw new RuntimeException('No hay cosecha registrada para ese ejercicio en los olivares elegidos.');
         }
@@ -2869,6 +3065,7 @@ function guardarOlivaresDeSubvencionComun(string $subvencionId, array $olivarIds
  */
 function guardarSubvencionComun(array $subvencion, string $usuarioId): string
 {
+    $subvencion['olivarIds'] = olivaresConjuntoSegunPlan($usuarioId, $subvencion['olivarIds']);
     validarOlivaresParaSubvencionComun($usuarioId, $subvencion['olivarIds']);
     $bd = obtenerConexion();
 
@@ -3093,6 +3290,12 @@ function guardarOlivaresDeGastoComun(string $gastoId, array $olivarIds): void
  */
 function guardarGastoComun(array $gasto, string $usuarioId): string
 {
+    $gasto['olivarIds'] = olivaresConjuntoSegunPlan($usuarioId, $gasto['olivarIds']);
+    if (esPlanBasico()) {
+        $gasto['reparto'] = 'olivas';
+        $gasto['pagoCadaUno'] = true;
+        $gasto['pagadoPorUsuarioId'] = null;
+    }
     validarOlivaresParaGastoComun($usuarioId, $gasto['olivarIds']);
     $reparto = normalizarRepartoGastoComun($gasto['reparto']);
     $bd = obtenerConexion();
@@ -3156,8 +3359,12 @@ function borrarGastoComun(string $id, string $usuarioId): bool
 /** @param list<string> $olivarIds */
 function validarOlivaresParaCosechaComun(string $usuarioId, array $olivarIds): void
 {
-    if (count($olivarIds) < 2) {
-        throw new RuntimeException('Marca al menos dos olivares para una cosecha conjunta.');
+    if (count($olivarIds) < minimoOlivaresConjunto()) {
+        throw new RuntimeException(
+            esPlanBasico()
+                ? 'Necesitas al menos un olivar asignado.'
+                : 'Marca al menos dos olivares para una cosecha conjunta.',
+        );
     }
     foreach ($olivarIds as $olivarId) {
         if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
@@ -3437,6 +3644,10 @@ function buscarCosechaComun(string $grupoId, string $usuarioId): ?array
  */
 function guardarCosechaComun(array $cosecha, string $usuarioId): string
 {
+    $cosecha['olivarIds'] = olivaresConjuntoSegunPlan($usuarioId, $cosecha['olivarIds']);
+    if (esPlanBasico()) {
+        $cosecha['reparto'] = 'olivas';
+    }
     validarOlivaresParaCosechaComun($usuarioId, $cosecha['olivarIds']);
 
     $anio = (int) $cosecha['anio'];
@@ -4347,6 +4558,10 @@ function ejercicioDeFechaGasto(string $fechaGasto, array $cosechas): int
         return (int) date('Y');
     }
 
+    if (esPlanBasico()) {
+        return (int) date('Y', $ts);
+    }
+
     if (count($cosechas) === 0) {
         return (int) date('Y', $ts);
     }
@@ -4391,7 +4606,7 @@ function calcularResumen(array $almacen): array
     }
     foreach ($almacen['liquidaciones'] as $liquidacion) {
         if (!empty($liquidacion['esParteComun'])) {
-            $anios[(int) ($liquidacion['anio'] ?? 0)] = true;
+            $anios[anioContableDeVentaComun($liquidacion)] = true;
             continue;
         }
         $cosecha = buscarCosecha((string) ($liquidacion['cosechaId'] ?? ''), $almacen);
@@ -4493,7 +4708,7 @@ function liquidacionesDeCosecha(int $anio, array $almacen): array
     $resultado = [];
     foreach ($almacen['liquidaciones'] as $liquidacion) {
         if (!empty($liquidacion['esParteComun'])) {
-            if ((int) ($liquidacion['anio'] ?? 0) === $anio) {
+            if (anioContableDeVentaComun($liquidacion) === $anio) {
                 $resultado[] = $liquidacion;
             }
             continue;

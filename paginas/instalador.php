@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $nombre = $usuarioLogin;
         }
 
-        crearUsuario($nombre, $usuarioLogin, $password, true);
+        crearUsuario($nombre, $usuarioLogin, $password, true, 'pro');
 
         if (iniciarSesion($usuarioLogin, $password)) {
             ponerMensaje('ok', 'Cuenta de administrador creada. En Administración crea usuarios y olivares.');

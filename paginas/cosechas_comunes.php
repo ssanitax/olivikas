@@ -2,18 +2,26 @@
 
 $usuarioId = (string) $_SESSION['usuario_id'];
 $misOlivares = explotacionesDelUsuario($usuarioId);
+$planBasico = esPlanBasico();
+$minOlivares = minimoOlivaresConjunto();
 
-if (count($misOlivares) < 2) {
-    iniciarPagina('Cosechas conjuntas', 'cosechas_comunes');
+if (count($misOlivares) < $minOlivares) {
+    iniciarPagina($planBasico ? 'Cosechas' : 'Cosechas conjuntas', 'cosechas_comunes');
     cabeceraPagina(
-        'Cosechas conjuntas',
-        'Cuando varios olivares comparten la misma campaña y la misma fecha de cierre.',
+        $planBasico ? 'Cosechas' : 'Cosechas conjuntas',
+        $planBasico
+            ? 'Registra la cosecha del conjunto de olivares.'
+            : 'Cuando varios olivares comparten la misma campaña y la misma fecha de cierre.',
     );
     ?>
     <section class="tarjeta vacio">
-        <p><strong>Necesitas al menos dos olivares</strong></p>
-        <p>Las cosechas conjuntas registran el mismo ejercicio y fecha de cierre en varios olivares a la vez. Con un solo olivar, usa <a href="<?= esc(url('cosechas')) ?>">Cosechas</a> dentro de ese olivar.</p>
-        <p><a href="<?= esc(url('olivares')) ?>" class="boton boton-secundario">Volver a olivares</a></p>
+        <p><strong><?= $planBasico ? 'Aún no tienes olivares asignados' : 'Necesitas al menos dos olivares' ?></strong></p>
+        <p><?= $planBasico
+            ? 'Pide al administrador que te asigne acceso a tus olivares.'
+            : 'Las cosechas conjuntas registran el mismo ejercicio y fecha de cierre en varios olivares a la vez. Con un solo olivar, usa <a href="' . esc(url('cosechas')) . '">Cosechas</a> dentro de ese olivar.' ?></p>
+        <?php if (!$planBasico): ?>
+            <p><a href="<?= esc(url('olivares')) ?>" class="boton boton-secundario">Volver a olivares</a></p>
+        <?php endif; ?>
     </section>
     <?php
     cerrarPagina();
@@ -100,16 +108,18 @@ foreach ($misOlivares as $o) {
         ? (int) $o['num_olivas'] : null;
 }
 
-iniciarPagina('Cosechas conjuntas', 'cosechas_comunes');
+iniciarPagina($planBasico ? 'Cosechas' : 'Cosechas conjuntas', 'cosechas_comunes');
 cabeceraPagina(
-    'Cosechas conjuntas',
-    'Misma campaña y misma fecha de cierre en varios olivares. Así gastos y subvenciones comunes caen en el mismo ejercicio en todos.',
+    $planBasico ? 'Cosechas' : 'Cosechas conjuntas',
+    $planBasico
+        ? 'Kg y aceite del conjunto (opcional). En plan básico los gastos van por año calendario, no por fecha de cierre.'
+        : 'Misma campaña y misma fecha de cierre en varios olivares. Así gastos y subvenciones comunes caen en el mismo ejercicio en todos.',
 );
 ?>
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar cosecha conjunta' : 'Nueva cosecha conjunta' ?></h3>
+        <h3 class="titulo-tarjeta"><?= $editando ? ($planBasico ? 'Editar cosecha' : 'Editar cosecha conjunta') : ($planBasico ? 'Nueva cosecha' : 'Nueva cosecha conjunta') ?></h3>
         <form method="post" action="<?= esc(url('cosechas_comunes')) ?>">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
@@ -118,20 +128,23 @@ cabeceraPagina(
 
             <div class="rejilla-campos">
                 <label class="campo">
-                    <span>Año de campaña</span>
+                    <span><?= $planBasico ? 'Año' : 'Año de campaña' ?></span>
                     <input type="number" name="anio" min="2000" max="2100" required
                         value="<?= esc($formulario['anio']) ?>">
                 </label>
                 <label class="campo">
-                    <span>Fecha de cierre</span>
+                    <span><?= $planBasico ? 'Fecha (referencia)' : 'Fecha de cierre' ?></span>
                     <input type="date" name="fechaRegistro" required
                         value="<?= esc($formulario['fechaRegistro']) ?>">
                 </label>
             </div>
+            <?php if (!$planBasico): ?>
             <small class="ayuda-estadistica" style="display:block;margin-bottom:1rem">
                 Obligatoria en todos los olivares marcados. A partir del día siguiente, los gastos cuentan en el ejercicio siguiente.
             </small>
+            <?php endif; ?>
 
+            <?php if (!$planBasico): ?>
             <fieldset class="campo bloque-checkboxes">
                 <legend class="bloque-checkboxes-titulo">Olivares incluidos</legend>
                 <p class="bloque-checkboxes-ayuda">
@@ -158,6 +171,7 @@ cabeceraPagina(
                     <?php endforeach; ?>
                 </div>
             </fieldset>
+            <?php endif; ?>
 
             <div class="rejilla-campos">
                 <label class="campo">
@@ -174,6 +188,7 @@ cabeceraPagina(
                 </label>
             </div>
 
+            <?php if (!$planBasico): ?>
             <label class="campo">
                 <span>Reparto de kg y litros entre olivares</span>
                 <select name="reparto">
@@ -188,6 +203,7 @@ cabeceraPagina(
                     Si no indicas kg ni litros, solo se guarda la fecha de cierre en cada olivar.
                 </small>
             </label>
+            <?php endif; ?>
 
             <label class="campo">
                 <span>Notas (opcional)</span>
@@ -196,7 +212,7 @@ cabeceraPagina(
 
             <div class="fila-botones">
                 <button type="submit" class="boton boton-primario">
-                    <?= $editando ? 'Guardar cambios' : 'Registrar cosecha conjunta' ?>
+                    <?= $editando ? 'Guardar cambios' : ($planBasico ? 'Registrar cosecha' : 'Registrar cosecha conjunta') ?>
                 </button>
                 <?php if ($editando): ?>
                     <a href="<?= esc(url('cosechas_comunes')) ?>" class="boton boton-secundario">Cancelar</a>
