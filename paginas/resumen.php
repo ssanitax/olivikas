@@ -319,5 +319,6 @@ if (count($ultimasLiquidaciones) > 0 || count($ultimosGastos) > 0):
     <?php endif; ?>
 </div>
 <?php endif; ?>
+<?php endif; ?>
 
 <?php cerrarPagina(); ?>
