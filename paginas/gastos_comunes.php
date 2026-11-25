@@ -4,25 +4,19 @@ $categorias = categoriasGasto();
 $usuarioId = (string) $_SESSION['usuario_id'];
 $misOlivares = explotacionesDelUsuario($usuarioId);
 $planBasico = esPlanBasico();
-$minOlivares = minimoOlivaresConjunto();
 
-if (count($misOlivares) < $minOlivares) {
-    iniciarPagina($planBasico ? 'Gastos' : 'Facturas comunes', 'gastos_comunes');
+if (count($misOlivares) === 0) {
+    iniciarPagina($planBasico ? 'Gastos' : 'Facturas', 'gastos_comunes');
     cabeceraPagina(
-        $planBasico ? 'Gastos' : 'Facturas comunes',
+        $planBasico ? 'Gastos' : 'Facturas',
         $planBasico
             ? 'Registra los gastos del conjunto de olivares.'
-            : 'Cuando la cooperativa o el proveedor os cobra varios olivares en una sola factura.',
+            : 'Una factura puede ser de una sola finca o de las que tú elijas.',
     );
     ?>
     <section class="tarjeta vacio">
-        <p><strong><?= $planBasico ? 'Aún no tienes olivares asignados' : 'Necesitas al menos dos olivares' ?></strong></p>
-        <p><?= $planBasico
-            ? 'Pide al administrador que te asigne acceso a tus olivares.'
-            : 'Las facturas comunes reparten un importe entre varios olivares. Con un solo olivar, usa <a href="' . esc(url('gastos')) . '">Gastos</a> dentro de ese olivar.' ?></p>
-        <?php if (!$planBasico): ?>
-            <p><a href="<?= esc(url('olivares')) ?>" class="boton boton-secundario">Volver a olivares</a></p>
-        <?php endif; ?>
+        <p><strong>Aún no tienes olivares asignados</strong></p>
+        <p>Pide al administrador que te asigne acceso a tus olivares.</p>
     </section>
     <?php
     cerrarPagina();
@@ -37,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!borrarGastoComun((string) ($_POST['id'] ?? ''), $usuarioId)) {
                 throw new RuntimeException('No se pudo borrar.');
             }
-            ponerMensaje('ok', 'Factura común borrada.');
+            ponerMensaje('ok', 'Factura borrada.');
             redirigir(url('gastos_comunes'));
         }
 
@@ -78,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$planBasico) {
             procesarPdfGastoDesdePost($gastoId);
         }
-        ponerMensaje('ok', !empty($_POST['id']) ? 'Factura común actualizada.' : 'Factura común registrada.');
+        ponerMensaje('ok', !empty($_POST['id']) ? 'Factura actualizada.' : 'Factura registrada.');
         redirigir(url('gastos_comunes'));
     } catch (Throwable $e) {
         ponerMensaje('error', $e->getMessage());
@@ -87,46 +81,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $gastosComunes = gastosComunesVisiblesParaUsuario($usuarioId);
+$olivarVista = idOlivarEnVista();
+if ($olivarVista !== null) {
+    $gastosComunes = array_values(array_filter(
+        $gastosComunes,
+        static fn (array $gasto): bool => in_array($olivarVista, array_map('strval', $gasto['olivarIds'] ?? []), true),
+    ));
+}
 $editando = null;
 if (!empty($_GET['editar'])) {
     $editando = buscarGastoComun((string) $_GET['editar'], $usuarioId);
 }
 
 $hoy = date('Y-m-d');
-$olivaresMarcados = $editando !== null ? $editando['olivarIds'] : array_column($misOlivares, 'id');
+if ($editando !== null) {
+    $olivaresMarcados = $editando['olivarIds'];
+} elseif ($olivarVista !== null) {
+    $olivaresMarcados = [$olivarVista];
+} else {
+    $olivaresMarcados = [];
+}
 $formulario = [
     'descripcion' => $editando !== null ? $editando['descripcion'] : '',
     'importe' => $editando !== null ? (string) $editando['importe'] : '',
     'fecha' => ($editando !== null ? substr($editando['fecha'], 0, 10) : null) ?? $hoy,
     'categoria' => $editando !== null ? ($editando['categoria'] ?? '') : '',
     'notas' => $editando !== null ? ($editando['notas'] ?? '') : '',
-    'modo_pago' => modoPagoGastoFormulario($editando),
     'reparto' => $editando !== null ? ($editando['reparto'] ?? 'kilos') : 'kilos',
 ];
-
-$usuariosPago = [];
-$bd = obtenerConexion();
-foreach ($bd->query('SELECT id, nombre FROM usuarios ORDER BY nombre')->fetchAll() as $u) {
-    $usuariosPago[] = ['id' => $u['id'], 'nombre' => $u['nombre']];
-}
 
 $nombresOlivar = [];
 foreach ($misOlivares as $o) {
     $nombresOlivar[(string) $o['id']] = (string) $o['nombre'];
 }
 
-iniciarPagina($planBasico ? 'Gastos' : 'Facturas comunes', 'gastos_comunes');
+iniciarPagina($planBasico ? 'Gastos' : 'Facturas', 'gastos_comunes');
 cabeceraPagina(
-    $planBasico ? 'Gastos' : 'Facturas comunes',
+    $planBasico ? 'Gastos' : 'Facturas',
     $planBasico
-        ? 'Todo el conjunto de olivares. Cuentan en el año de la fecha de pago; reparto automático por olivas; pagos a medias (50 %).'
-        : 'Lo que os cobran junto (una factura) se registra aquí. Los kg van por olivar en Cosechas; las liquidaciones conjuntas (también a trozos) en Liquidaciones.',
+        ? 'Gastos del conjunto de olivares. Cuentan en el año de la fecha de pago.'
+        : 'Registra la factura y marca las fincas a las que corresponde: una sola o las que entren en ese cargo.',
 );
 ?>
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? ($planBasico ? 'Editar gasto' : 'Editar factura común') : ($planBasico ? 'Nuevo gasto' : 'Nueva factura común') ?></h3>
+        <h3 class="titulo-tarjeta"><?= $editando ? ($planBasico ? 'Editar gasto' : 'Editar factura') : ($planBasico ? 'Nuevo gasto' : 'Nueva factura') ?></h3>
         <form method="post" action="<?= esc(url('gastos_comunes')) ?>" enctype="multipart/form-data">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
@@ -153,47 +153,46 @@ cabeceraPagina(
             </div>
 
             <?php if (!$planBasico): ?>
-            <fieldset class="campo bloque-checkboxes">
-                <legend class="bloque-checkboxes-titulo">Olivares incluidos en la factura</legend>
-                <p class="bloque-checkboxes-ayuda">
-                    Marca <strong>Incluir</strong> en cada olivar al que afecte este cargo conjunto.
-                </p>
-                <div class="tabla-checkboxes">
-                    <div class="tabla-checkboxes-cabecera" aria-hidden="true">
-                        <span>Incluir</span>
-                        <span>Olivar</span>
-                    </div>
+            <fieldset class="campo bloque-fincas">
+                <legend>Fincas de esta factura</legend>
+                <p class="bloque-checkboxes-ayuda">Toca las que entren. Puede ser una sola o varias; no hace falta que sean todas.</p>
+                <div class="fichas-finca">
                     <?php foreach ($misOlivares as $olivar): ?>
-                        <label class="fila-checkbox">
-                            <span class="col-check">
-                                <input type="checkbox" name="olivares[]" value="<?= esc($olivar['id']) ?>"
-                                    <?= in_array((string) $olivar['id'], $olivaresMarcados, true) ? 'checked' : '' ?>
-                                    aria-label="Incluir <?= esc(etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null)) ?>">
-                            </span>
-                            <span class="col-etiqueta"><?= esc(etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null)) ?></span>
+                        <?php
+                        $olivasFicha = ($olivar['num_olivas'] ?? null) !== null && $olivar['num_olivas'] !== ''
+                            ? (int) $olivar['num_olivas']
+                            : null;
+                        ?>
+                        <label class="ficha-finca">
+                            <input type="checkbox" name="olivares[]" value="<?= esc($olivar['id']) ?>"
+                                <?= in_array((string) $olivar['id'], array_map('strval', $olivaresMarcados), true) ? 'checked' : '' ?>>
+                            <span class="ficha-finca-nombre"><?= esc(etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null)) ?></span>
+                            <?php if ($olivasFicha !== null): ?>
+                                <span class="ficha-finca-dato"><?= (int) $olivasFicha ?> olivas</span>
+                            <?php endif; ?>
                         </label>
                     <?php endforeach; ?>
                 </div>
+                <p class="cuenta-fincas" id="cuenta-fincas" aria-live="polite"></p>
             </fieldset>
 
+            <div id="bloque-reparto">
             <label class="campo">
-                <span>Reparto entre olivares</span>
+                <span>Cómo se reparte entre las fincas marcadas</span>
                 <select name="reparto">
                     <option value="kilos" <?= $formulario['reparto'] === 'kilos' ? 'selected' : '' ?>>
-                        Según kg de la cosecha del ejercicio (recomendado)
+                        Según kg de la cosecha del ejercicio
                     </option>
                     <option value="igual" <?= $formulario['reparto'] === 'igual' ? 'selected' : '' ?>>
                         A partes iguales
                     </option>
                     <option value="olivas" <?= $formulario['reparto'] === 'olivas' ? 'selected' : '' ?>>
-                        Según número de olivas de cada olivar
+                        Según número de olivas
                     </option>
                 </select>
-                <small class="ayuda-estadistica">
-                    Por kg: según la cosecha del ejercicio (cierre en Cosechas).
-                    Por olivas: usa el dato de Admin; si falta en algún olivar, se reparte a partes iguales.
-                </small>
+                <small class="ayuda-estadistica">Solo importa si marcas dos o más. Con una finca, el importe va entero a esa.</small>
             </label>
+            </div>
             <?php endif; ?>
 
             <?php if (!$planBasico): ?>
@@ -206,29 +205,6 @@ cabeceraPagina(
                         </option>
                     <?php endforeach; ?>
                 </select>
-            </label>
-            <?php endif; ?>
-
-            <?php if (!$planBasico): ?>
-            <label class="campo">
-                <span>¿Quién pagó?</span>
-                <select name="modo_pago">
-                    <option value="">— Sin indicar —</option>
-                    <?php if (count($usuariosPago) > 1): ?>
-                        <option value="cada_uno" <?= $formulario['modo_pago'] === 'cada_uno' ? 'selected' : '' ?>>
-                            Cada uno lo suyo
-                        </option>
-                    <?php endif; ?>
-                    <?php foreach ($usuariosPago as $persona): ?>
-                        <option value="<?= esc($persona['id']) ?>"
-                            <?= $formulario['modo_pago'] === $persona['id'] ? 'selected' : '' ?>>
-                            <?= esc($persona['nombre']) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-                <?php if (count($usuariosPago) > 1): ?>
-                    <small class="ayuda-estadistica">Si cada persona pagó lo que le tocaba, no queda deuda entre socios.</small>
-                <?php endif; ?>
             </label>
             <?php endif; ?>
 
@@ -270,18 +246,22 @@ cabeceraPagina(
     <section class="tarjeta">
         <h3 class="titulo-tarjeta"><?= $planBasico ? 'Gastos registrados' : 'Facturas registradas' ?></h3>
         <?php if (count($gastosComunes) === 0): ?>
-            <p class="ayuda-estadistica"><?= $planBasico ? 'Aún no hay gastos.' : 'Aún no hay facturas comunes.' ?></p>
+            <p class="ayuda-estadistica"><?= $planBasico ? 'Aún no hay gastos.' : 'Aún no hay facturas.' ?></p>
         <?php else: ?>
-            <ul class="lista-registros">
-                <?php foreach ($gastosComunes as $gasto): ?>
+            <?php
+            listaAgrupadaPorFecha(
+                $gastosComunes,
+                static fn (array $gasto): string => (string) $gasto['fecha'],
+                static function (array $gasto) use ($planBasico, $nombresOlivar): void {
+                    ?>
                     <li>
                         <div>
                             <strong><?= esc($gasto['descripcion']) ?></strong>
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($gasto['fecha'])) ?> ·
                                 <?= esc(formatearEuro((float) $gasto['importe'])) ?>
-                                <?php if (!$planBasico): ?>
-                                    total · reparto <?= esc(etiquetaRepartoGastoComun((string) ($gasto['reparto'] ?? 'kilos'))) ?>
+                                <?php if (!$planBasico && count($gasto['olivarIds'] ?? []) > 1): ?>
+                                    · reparto <?= esc(etiquetaRepartoGastoComun((string) ($gasto['reparto'] ?? 'kilos'))) ?>
                                     <?php
                                     $etiquetaPago = etiquetaPagoGasto($gasto);
                                     if ($etiquetaPago !== null): ?>
@@ -291,13 +271,12 @@ cabeceraPagina(
                             </p>
                             <?php if (!$planBasico): ?>
                             <p class="ayuda-estadistica">
-                                Olivares:
                                 <?php
                                 $nombres = array_map(
                                     fn ($oid) => $nombresOlivar[$oid] ?? $oid,
                                     $gasto['olivarIds'],
                                 );
-                                echo esc(implode(', ', $nombres));
+                                echo esc((count($nombres) === 1 ? 'Finca: ' : 'Fincas: ') . implode(', ', $nombres));
                                 ?>
                             </p>
                             <?php endif; ?>
@@ -307,17 +286,46 @@ cabeceraPagina(
                         </div>
                         <div>
                             <a href="<?= esc(url('gastos_comunes', ['editar' => $gasto['id']])) ?>" class="enlace-accion">Editar</a>
-                            <form method="post" action="<?= esc(url('gastos_comunes')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar esta factura común?')">
+                            <form method="post" action="<?= esc(url('gastos_comunes')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar esta factura?')">
                                 <input type="hidden" name="accion" value="borrar">
                                 <input type="hidden" name="id" value="<?= esc($gasto['id']) ?>">
                                 <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
                             </form>
                         </div>
                     </li>
-                <?php endforeach; ?>
-            </ul>
+                    <?php
+                },
+                'factura',
+                'facturas',
+                static fn (array $gasto): float => (float) $gasto['importe'],
+                'importe-negativo',
+            );
+            ?>
         <?php endif; ?>
     </section>
 </div>
+
+<?php if (!$planBasico): ?>
+<script>
+(function () {
+    const fichas = document.querySelectorAll('.ficha-finca input');
+    const cuenta = document.getElementById('cuenta-fincas');
+    const reparto = document.getElementById('bloque-reparto');
+    function actualizar() {
+        const n = document.querySelectorAll('.ficha-finca input:checked').length;
+        if (cuenta) {
+            cuenta.textContent = n === 0
+                ? 'Ninguna finca marcada'
+                : (n === 1 ? '1 finca: el importe va entero a esa' : n + ' fincas: el importe se reparte entre ellas');
+        }
+        if (reparto) {
+            reparto.hidden = n < 2;
+        }
+    }
+    fichas.forEach(function (input) { input.addEventListener('change', actualizar); });
+    actualizar();
+})();
+</script>
+<?php endif; ?>
 
 <?php cerrarPagina(); ?>

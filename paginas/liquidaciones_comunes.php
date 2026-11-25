@@ -134,6 +134,16 @@ $excluirId = $editando['id'] ?? null;
 $kilosDisponibles = kilosDisponiblesVentaComun($anioForm, $olivaresMarcados, $excluirId);
 $kilosPool = kilosCosechaPoolEjercicio($anioForm, $olivaresMarcados);
 $kilosVendidos = $kilosPool - $kilosDisponibles;
+$poolsPorAnio = [];
+foreach ($ejercicios as $ejPool) {
+    $poolEj = kilosCosechaPoolEjercicio((int) $ejPool, $olivaresMarcados);
+    $dispEj = kilosDisponiblesVentaComun((int) $ejPool, $olivaresMarcados, $excluirId);
+    $poolsPorAnio[(string) (int) $ejPool] = [
+        'cosecha' => $poolEj,
+        'liquidados' => max(0, $poolEj - $dispEj),
+        'disponibles' => $dispEj,
+    ];
+}
 
 $kilosForm = parseKilosCosecha($formulario['kilos'] ?? '') ?? 0.0;
 $importePreview = null;
@@ -163,8 +173,24 @@ foreach ($misOlivares as $o) {
         ? (int) $o['num_olivas'] : null;
 }
 
+$cobros = [];
+$fuentesCobro = idOlivarEnVista() !== null && explotacionActiva() !== null
+    ? [explotacionActiva()]
+    : $misOlivares;
+foreach ($fuentesCobro as $olivarCobro) {
+    if ($olivarCobro === null) {
+        continue;
+    }
+    $nombreCobro = etiquetaOlivarLista((string) $olivarCobro['nombre'], $olivarCobro['mote'] ?? null);
+    foreach (leerAlmacenDe((string) $olivarCobro['id'])['liquidaciones'] as $cobro) {
+        $cobro['olivarNombre'] = $nombreCobro;
+        $cobros[] = $cobro;
+    }
+}
+
 $totalIngresos = 0.0;
-foreach ($ventas as $v) {
+$baseTotal = $cobros !== [] ? $cobros : $ventas;
+foreach ($baseTotal as $v) {
     $totalIngresos += ingresoDeLiquidacion($v);
 }
 
@@ -179,13 +205,13 @@ cabeceraPagina(
 
 <?php if (!$planBasico && count($ejercicios) === 0): ?>
     <section class="tarjeta vacio">
-        <p>Primero registra las <strong>cosechas</strong> (kg por olivar o <a href="<?= esc(url('cosechas_comunes')) ?>">cosecha conjunta</a>) antes de registrar liquidaciones.</p>
+        <p>Primero registra las <strong>cosechas</strong> del ejercicio en <a href="<?= esc(url('cosechas')) ?>">Cosechas</a> antes de registrar liquidaciones.</p>
         <p><a href="<?= esc(url('olivares')) ?>">Ir a mis olivares</a></p>
     </section>
 <?php else: ?>
 
 <div class="rejilla-dos-columnas">
-    <section class="tarjeta">
+    <section class="tarjeta formulario-liquidacion">
         <h3 class="titulo-tarjeta"><?= $editando ? 'Editar liquidación' : 'Nueva liquidación' ?></h3>
         <form method="post" action="<?= esc(url('liquidaciones_comunes')) ?>">
             <input type="hidden" name="accion" value="guardar">
@@ -206,7 +232,7 @@ cabeceraPagina(
                 <span>Fecha de liquidación</span>
                 <input type="date" name="fecha" required value="<?= esc($formulario['fecha']) ?>">
             </label>
-            <small class="ayuda-estadistica">El ingreso se contabiliza en el año de esta fecha. El reparto entre socios es siempre por número de olivas.</small>
+            <small class="ayuda-estadistica">El ingreso se contabiliza en el año de esta fecha. Entre tus olivares se reparte por el número de olivas.</small>
 
             <label class="campo">
                 <span>Notas (opcional)</span>
@@ -215,7 +241,7 @@ cabeceraPagina(
             <?php else: ?>
             <label class="campo">
                 <span>Ejercicio (campaña)</span>
-                <select name="anio" required>
+                <select name="anio" id="anio-liquidacion" required>
                     <?php foreach ($ejercicios as $ej): ?>
                         <option value="<?= (int) $ej ?>" <?= $formulario['anio'] === (string) $ej ? 'selected' : '' ?>>
                             <?= (int) $ej ?>
@@ -269,37 +295,53 @@ cabeceraPagina(
                 </small>
             </label>
 
+            <div class="pool-campana" id="pool-campana" data-pools="<?= esc(json_encode($poolsPorAnio, JSON_UNESCAPED_UNICODE)) ?>">
+                <p class="pool-campana-titulo">Aceituna de la campaña <span id="pool-anio"><?= (int) $anioForm ?></span></p>
+                <div class="pool-cifras">
+                    <div>
+                        <span>En cosecha</span>
+                        <strong id="pool-cosecha"><?= esc(formatearKg($kilosPool)) ?></strong>
+                    </div>
+                    <div>
+                        <span>Ya liquidados</span>
+                        <strong id="pool-liquidados"><?= esc(formatearKg($kilosVendidos)) ?></strong>
+                    </div>
+                    <div class="pool-disponible">
+                        <span>Disponibles</span>
+                        <strong id="pool-disponibles"><?= esc(formatearKg($kilosDisponibles)) ?></strong>
+                    </div>
+                </div>
+                <p class="pool-nota" id="pool-nota">
+                    <?= $kilosPool > 0
+                        ? 'Los kilos que escribas abajo se restan de lo disponible.'
+                        : 'En las fincas marcadas no hay cosecha registrada para este año.' ?>
+                </p>
+            </div>
+
             <label class="campo">
-                <span>Kilos de esta liquidación (opcional)</span>
+                <span>Kilos de esta liquidación</span>
                 <input type="text" name="kilos" inputmode="decimal"
                     value="<?= esc($formulario['kilos']) ?>"
-                    placeholder="Ej. 200">
+                    placeholder="Opcional. Ej. 200">
+                <small class="ayuda-estadistica">Si lo dejas vacío, solo se reparte el dinero, sin descontar kilos.</small>
             </label>
-            <?php if ($kilosPool > 0): ?>
-            <p class="ayuda-estadistica">
-                Pool <?= (int) $anioForm ?>:
-                <strong><?= esc(formatearKg($kilosPool)) ?></strong> en cosecha ·
-                <span class="importe-positivo"><?= esc(formatearKg($kilosVendidos)) ?> liquidados</span> ·
-                <span class="texto-tierra"><?= esc(formatearKg($kilosDisponibles)) ?> disponibles</span>
-            </p>
-            <small class="ayuda-estadistica">Si indicas kilos, se descuentan del pool conjunto del ejercicio.</small>
-            <?php endif; ?>
 
-            <fieldset class="campo">
-                <legend class="bloque-checkboxes-titulo">Precio de la liquidación</legend>
-                <p class="bloque-checkboxes-ayuda">Indica el precio por kg o el dinero total que os han pagado.</p>
-                <label class="fila-radio">
-                    <input type="radio" name="modo_precio" value="kg"
-                        <?= $formulario['modoPrecio'] === 'kg' ? 'checked' : '' ?>
-                        data-modo-precio="kg">
-                    Precio por kilo
-                </label>
-                <label class="fila-radio">
-                    <input type="radio" name="modo_precio" value="total"
-                        <?= $formulario['modoPrecio'] === 'total' ? 'checked' : '' ?>
-                        data-modo-precio="total">
-                    Importe total de la liquidación
-                </label>
+            <fieldset class="campo modos-precio">
+                <legend>Qué te han dicho al pagar</legend>
+                <div class="modos-precio-opciones">
+                    <label class="modo-precio">
+                        <input type="radio" name="modo_precio" value="kg"
+                            <?= $formulario['modoPrecio'] === 'kg' ? 'checked' : '' ?>>
+                        <span>Precio por kilo</span>
+                        <small>Lo que pagan por cada kg</small>
+                    </label>
+                    <label class="modo-precio">
+                        <input type="radio" name="modo_precio" value="total"
+                            <?= $formulario['modoPrecio'] === 'total' ? 'checked' : '' ?>>
+                        <span>Importe total</span>
+                        <small>El dinero del conjunto</small>
+                    </label>
+                </div>
             </fieldset>
 
             <div class="rejilla-campos">
@@ -355,14 +397,65 @@ cabeceraPagina(
             <span class="importe-positivo">Total: <?= esc(formatearEuro($totalIngresos)) ?></span>
         </div>
 
-        <?php if (count($ventas) === 0): ?>
+        <?php if (count($cobros) === 0 && count($ventas) === 0): ?>
             <p class="ayuda-estadistica">Aún no hay liquidaciones registradas.</p>
+        <?php elseif (count($cobros) > 0): ?>
+            <?php
+            listaAgrupadaPorFecha(
+                $cobros,
+                static fn (array $cobro): string => (string) $cobro['fecha'],
+                static function (array $cobro): void {
+                    $kg = $cobro['kilos'] ?? null;
+                    $importe = ingresoDeLiquidacion($cobro);
+                    $esParte = !empty($cobro['esParteComun']);
+                    ?>
+                    <li>
+                        <div>
+                            <strong>
+                                <?php if ($kg !== null && $kg > 0): ?>
+                                    <?= esc(formatearKg((float) $kg)) ?> ·
+                                <?php endif; ?>
+                                <?= esc(formatearEuro($importe)) ?>
+                            </strong>
+                            <p class="ayuda-estadistica">
+                                <?= esc(formatearFecha((string) $cobro['fecha'])) ?>
+                                <?php if (idOlivarEnVista() === null && !empty($cobro['olivarNombre'])): ?>
+                                    · <?= esc((string) $cobro['olivarNombre']) ?>
+                                <?php endif; ?>
+                                <?php if ($esParte): ?>
+                                    · liquidación conjunta
+                                <?php endif; ?>
+                            </p>
+                            <?php if (!empty($cobro['notas'])): ?>
+                                <p class="ayuda-estadistica"><?= esc((string) $cobro['notas']) ?></p>
+                            <?php endif; ?>
+                        </div>
+                        <div>
+                            <span class="importe-positivo"><?= esc(formatearEuro($importe)) ?></span>
+                            <?php if ($esParte && !empty($cobro['liquidacionComunId'])): ?>
+                                <div>
+                                    <a href="<?= esc(url('liquidaciones_comunes', ['editar' => $cobro['liquidacionComunId']])) ?>" class="enlace-accion">Editar</a>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </li>
+                    <?php
+                },
+                'liquidación',
+                'liquidaciones',
+                static fn (array $cobro): float => ingresoDeLiquidacion($cobro),
+                'importe-positivo',
+            );
+            ?>
         <?php else: ?>
-            <ul class="lista-registros">
-                <?php foreach ($ventas as $venta):
+            <?php
+            listaAgrupadaPorFecha(
+                $ventas,
+                static fn (array $venta): string => (string) $venta['fecha'],
+                static function (array $venta) use ($planBasico, $nombresOlivar): void {
                     $kgVenta = $venta['kilos'] ?? null;
                     $ingresoVenta = ingresoDeLiquidacion($venta);
-                ?>
+                    ?>
                     <li>
                         <div>
                             <strong>
@@ -408,8 +501,14 @@ cabeceraPagina(
                             </form>
                         </div>
                     </li>
-                <?php endforeach; ?>
-            </ul>
+                    <?php
+                },
+                'liquidación',
+                'liquidaciones',
+                static fn (array $venta): float => ingresoDeLiquidacion($venta),
+                'importe-positivo',
+            );
+            ?>
         <?php endif; ?>
     </section>
 </div>
@@ -426,9 +525,35 @@ cabeceraPagina(
         campos.forEach(function (el) {
             el.hidden = el.getAttribute('data-campo-precio') !== modo;
         });
+        document.querySelectorAll('.modo-precio').forEach(function (etiqueta) {
+            const input = etiqueta.querySelector('input');
+            etiqueta.classList.toggle('activo', input && input.checked);
+        });
     }
     radios.forEach(function (r) { r.addEventListener('change', actualizar); });
     actualizar();
+
+    const anioSelect = document.getElementById('anio-liquidacion');
+    const pool = document.getElementById('pool-campana');
+    if (anioSelect && pool) {
+        const datos = JSON.parse(pool.getAttribute('data-pools') || '{}');
+        function kg(n) {
+            const entero = Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            return entero + ' kg';
+        }
+        function pintar() {
+            const fila = datos[anioSelect.value];
+            if (!fila) return;
+            document.getElementById('pool-anio').textContent = anioSelect.value;
+            document.getElementById('pool-cosecha').textContent = kg(fila.cosecha);
+            document.getElementById('pool-liquidados').textContent = kg(fila.liquidados);
+            document.getElementById('pool-disponibles').textContent = kg(fila.disponibles);
+            document.getElementById('pool-nota').textContent = fila.cosecha > 0
+                ? 'Los kilos que escribas abajo se restan de lo disponible.'
+                : 'En las fincas marcadas no hay cosecha registrada para este año.';
+        }
+        anioSelect.addEventListener('change', pintar);
+    }
 })();
 </script>
 <?php endif; ?>

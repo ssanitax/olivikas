@@ -1,14 +1,10 @@
 <?php
 
 /**
- * Opcional: copia como config.local.php para no tocar config.php en tu PC.
- * config.local.php no hace falta subirlo a InfinityFree.
+ * Opcional: copia como config.local.php si quieres otro archivo de base de datos.
+ * config.local.php no se sube al repositorio.
  */
 
 define('OLIVIKAS_ENTORNO', 'local');
 
-// define('BD_HOST', '127.0.0.1');
-// define('BD_PUERTO', '3306');
-// define('BD_NOMBRE', 'olivikas');
-// define('BD_USUARIO', 'adminolivikas');
-// define('BD_PASSWORD', 'Olivikas_Adm1n_2026');
+// define('BD_RUTA', __DIR__ . '/datos/olivikas.sqlite');

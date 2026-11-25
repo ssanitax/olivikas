@@ -9,7 +9,8 @@ $pagina = (string) ($_GET['p'] ?? 'olivares');
 $permitidas = [
     'olivares', 'resumen', 'catastro', 'gastos', 'gastos_comunes', 'gastos_pdf', 'subvenciones', 'subvenciones_comunes', 'subvenciones_pdf',
     'cosechas', 'liquidaciones', 'liquidaciones_comunes', 'cosechas_comunes',
-    'login', 'instalador', 'admin', 'logout',
+    'login', 'instalador', 'admin', 'laboratorio', 'logout',
+    'panel', 'informes', 'extraccion', 'incidencias', 'integracion',
 ];
 
 if (!in_array($pagina, $permitidas, true)) {
@@ -41,22 +42,12 @@ if ($pagina === 'subvenciones_pdf') {
     servirPdfSubvencion((string) ($_GET['id'] ?? ''));
 }
 
-if ($pagina === 'olivares' || $pagina === 'catastro' || $pagina === 'gastos_comunes' || $pagina === 'subvenciones_comunes' || $pagina === 'cosechas_comunes' || $pagina === 'liquidaciones_comunes') {
+if ($pagina === 'olivares' || $pagina === 'catastro' || $pagina === 'gastos_comunes' || $pagina === 'subvenciones' || $pagina === 'subvenciones_comunes' || $pagina === 'cosechas' || $pagina === 'cosechas_comunes' || $pagina === 'liquidaciones_comunes' || $pagina === 'incidencias') {
     exigirUsuario();
-} elseif ($pagina === 'admin') {
+} elseif ($pagina === 'admin' || $pagina === 'laboratorio') {
     exigirAdmin();
 } else {
     exigirSesion();
-}
-
-if (!empty($_SESSION['usuario_id']) && esPlanBasico()) {
-    if (in_array($pagina, paginasBloqueadasPlanBasico(), true)) {
-        redirigir(url('liquidaciones_comunes'));
-    }
-    $equiv = equivalentePlanBasico($pagina);
-    if ($equiv !== null) {
-        redirigir(url($equiv));
-    }
 }
 
 $archivo = __DIR__ . '/paginas/' . $pagina . '.php';

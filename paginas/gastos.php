@@ -3,6 +3,9 @@
 $categorias = categoriasGasto();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!empty($_POST['olivar_id'])) {
+        cambiarExplotacion((string) $_POST['olivar_id']);
+    }
     $accion = $_POST['accion'] ?? '';
 
     try {
@@ -54,8 +57,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$almacen = leerAlmacen();
-$gastos = $almacen['gastos'];
+$usuarioId = (string) $_SESSION['usuario_id'];
+$verTodos = viendoTodosLosOlivares();
+if ($verTodos) {
+    $gastos = [];
+    $cosechas = [];
+    foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        $idOlivar = (string) $olivar['id'];
+        $parte = leerAlmacenDe($idOlivar);
+        foreach ($parte['cosechas'] as $cosecha) {
+            $cosechas[] = $cosecha;
+        }
+        $nombreOlivar = etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null);
+        foreach ($parte['gastos'] as $gasto) {
+            if (!empty($gasto['esParteComun'])) {
+                continue;
+            }
+            $gasto['olivarId'] = $idOlivar;
+            $gasto['olivarNombre'] = $nombreOlivar;
+            $gastos[] = $gasto;
+        }
+    }
+    foreach (gastosComunesVisiblesParaUsuario($usuarioId) as $comun) {
+        $comun['esParteComun'] = true;
+        $comun['gastoComunId'] = $comun['id'];
+        $comun['facturaCompleta'] = true;
+        $comun['olivarNombre'] = 'Varios olivares';
+        $gastos[] = $comun;
+    }
+    $almacen = ['gastos' => $gastos, 'cosechas' => $cosechas];
+} else {
+    $almacen = leerAlmacen();
+    $gastos = $almacen['gastos'];
+}
 $editando = null;
 
 if (!empty($_GET['editar'])) {
@@ -66,10 +100,6 @@ $participacionOlivar = participacionActiva();
 $totalGastosBruto = array_sum(array_map(fn ($g) => (float) $g['importe'], $gastos));
 $totalGastos = importeSegunVista($totalGastosBruto, $participacionOlivar);
 $usuarioId = (string) $_SESSION['usuario_id'];
-$quienPuedePagar = [];
-foreach (miembrosDeExplotacion(idExplotacionActiva()) as $m) {
-    $quienPuedePagar[] = ['id' => $m['id'], 'nombre' => $m['nombre']];
-}
 
 $hoy = date('Y-m-d');
 $formulario = [
@@ -78,7 +108,6 @@ $formulario = [
     'fecha' => ($editando !== null ? substr($editando['fecha'], 0, 10) : null) ?? $hoy,
     'categoria' => ($editando !== null ? ($editando['categoria'] ?? '') : ''),
     'notas' => ($editando !== null ? ($editando['notas'] ?? '') : ''),
-    'modo_pago' => modoPagoGastoFormulario($editando),
 ];
 
 $ejercicioGastoForm = ejercicioDeFechaGasto($formulario['fecha'], $almacen['cosechas']);
@@ -87,15 +116,17 @@ $tieneFacturasComunes = count($misOlivares) >= 2;
 
 iniciarPagina('Gastos', 'gastos');
 cabeceraPagina(
-    'Gastos de este olivar',
-    'Gastos solo de este olivar. Si os cobran varios olivares en una factura, regístrala en Facturas comunes; aquí verás tu parte repartida.',
+    $verTodos ? 'Gastos de todos los olivares' : 'Gastos de este olivar',
+    $verTodos
+        ? 'Cada gasto con su olivar. Las facturas que cubren varios salen una vez, con el importe entero.'
+        : 'Gastos de este olivar. Una factura de una finca o de varias se registra en Facturas.',
 );
 selectorVistaBalance('gastos');
 ?>
 
 <?php if ($tieneFacturasComunes): ?>
     <p class="aviso" style="margin-bottom:1rem">
-        <a href="<?= esc(url('gastos_comunes')) ?>">Facturas comunes</a> — para cargos que os dan juntos (cooperativa, cuotas, etc.).
+        <a href="<?= esc(url('gastos_comunes')) ?>">Facturas</a> — un cargo de una finca o de las que tú elijas.
     </p>
 <?php endif; ?>
 
@@ -106,6 +137,22 @@ selectorVistaBalance('gastos');
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
                 <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
+            <?php endif; ?>
+            <?php if ($verTodos): ?>
+                <?php if ($editando && !empty($editando['olivarId'])): ?>
+                    <input type="hidden" name="olivar_id" value="<?= esc((string) $editando['olivarId']) ?>">
+                <?php else: ?>
+                    <label class="campo">
+                        <span>Olivar</span>
+                        <select name="olivar_id" required>
+                            <?php foreach ($misOlivares as $olivar): ?>
+                                <option value="<?= esc((string) $olivar['id']) ?>" <?= ($olivar['id'] ?? '') === idExplotacionActiva() ? 'selected' : '' ?>>
+                                    <?= esc(etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null)) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                <?php endif; ?>
             <?php endif; ?>
 
             <label class="campo">
@@ -147,29 +194,6 @@ selectorVistaBalance('gastos');
                 <textarea name="notas" rows="3"><?= esc($formulario['notas']) ?></textarea>
             </label>
 
-            <?php if (count($quienPuedePagar) > 0): ?>
-                <label class="campo">
-                    <span>¿Quién pagó?</span>
-                    <select name="modo_pago">
-                        <option value="">— Sin indicar —</option>
-                        <?php if (count($quienPuedePagar) > 1): ?>
-                            <option value="cada_uno" <?= $formulario['modo_pago'] === 'cada_uno' ? 'selected' : '' ?>>
-                                Cada uno lo suyo
-                            </option>
-                        <?php endif; ?>
-                        <?php foreach ($quienPuedePagar as $persona): ?>
-                            <option value="<?= esc($persona['id']) ?>"
-                                <?= $formulario['modo_pago'] === $persona['id'] ? 'selected' : '' ?>>
-                                <?= esc($persona['nombre']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                    <?php if (count($quienPuedePagar) > 1): ?>
-                        <small class="ayuda-estadistica">Si cada dueño pagó su parte, el saldo entre socios queda equilibrado.</small>
-                    <?php endif; ?>
-                </label>
-            <?php endif; ?>
-
             <label class="campo">
                 <span>Factura PDF (opcional)</span>
                 <input type="file" name="pdf" accept="application/pdf,.pdf">
@@ -207,16 +231,21 @@ selectorVistaBalance('gastos');
         <?php if (count($gastos) === 0): ?>
             <p class="ayuda-estadistica">No hay gastos registrados.</p>
         <?php else: ?>
-            <ul class="lista-registros">
-                <?php foreach ($gastos as $gasto):
+            <?php
+            listaAgrupadaPorFecha(
+                $gastos,
+                static fn (array $gasto): string => (string) $gasto['fecha'],
+                static function (array $gasto) use ($participacionOlivar, $almacen): void {
                     $esParte = !empty($gasto['esParteComun']);
                     $importeLinea = importeSegunVista((float) $gasto['importe'], $participacionOlivar);
-                ?>
+                    ?>
                     <li>
                         <div>
                             <strong><?= esc($gasto['descripcion']) ?></strong>
                             <?php if ($esParte): ?>
-                                <span class="ayuda-estadistica"> · parte de factura común</span>
+                                <span class="ayuda-estadistica"> · <?= !empty($gasto['facturaCompleta']) ? 'factura' : 'parte de factura' ?></span>
+                            <?php elseif (!empty($gasto['olivarNombre'])): ?>
+                                <span class="ayuda-estadistica"> · <?= esc((string) $gasto['olivarNombre']) ?></span>
                             <?php endif; ?>
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($gasto['fecha'])) ?>
@@ -255,14 +284,23 @@ selectorVistaBalance('gastos');
                                     <form method="post" action="<?= esc(url('gastos')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar este gasto?')">
                                         <input type="hidden" name="accion" value="borrar">
                                         <input type="hidden" name="id" value="<?= esc($gasto['id']) ?>">
+                                        <?php if (!empty($gasto['olivarId'])): ?>
+                                            <input type="hidden" name="olivar_id" value="<?= esc((string) $gasto['olivarId']) ?>">
+                                        <?php endif; ?>
                                         <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
                                     </form>
                                 </div>
                             <?php endif; ?>
                         </div>
                     </li>
-                <?php endforeach; ?>
-            </ul>
+                    <?php
+                },
+                'gasto',
+                'gastos',
+                static fn (array $gasto): float => importeSegunVista((float) $gasto['importe'], $participacionOlivar),
+                'importe-negativo',
+            );
+            ?>
         <?php endif; ?>
     </section>
 </div>

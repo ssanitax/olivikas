@@ -1,6 +1,10 @@
-# Cambios SQL (migraciones)
+# Cambios SQL (histórico MySQL)
 
-Si la base **ya existe**, ejecuta solo los archivos que aún no hayas aplicado, **en orden**:
+La aplicación usa **SQLite** (`datos/olivikas.sqlite`). El esquema actual está en `sql/olivikas.sql` y se crea solo al entrar.
+
+Los archivos de esta carpeta son el historial de cuando la base era MySQL. No hace falta ejecutarlos.
+
+Si la base **MySQL ya existía** y aún no habías aplicado alguno, el orden era:
 
 | Nº | Archivo | Qué hace |
 |----|---------|----------|

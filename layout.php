@@ -10,27 +10,25 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         ? explotacionesDelUsuario((string) $_SESSION['usuario_id'])
         : [];
 
-    $menu = esPlanBasico()
-        ? [
-            'resumen' => 'Resumen',
-            'olivares' => 'Olivares',
-            'catastro' => 'Catastro',
-            'gastos_comunes' => 'Gastos',
-            'liquidaciones_comunes' => 'Liquidaciones',
-            'subvenciones_comunes' => 'Subvenciones',
-        ]
-        : [
-            'olivares' => 'Olivares',
-            'resumen' => 'Resumen',
-            'catastro' => 'Catastro',
-            'gastos' => 'Gastos',
-            'gastos_comunes' => 'Facturas comunes',
-            'cosechas_comunes' => 'Cosechas conj.',
-            'cosechas' => 'Cosechas',
-            'liquidaciones_comunes' => 'Liquidaciones',
-            'subvenciones' => 'Subvenciones',
-            'subvenciones_comunes' => 'Subv. comunes',
-        ];
+    $menu = [
+        'panel' => 'Panel',
+        'olivares' => 'Olivares',
+        'resumen' => 'Resumen',
+        'catastro' => 'Catastro',
+        'gastos' => 'Gastos',
+        'gastos_comunes' => 'Facturas',
+        'cosechas' => 'Cosechas',
+        'liquidaciones_comunes' => 'Liquidaciones',
+        'subvenciones' => 'Subvenciones',
+        'incidencias' => 'Incidencias',
+    ];
+    $menuAdmin = [
+        'informes' => 'Informes',
+        'extraccion' => 'Extracción',
+        'integracion' => 'Integración',
+        'laboratorio' => 'Laboratorio',
+        'admin' => 'Admin',
+    ];
     ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -38,66 +36,95 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#434d2e">
-    <title><?= esc($titulo) ?> — Olivikas</title>
+    <title><?= esc($titulo) ?> — <?= esc(parametroApp('marca', 'Olivikas')) ?></title>
     <link rel="stylesheet" href="estilos.css">
+    <?php
+    $colorAcento = parametroApp('color_acento', '');
+    $margen = str_replace(',', '.', parametroApp('margen', ''));
+    $reglas = '';
+    if (preg_match('/^#[0-9A-Fa-f]{6}$/', $colorAcento)) {
+        $reglas .= ':root { --olive-700: ' . esc($colorAcento) . '; --olive-800: ' . esc($colorAcento) . '; }';
+    }
+    if ($margen !== '' && is_numeric($margen)) {
+        $margenNumero = max(0, min(4, (float) $margen));
+        $reglas .= '.contenedor { padding-top: ' . $margenNumero . 'rem; padding-bottom: ' . $margenNumero . 'rem; }';
+    }
+    if ($reglas !== ''): ?>
+        <style><?= $reglas ?></style>
+    <?php endif; ?>
 </head>
-<body class="pagina-<?= esc($paginaActiva) ?><?= esPlanBasico() ? ' plan-basico' : '' ?>">
-    <div class="contenedor">
-        <header class="cabecera-sitio">
+<body class="pagina-<?= esc($paginaActiva) ?>">
+    <div class="marco">
+        <aside class="lateral">
             <div>
-                <p class="marca">Olivikas</p>
-                <h1 class="eslogan">Tus olivares, en números</h1>
+                <p class="marca"><?= esc(parametroApp('marca', 'Olivikas')) ?></p>
+                <p class="eslogan"><?= esc(parametroApp('eslogan', 'Tus olivares, en números')) ?></p>
             </div>
-            <nav class="navegacion">
+            <nav class="navegacion" aria-label="Cuenta">
                 <?php foreach ($menu as $clave => $etiqueta): ?>
                     <a href="<?= esc(url($clave)) ?>" class="enlace-nav<?= $clave === $paginaActiva ? ' activo' : '' ?>">
                         <?= esc($etiqueta) ?>
                     </a>
                 <?php endforeach; ?>
-                <?php if (!empty($_SESSION['es_admin'])): ?>
-                    <a href="<?= esc(url('admin')) ?>" class="enlace-nav<?= $paginaActiva === 'admin' ? ' activo' : '' ?>">Admin</a>
-                <?php endif; ?>
-                <?php if ($usuario !== null): ?>
-                    <a href="<?= esc(url('logout')) ?>" class="enlace-nav enlace-nav-salir">Cerrar sesión</a>
-                <?php endif; ?>
             </nav>
-        </header>
+            <?php if (!empty($_SESSION['es_admin'])): ?>
+                <nav class="navegacion navegacion-admin" aria-label="Administración">
+                    <p class="nav-grupo">Administración</p>
+                    <?php foreach ($menuAdmin as $clave => $etiqueta): ?>
+                        <a href="<?= esc(url($clave)) ?>" class="enlace-nav<?= $clave === $paginaActiva ? ' activo' : '' ?>">
+                            <?= esc($etiqueta) ?>
+                        </a>
+                    <?php endforeach; ?>
+                </nav>
+            <?php endif; ?>
+            <?php if ($usuario !== null): ?>
+                <a href="<?= esc(url('logout')) ?>" class="enlace-nav enlace-nav-salir">Cerrar sesión</a>
+            <?php endif; ?>
+        </aside>
+        <div class="contenedor">
 
         <?php if ($usuario !== null): ?>
-            <?php $paginaTodosOlivares = esPlanBasico() || in_array($paginaActiva, ['catastro', 'olivares', 'gastos_comunes', 'subvenciones_comunes', 'liquidaciones_comunes'], true); ?>
+            <?php $verTodos = viendoTodosLosOlivares(); ?>
             <div class="barra-sesion">
-                <span>
-                    <strong><?= esc($usuario['nombre']) ?></strong>
-                    · <span class="texto-tierra">Plan <?= esc(etiquetaPlanUsuario(planUsuarioActivo())) ?></span>
-                    <?php if ($paginaTodosOlivares): ?>
-                        · <span class="texto-tierra"><?= esPlanBasico() ? 'Contabilidad conjunta' : 'Todos tus olivares' ?></span>
-                    <?php elseif ($explotacion !== null && esPlanPro()): ?>
-                        · <?php mostrarNombreOlivar((string) $explotacion['nombre'], $explotacion['mote'] ?? null); ?>
-                        <?php
-                        $participacionOlivar = participacionActiva();
-                        if ($participacionOlivar < 100): ?>
-                            <span class="texto-tierra">(tu parte <?= esc((string) (int) $participacionOlivar) ?> %)</span>
-                        <?php endif; ?>
+                <?php
+                $nombreCuenta = trim((string) $usuario['nombre']);
+                $inicialCuenta = $nombreCuenta !== '' ? mb_strtoupper(mb_substr($nombreCuenta, 0, 1)) : '·';
+                ?>
+                <div class="contexto-cuenta">
+                    <span class="contexto-inicial" aria-hidden="true"><?= esc($inicialCuenta) ?></span>
+                    <span class="contexto-textos">
+                        <span class="contexto-kicker">Cuenta</span>
+                        <strong><?= esc($nombreCuenta !== '' ? $nombreCuenta : 'Sin nombre') ?></strong>
+                    </span>
+                </div>
+                <?php if (count($misExplotaciones) > 0 && $paginaActiva !== 'admin'): ?>
+                <div class="barra-sesion-acciones">
+                    <form method="post" class="formulario-inline">
+                        <input type="hidden" name="accion" value="cambiar_explotacion">
+                        <input type="hidden" name="redirigir" value="<?= esc($paginaActiva) ?>">
+                        <label class="selector-olivar">
+                            <span class="contexto-kicker">Viendo</span>
+                            <select name="explotacion_id" onchange="this.form.submit()">
+                                <option value="todos" <?= $verTodos ? 'selected' : '' ?>>Todos los olivares</option>
+                                <?php foreach ($misExplotaciones as $exp): ?>
+                                    <?php
+                                    $nombreExp = (string) $exp['nombre'];
+                                    $moteExp = moteOlivarLimpio($exp['mote'] ?? null);
+                                    $textoExp = $moteExp === null ? $nombreExp : $nombreExp . ' · ' . $moteExp;
+                                    ?>
+                                    <option value="<?= esc($exp['id']) ?>" <?= !$verTodos && ($explotacion['id'] ?? '') === $exp['id'] ? 'selected' : '' ?>>
+                                        <?= esc($textoExp) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                    </form>
+                    <?php if (!$verTodos): ?>
                         <?php enlacesUtilidadOlivar($explotacion); ?>
                     <?php endif; ?>
-                </span>
-                <?php if (count($misExplotaciones) > 0 && !$paginaTodosOlivares && esPlanPro()): ?>
-                <div class="barra-sesion-acciones">
-                        <form method="post" class="formulario-inline">
-                            <input type="hidden" name="accion" value="cambiar_explotacion">
-                            <input type="hidden" name="redirigir" value="<?= esc($paginaActiva) ?>">
-                            <label class="selector-olivar">
-                                <span>Olivar</span>
-                                <select name="explotacion_id" onchange="this.form.submit()">
-                                    <?php foreach ($misExplotaciones as $exp): ?>
-                                        <option value="<?= esc($exp['id']) ?>" <?= ($explotacion['id'] ?? '') === $exp['id'] ? 'selected' : '' ?>>
-                                            <?= esc(etiquetaOlivarLista((string) $exp['nombre'], $exp['mote'] ?? null)) ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </label>
-                        </form>
                 </div>
+                <?php elseif ($paginaActiva === 'admin'): ?>
+                    <p class="contexto-estado">Administración</p>
                 <?php endif; ?>
             </div>
         <?php endif; ?>
@@ -113,33 +140,11 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
 
 function cerrarPagina(): void
 {
-    echo '</main></div></body></html>';
+    echo '</main></div></div></body></html>';
 }
 
 function selectorVistaBalance(string $paginaActiva): void
 {
-    if (!in_array($paginaActiva, ['olivares', 'resumen', 'gastos', 'subvenciones', 'cosechas', 'liquidaciones'], true)) {
-        return;
-    }
-    if (empty($_SESSION['usuario_id'])) {
-        return;
-    }
-    $vista = vistaBalanceActiva();
-    if (esPlanBasico()) {
-        $etiquetaTotal = 'Total conjunto';
-        $etiquetaMio = 'Mi mitad (50 %)';
-    } else {
-        $etiquetaTotal = $paginaActiva === 'olivares' ? 'Total de los olivares' : 'Total del olivar';
-        $etiquetaMio = 'Solo lo mío';
-    }
-    ?>
-    <nav class="selector-vista-balance" aria-label="Cómo ver los importes">
-        <a href="<?= esc(url($paginaActiva, ['vista' => 'total'])) ?>"
-            class="<?= $vista === 'total' ? 'activo' : '' ?>"><?= esc($etiquetaTotal) ?></a>
-        <a href="<?= esc(url($paginaActiva, ['vista' => 'mio'])) ?>"
-            class="<?= $vista === 'mio' ? 'activo' : '' ?>"><?= esc($etiquetaMio) ?></a>
-    </nav>
-    <?php
 }
 
 function cabeceraPagina(string $titulo, string $descripcion): void
@@ -431,6 +436,94 @@ function svgGraficaLinealMultiserie(array $series): string
     $html .= '</ul></div>';
 
     return $html;
+}
+
+/**
+ * Lista larga plegada: un bloque por año y, dentro, uno por mes.
+ *
+ * @param list<array<string, mixed>> $filas
+ */
+function listaAgrupadaPorFecha(
+    array $filas,
+    callable $fechaDe,
+    callable $pintarFila,
+    string $uno,
+    string $varios,
+    ?callable $importeDe = null,
+    string $tonoImporte = '',
+): void {
+    $grupos = [];
+    foreach ($filas as $fila) {
+        $fecha = substr((string) $fechaDe($fila), 0, 10);
+        $marca = strtotime($fecha);
+        $anio = $marca === false ? 0 : (int) date('Y', $marca);
+        $mes = $marca === false ? 0 : (int) date('n', $marca);
+        $grupos[$anio][$mes][] = $fila;
+    }
+    krsort($grupos, SORT_NUMERIC);
+
+    $nombresMes = [
+        1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril',
+        5 => 'Mayo', 6 => 'Junio', 7 => 'Julio', 8 => 'Agosto',
+        9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre',
+    ];
+
+    echo '<div class="grupos-tiempo">';
+    foreach ($grupos as $anio => $porMes) {
+        krsort($porMes, SORT_NUMERIC);
+        $nAnio = 0;
+        $sumaAnio = 0.0;
+        foreach ($porMes as &$items) {
+            usort($items, static function (array $a, array $b) use ($fechaDe): int {
+                return strcmp((string) $fechaDe($b), (string) $fechaDe($a));
+            });
+            $nAnio += count($items);
+            if ($importeDe !== null) {
+                foreach ($items as $item) {
+                    $sumaAnio += (float) $importeDe($item);
+                }
+            }
+        }
+        unset($items);
+
+        $cuentaAnio = $nAnio === 1 ? '1 ' . $uno : $nAnio . ' ' . $varios;
+        echo '<details class="grupo-tiempo">';
+        echo '<summary><span class="grupo-tiempo-titulo"><span class="grupo-tiempo-flecha" aria-hidden="true"></span>'
+            . esc($anio > 0 ? (string) $anio : 'Sin fecha') . '</span>';
+        echo '<span class="grupo-tiempo-meta">' . esc($cuentaAnio);
+        if ($importeDe !== null) {
+            $clase = $tonoImporte !== '' ? ' ' . $tonoImporte : '';
+            echo ' · <span class="' . esc(trim($clase)) . '">' . esc(formatearEuro($sumaAnio)) . '</span>';
+        }
+        echo '</span></summary>';
+
+        foreach ($porMes as $mes => $items) {
+            $nMes = count($items);
+            $cuentaMes = $nMes === 1 ? '1 ' . $uno : $nMes . ' ' . $varios;
+            $sumaMes = 0.0;
+            if ($importeDe !== null) {
+                foreach ($items as $item) {
+                    $sumaMes += (float) $importeDe($item);
+                }
+            }
+            echo '<details class="grupo-tiempo grupo-mes">';
+            echo '<summary><span class="grupo-tiempo-titulo"><span class="grupo-tiempo-flecha" aria-hidden="true"></span>'
+                . esc($nombresMes[$mes] ?? 'Sin fecha') . '</span>';
+            echo '<span class="grupo-tiempo-meta">' . esc($cuentaMes);
+            if ($importeDe !== null) {
+                $clase = $tonoImporte !== '' ? ' ' . $tonoImporte : '';
+                echo ' · <span class="' . esc(trim($clase)) . '">' . esc(formatearEuro($sumaMes)) . '</span>';
+            }
+            echo '</span></summary>';
+            echo '<ul class="lista-registros">';
+            foreach ($items as $item) {
+                $pintarFila($item);
+            }
+            echo '</ul></details>';
+        }
+        echo '</details>';
+    }
+    echo '</div>';
 }
 
 function tarjetaEstadistica(string $etiqueta, string $valor, ?string $ayuda = null, string $tono = 'normal'): void

@@ -1,132 +1,206 @@
 <?php
 
+$usuarioId = (string) $_SESSION['usuario_id'];
+$misOlivares = explotacionesDelUsuario($usuarioId);
+
+if (count($misOlivares) === 0) {
+    iniciarPagina('Cosechas', 'cosechas');
+    cabeceraPagina('Cosechas', 'Cada olivar que marques entra como una cosecha del ejercicio.');
+    ?>
+    <section class="tarjeta vacio">
+        <p><strong>Aún no tienes olivares</strong></p>
+        <p>Pide al administrador que te asigne acceso antes de registrar la campaña.</p>
+    </section>
+    <?php
+    cerrarPagina();
+    return;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = $_POST['accion'] ?? '';
 
     try {
         if ($accion === 'borrar') {
-            borrarCosecha((string) ($_POST['id'] ?? ''));
-            ponerMensaje('ok', 'Cosecha borrada.');
+            borrarEjercicioCosechas((int) ($_POST['anio'] ?? 0), $usuarioId);
+            ponerMensaje('ok', 'Cosechas del ejercicio borradas.');
             redirigir(url('cosechas'));
         }
 
         $anio = (int) ($_POST['anio'] ?? 0);
-        $kilos = parseKilosCosecha((string) ($_POST['kilos'] ?? ''));
-        $litrosAceite = parseLitrosAceite((string) ($_POST['litrosAceite'] ?? ''));
+        $anioAnterior = (int) ($_POST['anio_anterior'] ?? 0);
         $fechaRegistro = (string) ($_POST['fechaRegistro'] ?? '');
         $notas = trim((string) ($_POST['notas'] ?? ''));
-
-        if ($anio < 2000 || $fechaRegistro === '') {
-            throw new RuntimeException('Año y fecha de cierre son obligatorios.');
+        $marcados = $_POST['olivares'] ?? [];
+        if (!is_array($marcados)) {
+            $marcados = [];
+        }
+        $kilosPost = $_POST['kilos_olivar'] ?? [];
+        $litrosPost = $_POST['litros_olivar'] ?? [];
+        if (!is_array($kilosPost)) {
+            $kilosPost = [];
+        }
+        if (!is_array($litrosPost)) {
+            $litrosPost = [];
         }
 
-        $registro = [
-            'anio' => $anio,
-            'kilos' => $kilos,
-            'litrosAceite' => $litrosAceite,
-            'fechaRegistro' => $fechaRegistro,
-            'notas' => $notas !== '' ? $notas : null,
-        ];
-
-        if ($accion === 'guardar' && !empty($_POST['id'])) {
-            $registro['id'] = (string) $_POST['id'];
-            if (!actualizarCosecha($registro)) {
-                throw new RuntimeException('Cosecha no encontrada.');
-            }
-            ponerMensaje('ok', 'Cosecha actualizada.');
-        } else {
-            $registro['id'] = generarId();
-            añadirCosecha($registro);
-            ponerMensaje('ok', 'Cosecha añadida.');
+        $porOlivar = [];
+        foreach (array_unique(array_map('strval', $marcados)) as $olivarId) {
+            $porOlivar[$olivarId] = [
+                'kilos' => parseKilosCosecha((string) ($kilosPost[$olivarId] ?? '')),
+                'litrosAceite' => parseLitrosAceite((string) ($litrosPost[$olivarId] ?? '')),
+            ];
         }
 
+        guardarEjercicioCosechas(
+            $anio,
+            $fechaRegistro,
+            $notas !== '' ? $notas : null,
+            $porOlivar,
+            $usuarioId,
+            $anioAnterior >= 2000 ? $anioAnterior : null,
+        );
+        $cuantas = count($porOlivar);
+        ponerMensaje(
+            'ok',
+            $cuantas === 1
+                ? 'Ejercicio guardado con 1 cosecha.'
+                : 'Ejercicio guardado con ' . $cuantas . ' cosechas.',
+        );
         redirigir(url('cosechas'));
     } catch (Throwable $e) {
         ponerMensaje('error', $e->getMessage());
-        redirigir(!empty($_POST['id']) ? url('cosechas', ['editar' => (string) $_POST['id']]) : url('cosechas'));
+        $volver = (int) ($_POST['anio_anterior'] ?? 0);
+        if ($volver < 2000) {
+            $volver = (int) ($_POST['anio'] ?? 0);
+        }
+        redirigir($volver >= 2000 ? url('cosechas', ['editar' => (string) $volver]) : url('cosechas'));
     }
 }
 
-$almacen = leerAlmacen();
-$cosechas = $almacen['cosechas'];
-$liquidaciones = $almacen['liquidaciones'];
-$editando = null;
+$ejercicios = ejerciciosCosechaDelUsuario($usuarioId);
+$porAnio = [];
+foreach ($ejercicios as $ejercicio) {
+    $porAnio[(int) $ejercicio['anio']] = $ejercicio;
+}
 
+$editando = null;
 if (!empty($_GET['editar'])) {
-    $editando = buscarCosecha((string) $_GET['editar'], $almacen);
-    if ($editando !== null && !empty($editando['grupoComunId'])) {
-        redirigir(url('cosechas_comunes', ['editar' => $editando['grupoComunId']]));
+    $anioEditar = anioCosechaVisible((string) $_GET['editar'], $usuarioId);
+    if ($anioEditar !== null && isset($porAnio[$anioEditar])) {
+        $editando = $porAnio[$anioEditar];
     }
 }
 
 $hoy = date('Y-m-d');
+$partesPorOlivar = [];
+if ($editando !== null) {
+    foreach ($editando['partes'] as $parte) {
+        $partesPorOlivar[$parte['explotacionId']] = $parte;
+    }
+}
+
 $formulario = [
     'anio' => $editando !== null ? (string) $editando['anio'] : (string) (int) date('Y'),
-    'kilos' => $editando !== null && ($editando['kilos'] ?? null) !== null
-        ? (string) $editando['kilos']
-        : '',
-    'litrosAceite' => $editando !== null
-        ? formatearLitrosCampo($editando['litrosAceite'] ?? null)
-        : '',
-    'fechaRegistro' => ($editando !== null ? substr($editando['fechaRegistro'], 0, 10) : null) ?? $hoy,
-    'notas' => ($editando !== null ? ($editando['notas'] ?? '') : ''),
+    'fechaRegistro' => $editando !== null ? substr((string) $editando['fechaRegistro'], 0, 10) : $hoy,
+    'notas' => $editando !== null ? (string) ($editando['notas'] ?? '') : '',
 ];
+
+$ejerciciosLista = $ejercicios;
+$olivarVista = idOlivarEnVista();
+if ($olivarVista !== null) {
+    $ejerciciosLista = [];
+    foreach ($ejercicios as $ejercicio) {
+        $partes = array_values(array_filter(
+            $ejercicio['partes'],
+            static fn (array $parte): bool => (string) $parte['explotacionId'] === $olivarVista,
+        ));
+        if ($partes === []) {
+            continue;
+        }
+        $ejercicio['partes'] = $partes;
+        $ejerciciosLista[] = $ejercicio;
+    }
+}
 
 iniciarPagina('Cosechas', 'cosechas');
 cabeceraPagina(
     'Cosechas',
-    'Registra kg, litros de aceite y fecha de cierre por olivar. Para la misma campaña en varios olivares, usa Cosechas conjuntas.',
+    'Un ejercicio, y dentro las cosechas que marques. Puede entrar un solo olivar o varios, cada uno con sus kilos y sus litros.',
 );
-selectorVistaBalance('cosechas');
 ?>
-<p class="ayuda-estadistica" style="margin-top:-1rem;margin-bottom:1rem">
-    <a href="<?= esc(url('cosechas_comunes')) ?>">Cosechas conjuntas</a> — misma fecha de cierre en varios olivares a la vez (recomendado si compartís liquidaciones y gastos comunes).
-</p>
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar cosecha' : 'Nueva cosecha' ?></h3>
-        <form method="post" action="<?= esc(url('cosechas')) ?>">
+        <h3 class="titulo-tarjeta"><?= $editando ? 'Ejercicio ' . (int) $editando['anio'] : 'Nuevo ejercicio' ?></h3>
+        <form method="post" action="<?= esc(url('cosechas')) ?>" id="form-cosechas">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
-                <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
+                <input type="hidden" name="anio_anterior" value="<?= (int) $editando['anio'] ?>">
             <?php endif; ?>
 
             <div class="rejilla-campos">
                 <label class="campo">
-                    <span>Año de campaña</span>
+                    <span>Año del ejercicio</span>
                     <input type="number" name="anio" min="2000" max="2100" required
                         value="<?= esc($formulario['anio']) ?>">
                 </label>
                 <label class="campo">
-                    <span>Kilos (opcional)</span>
-                    <input type="text" name="kilos" inputmode="decimal"
-                        placeholder="Ej. 1200"
-                        value="<?= esc($formulario['kilos']) ?>">
-                </label>
-                <label class="campo">
-                    <span>Litros de aceite (opcional)</span>
-                    <input type="text" name="litrosAceite" inputmode="decimal"
-                        placeholder="Ej. 850 o 850,5"
-                        value="<?= esc($formulario['litrosAceite']) ?>">
+                    <span>Fecha de cierre</span>
+                    <input type="date" name="fechaRegistro" required
+                        value="<?= esc($formulario['fechaRegistro']) ?>">
                 </label>
             </div>
+            <small class="ayuda-estadistica" style="display:block;margin-bottom:1rem">
+                La misma fecha vale para todas las cosechas marcadas. Al día siguiente, los gastos pasan al ejercicio siguiente.
+            </small>
 
-            <label class="campo">
-                <span>Fecha de cierre</span>
-                <input type="date" name="fechaRegistro" required
-                    value="<?= esc($formulario['fechaRegistro']) ?>">
-                <small class="ayuda-estadistica">Obligatoria. A partir del día siguiente, los gastos cuentan en el ejercicio siguiente</small>
-            </label>
+            <fieldset class="campo bloque-checkboxes">
+                <legend class="bloque-checkboxes-titulo">Cosechas que entran</legend>
+                <p class="bloque-checkboxes-ayuda">
+                    Marca los olivares de esta campaña. Cada uno marcado es una cosecha del ejercicio.
+                </p>
+                <p class="cuenta-seleccion" id="cuenta-cosechas" aria-live="polite"></p>
+                <div class="tabla-checkboxes tabla-checkboxes--cosecha">
+                    <div class="tabla-checkboxes-cabecera" aria-hidden="true">
+                        <span>Entra</span>
+                        <span>Olivar</span>
+                        <span>Kilos</span>
+                        <span>Litros</span>
+                    </div>
+                    <?php foreach ($misOlivares as $olivar):
+                        $oid = (string) $olivar['id'];
+                        $parte = $partesPorOlivar[$oid] ?? null;
+                        $marcado = $editando === null || $parte !== null;
+                        $kilos = $parte !== null && $parte['kilos'] !== null ? (string) $parte['kilos'] : '';
+                        $litros = $parte !== null ? formatearLitrosCampo($parte['litrosAceite'] ?? null) : '';
+                        ?>
+                        <div class="fila-checkbox fila-cosecha">
+                            <span class="col-check">
+                                <input type="checkbox" name="olivares[]" value="<?= esc($oid) ?>" id="entra-<?= esc($oid) ?>"
+                                    <?= $marcado ? 'checked' : '' ?>>
+                            </span>
+                            <label class="col-etiqueta" for="entra-<?= esc($oid) ?>"><?= esc(etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null)) ?></label>
+                            <span class="col-kilos">
+                                <input type="text" name="kilos_olivar[<?= esc($oid) ?>]" inputmode="decimal"
+                                    placeholder="Kg" value="<?= esc($kilos) ?>" aria-label="Kilos">
+                            </span>
+                            <span class="col-litros">
+                                <input type="text" name="litros_olivar[<?= esc($oid) ?>]" inputmode="decimal"
+                                    placeholder="Litros" value="<?= esc($litros) ?>" aria-label="Litros de aceite">
+                            </span>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </fieldset>
 
             <label class="campo">
                 <span>Notas (opcional)</span>
-                <textarea name="notas" rows="3" placeholder="Ej. Cosecha buena, algo de pérdida por helada…"><?= esc($formulario['notas']) ?></textarea>
+                <textarea name="notas" rows="2" placeholder="Ej. Cosecha buena, algo de pérdida por helada…"><?= esc($formulario['notas']) ?></textarea>
             </label>
 
             <div class="fila-botones">
                 <button type="submit" class="boton boton-primario">
-                    <?= $editando ? 'Guardar cambios' : 'Añadir cosecha' ?>
+                    <?= $editando ? 'Guardar ejercicio' : 'Registrar ejercicio' ?>
                 </button>
                 <?php if ($editando): ?>
                     <a href="<?= esc(url('cosechas')) ?>" class="boton boton-secundario">Cancelar</a>
@@ -136,66 +210,52 @@ selectorVistaBalance('cosechas');
     </section>
 
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta">Por año</h3>
-
-        <?php if (count($cosechas) === 0): ?>
-            <p class="ayuda-estadistica">Aún no hay cosechas. Añade la del año en curso o años anteriores.</p>
+        <h3 class="titulo-tarjeta">Por ejercicio</h3>
+        <?php if (count($ejerciciosLista) === 0): ?>
+            <p class="ayuda-estadistica">Aún no hay cosechas. Elige el año y marca qué olivares entran.</p>
         <?php else: ?>
             <ul class="lista-registros">
-                <?php foreach ($cosechas as $cosecha):
-                    $kilosCosecha = $cosecha['kilos'] ?? null;
-                    $pendientes = kilosPendientesCosecha($cosecha, $liquidaciones);
-                    $liquidados = kilosLiquidadosCosecha($cosecha, $liquidaciones);
-                ?>
+                <?php foreach ($ejerciciosLista as $ejercicio):
+                    $n = count($ejercicio['partes']);
+                    ?>
                     <li>
                         <div>
-                            <strong style="font-size:1.25rem"><?= (int) $cosecha['anio'] ?></strong>
+                            <strong style="font-size:1.25rem"><?= (int) $ejercicio['anio'] ?></strong>
                             <p class="ayuda-estadistica">
-                                <?php if ($kilosCosecha !== null): ?>
-                                    <?= esc(formatearKg((float) $kilosCosecha)) ?> en cosecha
-                                <?php endif; ?>
-                                <?php if (($cosecha['litrosAceite'] ?? null) !== null): ?>
-                                    <?= $kilosCosecha !== null ? '·' : '' ?>
-                                    <?= esc(formatearLitros((float) $cosecha['litrosAceite'])) ?> de aceite
-                                    <?php if ($kilosCosecha !== null && (float) $kilosCosecha > 0): ?>
-                                        · <?= esc(number_format((float) $cosecha['litrosAceite'] / (float) $kilosCosecha, 2, ',', '.')) ?> L/kg
-                                    <?php endif; ?>
-                                <?php endif; ?>
-                                <?php if ($kilosCosecha === null && ($cosecha['litrosAceite'] ?? null) === null): ?>
-                                    Sin kg ni litros registrados
-                                <?php endif; ?>
-                                · cierre <?= esc(formatearFecha($cosecha['fechaRegistro'])) ?>
+                                <?= $n === 1 ? '1 cosecha' : (int) $n . ' cosechas' ?>
+                                · cierre <?= esc(formatearFecha($ejercicio['fechaRegistro'])) ?>
                             </p>
-                            <?php if ($liquidados > 0 || ($kilosCosecha !== null && $pendientes > 0)): ?>
-                                <p>
-                                    <?php if ($liquidados > 0): ?>
-                                        <span class="importe-positivo"><?= esc(formatearKg($liquidados)) ?> liquidados</span>
-                                    <?php endif; ?>
-                                    <?php if ($kilosCosecha !== null && $pendientes > 0): ?>
-                                        · <span class="texto-tierra"><?= esc(formatearKg($pendientes)) ?> pendientes</span>
-                                    <?php endif; ?>
-                                </p>
-                            <?php endif; ?>
-                            <?php if (!empty($cosecha['notas'])): ?>
-                                <p class="ayuda-estadistica"><?= esc($cosecha['notas']) ?></p>
-                            <?php endif; ?>
-                            <?php if (!empty($cosecha['grupoComunId'])): ?>
-                                <p class="ayuda-estadistica">
-                                    <a href="<?= esc(url('cosechas_comunes', ['editar' => $cosecha['grupoComunId']])) ?>">Cosecha conjunta</a>
-                                </p>
+                            <p class="ayuda-estadistica">
+                                <?php
+                                $detalle = [];
+                                foreach ($ejercicio['partes'] as $parte) {
+                                    $texto = etiquetaOlivarLista($parte['nombreOlivar'], $parte['moteOlivar']);
+                                    $trozos = [];
+                                    if ($parte['kilos'] !== null) {
+                                        $trozos[] = formatearKg((float) $parte['kilos']);
+                                    }
+                                    if ($parte['litrosAceite'] !== null) {
+                                        $trozos[] = formatearLitros((float) $parte['litrosAceite']);
+                                    }
+                                    if ($trozos !== []) {
+                                        $texto .= ' (' . implode(', ', $trozos) . ')';
+                                    }
+                                    $detalle[] = $texto;
+                                }
+                                echo esc(implode(' · ', $detalle));
+                                ?>
+                            </p>
+                            <?php if (!empty($ejercicio['notas'])): ?>
+                                <p class="ayuda-estadistica"><?= esc($ejercicio['notas']) ?></p>
                             <?php endif; ?>
                         </div>
                         <div>
-                            <?php if (!empty($cosecha['grupoComunId'])): ?>
-                                <a href="<?= esc(url('cosechas_comunes', ['editar' => $cosecha['grupoComunId']])) ?>" class="enlace-accion">Editar conjunta</a>
-                            <?php else: ?>
-                                <a href="<?= esc(url('cosechas', ['editar' => $cosecha['id']])) ?>" class="enlace-accion">Editar</a>
-                                <form method="post" action="<?= esc(url('cosechas')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar esta cosecha?')">
-                                    <input type="hidden" name="accion" value="borrar">
-                                    <input type="hidden" name="id" value="<?= esc($cosecha['id']) ?>">
-                                    <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
-                                </form>
-                            <?php endif; ?>
+                            <a href="<?= esc(url('cosechas', ['editar' => (string) $ejercicio['anio']])) ?>" class="enlace-accion">Editar</a>
+                            <form method="post" action="<?= esc(url('cosechas')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar todas las cosechas de este ejercicio?')">
+                                <input type="hidden" name="accion" value="borrar">
+                                <input type="hidden" name="anio" value="<?= (int) $ejercicio['anio'] ?>">
+                                <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
+                            </form>
                         </div>
                     </li>
                 <?php endforeach; ?>
@@ -203,5 +263,19 @@ selectorVistaBalance('cosechas');
         <?php endif; ?>
     </section>
 </div>
-
+<script>
+(function () {
+    var form = document.getElementById('form-cosechas');
+    var cuenta = document.getElementById('cuenta-cosechas');
+    if (!form || !cuenta) return;
+    function refrescar() {
+        var n = form.querySelectorAll('input[name="olivares[]"]:checked').length;
+        cuenta.textContent = n === 1
+            ? 'Entra 1 cosecha en este ejercicio.'
+            : 'Entran ' + n + ' cosechas en este ejercicio.';
+    }
+    form.addEventListener('change', refrescar);
+    refrescar();
+})();
+</script>
 <?php cerrarPagina(); ?>

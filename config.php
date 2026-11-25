@@ -27,12 +27,8 @@ configurarSesionSegura();
 define('RAIZ_PROYECTO', __DIR__);
 
 /**
- * Entorno de base de datos.
- * - 'local'     → tu PC o VM (127.0.0.1)
- * - 'produccion' → InfinityFree (datos del panel «MySQL Databases»)
- *
- * Al publicar: cambia a 'produccion' y rellena las constantes de abajo
- * con el host, usuario, contraseña y nombre de BD que te da InfinityFree.
+ * Base de datos SQLite. Un solo archivo, sin servidor MySQL.
+ * config.local.php puede redefinir BD_RUTA si hace falta otra ruta.
  */
 if (is_file(__DIR__ . '/config.local.php')) {
     require __DIR__ . '/config.local.php';
@@ -42,23 +38,6 @@ if (!defined('OLIVIKAS_ENTORNO')) {
     define('OLIVIKAS_ENTORNO', 'local');
 }
 
-if (!defined('BD_CHARSET')) {
-    define('BD_CHARSET', 'utf8mb4');
-}
-
-if (!defined('BD_HOST')) {
-    if (OLIVIKAS_ENTORNO === 'produccion') {
-        define('BD_HOST', 'sql111.infinityfree.com');
-        define('BD_PUERTO', '3306');
-        define('BD_NOMBRE', 'if0_42122088_olivikas'); // confirma el nombre exacto en el panel de InfinityFree
-        define('BD_USUARIO', 'if0_42122088');
-        define('BD_PASSWORD', '8jVoCMrQY5');
-    } else {
-        // Local (PC / VM / XAMPP)
-        define('BD_HOST', '127.0.0.1');
-        define('BD_PUERTO', '3306');
-        define('BD_NOMBRE', 'olivikas');
-        define('BD_USUARIO', 'adminolivikas');
-        define('BD_PASSWORD', 'Olivikas_Adm1n_2026');
-    }
+if (!defined('BD_RUTA')) {
+    define('BD_RUTA', RAIZ_PROYECTO . '/datos/olivikas.sqlite');
 }

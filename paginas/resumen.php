@@ -3,6 +3,7 @@
 $planBasico = esPlanBasico();
 $usuarioId = (string) $_SESSION['usuario_id'];
 $soloMiParte = esVistaMiParte();
+$verTodos = !$planBasico && viendoTodosLosOlivares();
 $misOlivares = explotacionesDelUsuario($usuarioId);
 $global = resumenGlobalParaUsuario($usuarioId, $soloMiParte);
 $resumenGlobalPorAnio = resumenPorAnioTodosOlivares($usuarioId, $soloMiParte);
@@ -38,6 +39,16 @@ if ($planBasico) {
     $gastos = importeSegunVista($resumen['totalGastos'], $participacionOlivar);
     $ganancias = importeSegunVista($resumen['totalBeneficio'], $participacionOlivar);
     $olivarActivo = explotacionActiva();
+    if ($verTodos) {
+        $ventas = $global['totalVentas'];
+        $subvenciones = $global['totalSubvenciones'];
+        $ingresos = $global['totalIngresos'];
+        $gastos = $global['totalGastos'];
+        $ganancias = $global['totalBeneficio'];
+        $resumen['kilosPendientesTotal'] = $global['kilosPendientesTotal'];
+        $resumen['kilosLiquidadosTotal'] = array_sum(array_column($resumenGlobalPorAnio['porAnio'], 'kilosLiquidados'));
+        $olivarActivo = null;
+    }
 }
 
 $tonoGanancias = $ganancias >= 0 ? 'positivo' : 'negativo';
@@ -47,13 +58,7 @@ cabeceraPagina(
     'Resumen' . (!$planBasico && $olivarActivo !== null
         ? ' — ' . etiquetaOlivarLista((string) $olivarActivo['nombre'], $olivarActivo['mote'] ?? null)
         : ''),
-    $planBasico
-        ? ($soloMiParte
-            ? 'Contabilidad conjunta por año natural. Tu mitad (50 %).'
-            : 'Contabilidad conjunta por año natural (todos los socios).')
-        : ($soloMiParte
-            ? 'Cifras de este olivar según tu ' . (int) $participacionOlivar . ' %.'
-            : 'Cifras completas de este olivar (todos los socios).'),
+    $verTodos ? 'Suma de tus olivares.' : 'Cifras de este olivar.',
 );
 ?>
 <?php if (!$planBasico): ?>
@@ -93,31 +98,7 @@ cabeceraPagina(
     <?php endif; ?>
 </div>
 
-<?php if (!$planBasico && $participacionOlivar < 100 && !$soloMiParte): ?>
-    <p class="aviso" style="background:var(--olive-100);color:var(--olive-800)">
-        Compartes este olivar al <strong><?= (int) $participacionOlivar ?> %</strong>.
-        <a href="<?= esc(url('resumen', ['vista' => 'mio'])) ?>">Ver solo lo mío</a>:
-        beneficio <?= esc(formatearEuro(parteCorrespondiente($resumen['totalBeneficio'], $participacionOlivar))) ?>.
-    </p>
-<?php endif; ?>
-
-<?php if ($soloMiParte && !$planBasico): ?>
-    <p class="aviso" style="background:var(--olive-100);color:var(--olive-800)">
-        Total real del olivar: beneficio <?= esc(formatearEuro($resumen['totalBeneficio'])) ?>.
-        <a href="<?= esc(url('resumen', ['vista' => 'total'])) ?>">Ver total del olivar</a>.
-        En todos tus olivares (solo tu parte): <?= esc(formatearEuro($global['totalBeneficio'])) ?>.
-    </p>
-<?php endif; ?>
-
-<?php if ($planBasico && $soloMiParte): ?>
-    <p class="aviso" style="background:var(--olive-100);color:var(--olive-800)">
-        Total conjunto: beneficio <?= esc(formatearEuro($global['totalBeneficio'])) ?>.
-        <a href="<?= esc(url('resumen', ['vista' => 'total'])) ?>">Ver total conjunto</a>.
-        Los pagos se contabilizan siempre a medias entre socios.
-    </p>
-<?php endif; ?>
-
-<?php if (!$planBasico): ?>
+<?php if (!$planBasico && !$verTodos): ?>
 <section class="tarjeta">
     <div class="cabecera-tarjeta">
         <h3 class="titulo-tarjeta">Por año</h3>
@@ -186,25 +167,25 @@ cabeceraPagina(
         </div>
         <div class="vacio">
             <p><strong>Aún no hay datos</strong></p>
-            <p>Empieza con <a href="<?= esc(url('liquidaciones_comunes')) ?>">liquidación</a>, <a href="<?= esc(url('gastos_comunes')) ?>">gastos</a> o <a href="<?= esc(url('subvenciones_comunes')) ?>">subvenciones</a>.</p>
+            <p>Empieza con <a href="<?= esc(url('liquidaciones_comunes')) ?>">liquidación</a>, <a href="<?= esc(url('gastos_comunes')) ?>">gastos</a> o <a href="<?= esc(url('subvenciones')) ?>">subvenciones</a>.</p>
         </div>
     </section>
 <?php endif; ?>
 
-<?php if (($planBasico || count($misOlivares) > 1) && count($resumenGlobalPorAnio['porAnio']) > 0): ?>
+<?php if (($planBasico || $verTodos) && count($resumenGlobalPorAnio['porAnio']) > 0): ?>
     <section class="tarjeta" style="margin-top:1.5rem">
         <div class="cabecera-tarjeta">
             <h3 class="titulo-tarjeta">
                 <?php if ($planBasico): ?>
-                    Por año — <?= $soloMiParte ? 'mi mitad (50 %)' : 'total conjunto' ?>
+                    Por año
                 <?php else: ?>
-                    Total por año — <?= $soloMiParte ? 'solo lo mío' : 'todos tus olivares' ?>
+                    Total por año — tus olivares
                 <?php endif; ?>
             </h3>
             <p class="ayuda-estadistica">
                 <?= $planBasico
                     ? 'Todo lo registrado en el año calendario (fecha de pago o cobro).'
-                    : 'Suma de todos tus olivares por ejercicio' . ($soloMiParte ? ' (según tu % en cada uno)' : '') . '.' ?>
+                    : 'Suma de tus olivares por ejercicio.' ?>
             </p>
         </div>
         <div class="tabla-contenedor">

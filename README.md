@@ -1,69 +1,62 @@
 # Olivikas
 
-Control de rentabilidad del olivar (PHP + MySQL).
+Control de rentabilidad del olivar (PHP + SQLite).
+
+La contabilidad es la del antiguo modo pro: por olivar, por campaña (cierre de cosecha), con el porcentaje real de cada socio, kilos y litros.
 
 ## Estructura
 
 ```
 index.php
-config.php
+config.php              ← ruta del archivo SQLite
 app.php
+graficas.php            ← barras, línea, tarta y anillo en SVG
 layout.php
 paginas/
+api/consulta.php        ← JSON de panel, informes y estado de la base
 estilos.css
-sql/olivikas.sql          ← esquema completo (instalación nueva)
-sql/cambios/              ← migraciones numeradas si la base ya existe
+sql/olivikas.sql        ← esquema (también se aplica solo)
+datos/olivikas.sqlite   ← se crea al usar la aplicación
 ```
 
-## MySQL
+## Base de datos
 
-| Campo | Valor |
-|-------|--------|
-| Base de datos | `olivikas` |
-| Usuario app | `adminolivikas` |
-| Contraseña app | `Olivikas_Adm1n_2026` |
+No hay servidor MySQL. El archivo es `datos/olivikas.sqlite`.
 
-### Base nueva (recomendado si puedes borrar datos)
-
-```bash
-mysql -u root -p < sql/olivikas.sql
-```
-
-### Base que ya tienes
-
-Aplica solo los scripts que falten, en orden, desde `sql/cambios/` (lista en `sql/cambios/LEEME.md`):
-
-```
-001 → 002 → 003 → …
-```
-
-Cada vez que cambie el modelo en el código, se añadirá un `004_…`, `005_…`, y `olivikas.sql` se actualizará con el esquema completo.
+Para otra ruta, copia `config.local.php.ejemplo` a `config.local.php` y define `BD_RUTA`.
 
 ## Uso
 
-1. SQL (nuevo o migraciones).
-2. Sube la web; instalador: solo **usuario y contraseña**.
-3. Solo el **admin** (cuenta del instalador) crea olivares en **Administración** y asigna usuarios con su %.
-4. Cada usuario entra en **Olivares** y usa **Total del olivar** / **Solo lo mío** en balances.
+1. Abre la web. El instalador pide solo usuario y contraseña del administrador.
+2. En **Administración** se crean los olivares y se asignan socios con su %. Ahí también están la marca, el eslogan y el color.
+3. Cada usuario entra en **Olivares** y usa **Total de los olivares** / **Solo lo mío** en los balances.
 
-**Ejercicio (campaña):** en **Cosechas** (por olivar) registras kg y **fecha de cierre**; a partir de ahí los **gastos** con fecha posterior van al ejercicio siguiente. **Liquidaciones** (venta) son opcionales y por fecha.
+**Panel:** cifras de todos los olivares y gráficas (ganancias, gastos, categorías, kilos).
 
-**Facturas comunes:** cargos que os dan **juntos** en **Facturas comunes**; reparto por kg o a partes iguales.
+**Informes:** listados con filtro, orden, suma y CSV.
 
-**Ventas:** los **kg** se anotan **por olivar** en **Cosechas**, pero se **venden juntos** en **Ventas**. Puedes liquidar **poco a poco** (200 kg ahora, el resto después); cada olivar recibe su parte según sus kg.
+**Extracción:** CSV y JSON de gastos, cosechas, liquidaciones y subvenciones.
 
-**Datos por olivar:** en **Admin** — cartografía, **superficie (m²)** y **número de olivas**; visibles en Olivares y Resumen.
+**Ejercicio (campaña):** en **Cosechas** se anotan kg y la fecha de cierre; los gastos posteriores van al ejercicio siguiente.
+
+**Facturas comunes:** cargos compartidos, con reparto por kg, por olivas o a partes iguales.
+
+**Ventas:** los kg se anotan por olivar en Cosechas y se liquidan juntos. Cada olivar recibe su parte.
 
 ## URLs
 
 | Página | URL |
 |--------|-----|
+| Panel | `?p=panel` |
 | Olivares | `?p=olivares` |
 | Resumen | `?p=resumen` |
 | Gastos | `?p=gastos` |
 | Cosechas | `?p=cosechas` |
 | Liquidaciones | `?p=liquidaciones` |
+| Informes | `?p=informes` |
+| Extracción | `?p=extraccion` |
 | Admin | `?p=admin` |
 | Entrar | `?p=login` |
+| JSON | `api/consulta.php?ruta=panel` |
 
 Vista de importes: `?vista=total` o `?vista=mio`.

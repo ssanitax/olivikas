@@ -55,6 +55,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $olivaresCatastro = olivaresDatosCatastro($usuarioId);
+$olivarVista = idOlivarEnVista();
+if ($olivarVista !== null) {
+    $olivaresCatastro = array_values(array_filter(
+        $olivaresCatastro,
+        static fn (array $dato): bool => (string) $dato['id'] === $olivarVista,
+    ));
+}
 $resumenGlobal = resumenCatastroTodosOlivares($usuarioId);
 
 $editandoOlivarId = (string) ($_GET['olivar'] ?? '');
@@ -69,13 +76,22 @@ $puntosTotal = array_map(
     fn (array $fila) => ['etiqueta' => (string) $fila['anio'], 'valor' => $fila['total']],
     $resumenGlobal['porAnio'],
 );
+if ($olivarVista !== null && isset($olivaresCatastro[0])) {
+    $puntosTotal = $olivaresCatastro[0]['puntos'];
+    $resumenGlobal['seriesPorOlivar'] = array_values(array_filter(
+        $resumenGlobal['seriesPorOlivar'] ?? [],
+        static fn (array $serie): bool => ($serie['id'] ?? null) === $olivarVista || ($serie['nombre'] ?? '') === etiquetaOlivarLista($olivaresCatastro[0]['nombre'], $olivaresCatastro[0]['mote'] ?? null),
+    ));
+}
 $hayGraficas = count($puntosTotal) > 0
     || count(array_filter($olivaresCatastro, fn (array $o) => count($o['puntos']) > 0)) > 0;
 
 iniciarPagina('Catastro', 'catastro');
 cabeceraPagina(
     'Valor catastral',
-    'Todos tus olivares a la vez: valor completo de cada finca (100 %) y la suma total.',
+    $olivarVista !== null
+        ? 'Valor catastral de este olivar.'
+        : 'Todos tus olivares a la vez: valor completo de cada finca (100 %) y la suma total.',
 );
 ?>
 
@@ -101,7 +117,7 @@ cabeceraPagina(
         );
         ?>
     <?php endforeach; ?>
-    <?php
+    <?php if ($olivarVista === null):
     tarjetaEstadistica(
         'Suma total',
         $resumenGlobal['totalActual'] > 0
@@ -110,7 +126,7 @@ cabeceraPagina(
         'Suma del último valor de cada olivar',
         'tierra',
     );
-    ?>
+    endif; ?>
 </div>
 
 <?php if ($hayGraficas): ?>
@@ -230,34 +246,9 @@ foreach ($olivaresCatastro as $datoOlivar) {
             <?php endif; ?>
         </div>
 
-        <?php if (count($datoOlivar['valores']) === 0): ?>
+        <?php if (count($datoOlivar['evolucion']) === 0): ?>
             <p class="ayuda-estadistica">Sin valores aún.</p>
         <?php else: ?>
-            <ul class="lista-registros">
-                <?php foreach ($datoOlivar['valores'] as $registro): ?>
-                    <li>
-                        <div>
-                            <strong><?= (int) $registro['anio'] ?></strong>
-                            <span class="importe-positivo"><?= esc(formatearEuro((float) $registro['valor'])) ?></span>
-                            <?php if (!empty($registro['notas'])): ?>
-                                <span class="ayuda-estadistica"> · <?= esc($registro['notas']) ?></span>
-                            <?php endif; ?>
-                        </div>
-                        <div>
-                            <a href="<?= esc(url('catastro', ['editar' => $registro['id'], 'olivar' => $datoOlivar['id']])) ?>#nuevo-valor-catastro" class="enlace-accion">Editar</a>
-                            <form method="post" action="<?= esc(url('catastro')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar este valor?')">
-                                <input type="hidden" name="accion" value="borrar">
-                                <input type="hidden" name="explotacion_id" value="<?= esc($datoOlivar['id']) ?>">
-                                <input type="hidden" name="id" value="<?= esc($registro['id']) ?>">
-                                <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
-                            </form>
-                        </div>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
-        <?php endif; ?>
-
-        <?php if (count($datoOlivar['evolucion']) > 0): ?>
             <div class="tabla-contenedor" style="margin-top:1rem">
                 <table class="tabla">
                     <thead>
@@ -265,11 +256,12 @@ foreach ($olivaresCatastro as $datoOlivar) {
                             <th>Año</th>
                             <th>Valor (100 %)</th>
                             <th>Vs año anterior</th>
+                            <th>Notas</th>
                             <th></th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($datoOlivar['evolucion'] as $fila): ?>
+                        <?php foreach (array_reverse($datoOlivar['evolucion']) as $fila): ?>
                             <?php
                             $tonoVar = $fila['variacion'] === null
                                 ? ''
@@ -281,8 +273,15 @@ foreach ($olivaresCatastro as $datoOlivar) {
                                 <td class="<?= esc($tonoVar) ?>">
                                     <?= esc(formatearVariacionCatastro($fila['variacion'], $fila['variacionPct'])) ?>
                                 </td>
+                                <td class="texto-tierra"><?= !empty($fila['notas']) ? esc($fila['notas']) : '—' ?></td>
                                 <td>
                                     <a href="<?= esc(url('catastro', ['editar' => $fila['id'], 'olivar' => $datoOlivar['id']])) ?>#nuevo-valor-catastro" class="enlace-accion">Editar</a>
+                                    <form method="post" action="<?= esc(url('catastro')) ?>" style="display:inline" onsubmit="return confirm('¿Borrar este valor?')">
+                                        <input type="hidden" name="accion" value="borrar">
+                                        <input type="hidden" name="explotacion_id" value="<?= esc($datoOlivar['id']) ?>">
+                                        <input type="hidden" name="id" value="<?= esc($fila['id']) ?>">
+                                        <button type="submit" class="enlace-accion enlace-borrar">Borrar</button>
+                                    </form>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -315,7 +314,7 @@ foreach ($olivaresCatastro as $datoOlivar) {
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($resumenGlobal['porAnio'] as $fila): ?>
+                    <?php foreach (array_reverse($resumenGlobal['porAnio']) as $fila): ?>
                         <?php
                         $tonoVar = $fila['variacion'] === null
                             ? ''

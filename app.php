@@ -37,7 +37,7 @@ function normalizarRepartoGastoComun(string $reparto): string
 
 function normalizarPlanUsuario(string $plan): string
 {
-    return $plan === 'basico' ? 'basico' : 'pro';
+    return 'pro';
 }
 
 function planUsuarioActivo(): string
@@ -47,12 +47,12 @@ function planUsuarioActivo(): string
 
 function esPlanPro(): bool
 {
-    return planUsuarioActivo() === 'pro';
+    return true;
 }
 
 function esPlanBasico(): bool
 {
-    return !esPlanPro();
+    return false;
 }
 
 /** En plan básico los socios se asumen siempre al 50 %. */
@@ -87,14 +87,7 @@ function olivaresConjuntoSegunPlan(string $usuarioId, array $olivarIds): array
 
 function participacionContableUsuario(string $usuarioId, string $olivarId, bool $soloMiParte): float
 {
-    if (!$soloMiParte) {
-        return 100.0;
-    }
-    if (esPlanBasico()) {
-        return participacionPlanBasico();
-    }
-
-    return participacionEnOlivar($usuarioId, $olivarId);
+    return 100.0;
 }
 
 /** @return list<string> */
@@ -508,6 +501,9 @@ function formatearFecha(string $fechaIso): string
 function ponerMensaje(string $tipo, string $texto): void
 {
     $_SESSION['mensaje'] = ['tipo' => $tipo, 'texto' => $texto];
+    if ($tipo === 'error') {
+        registrarError($texto);
+    }
 }
 
 function tomarMensaje(): ?array
@@ -544,30 +540,26 @@ function obtenerConexion(): PDO
         return $conexion;
     }
 
-    $dsn = sprintf(
-        'mysql:host=%s;port=%s;dbname=%s;charset=%s',
-        BD_HOST,
-        BD_PUERTO,
-        BD_NOMBRE,
-        BD_CHARSET,
-    );
+    $ruta = BD_RUTA;
+    $directorio = dirname($ruta);
+    if (!is_dir($directorio) && !mkdir($directorio, 0775, true) && !is_dir($directorio)) {
+        throw new RuntimeException('No se pudo crear la carpeta de la base de datos.');
+    }
 
     try {
-        $conexion = new PDO($dsn, BD_USUARIO, BD_PASSWORD, [
+        $conexion = new PDO('sqlite:' . $ruta, null, null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
         ]);
     } catch (PDOException $e) {
         throw new RuntimeException(
-            'No se pudo conectar a MySQL (base de datos «' . BD_NOMBRE . '»). '
-            . 'Crea la base en phpMyAdmin o ejecuta sql/olivikas.sql. '
-            . 'Detalle: ' . $e->getMessage(),
+            'No se pudo abrir la base SQLite («' . $ruta . '»). Detalle: ' . $e->getMessage(),
             0,
             $e,
         );
     }
 
+    $conexion->exec('PRAGMA foreign_keys = ON');
     inicializarEsquema($conexion);
 
     return $conexion;
@@ -575,367 +567,24 @@ function obtenerConexion(): PDO
 
 function inicializarEsquema(PDO $bd): void
 {
-    $bd->exec(<<<'SQL'
-        CREATE TABLE IF NOT EXISTS usuarios (
-            id CHAR(32) NOT NULL PRIMARY KEY,
-            usuario VARCHAR(255) NOT NULL,
-            nombre VARCHAR(255) NOT NULL,
-            password VARCHAR(255) NOT NULL,
-            es_admin TINYINT(1) NOT NULL DEFAULT 0,
-            plan VARCHAR(10) NOT NULL DEFAULT 'pro',
-            creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE KEY uk_usuarios_usuario (usuario)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-        CREATE TABLE IF NOT EXISTS explotaciones (
-            id CHAR(32) NOT NULL PRIMARY KEY,
-            nombre VARCHAR(255) NOT NULL,
-            mote VARCHAR(120) NULL,
-            enlace_cartografia VARCHAR(1000) NULL,
-            superficie_m2 DECIMAL(12,2) NULL,
-            num_olivas INT UNSIGNED NULL,
-            referencia_catastral VARCHAR(30) NULL,
-            creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-        CREATE TABLE IF NOT EXISTS usuario_explotacion (
-            usuario_id CHAR(32) NOT NULL,
-            explotacion_id CHAR(32) NOT NULL,
-            participacion DECIMAL(5,2) NOT NULL DEFAULT 100.00,
-            PRIMARY KEY (usuario_id, explotacion_id),
-            CONSTRAINT fk_ue_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE,
-            CONSTRAINT fk_ue_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-        CREATE TABLE IF NOT EXISTS gastos (
-            id CHAR(32) NOT NULL PRIMARY KEY,
-            explotacion_id CHAR(32) NULL,
-            descripcion VARCHAR(500) NOT NULL,
-            importe DECIMAL(12,2) NOT NULL,
-            fecha DATE NOT NULL,
-            categoria VARCHAR(100) NULL,
-            notas TEXT NULL,
-            archivo_pdf VARCHAR(255) NULL,
-            pagado_por_usuario_id CHAR(32) NULL,
-            pago_cada_uno TINYINT(1) NOT NULL DEFAULT 0,
-            reparto VARCHAR(20) NULL,
-            KEY idx_gastos_explotacion (explotacion_id),
-            KEY idx_gastos_pagado_por (pagado_por_usuario_id),
-            CONSTRAINT fk_gastos_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE,
-            CONSTRAINT fk_gastos_pagado_por FOREIGN KEY (pagado_por_usuario_id) REFERENCES usuarios (id) ON DELETE SET NULL
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-        CREATE TABLE IF NOT EXISTS gasto_olivares (
-            gasto_id CHAR(32) NOT NULL,
-            explotacion_id CHAR(32) NOT NULL,
-            PRIMARY KEY (gasto_id, explotacion_id),
-            KEY idx_go_explotacion (explotacion_id),
-            CONSTRAINT fk_go_gasto FOREIGN KEY (gasto_id) REFERENCES gastos (id) ON DELETE CASCADE,
-            CONSTRAINT fk_go_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-        CREATE TABLE IF NOT EXISTS cosechas (
-            id CHAR(32) NOT NULL PRIMARY KEY,
-            explotacion_id CHAR(32) NOT NULL,
-            grupo_comun_id CHAR(32) NULL,
-            anio SMALLINT NOT NULL,
-            kilos DECIMAL(12,2) NULL,
-            litros_aceite DECIMAL(12,2) NULL,
-            fecha_registro DATE NOT NULL,
-            notas TEXT NULL,
-            reparto VARCHAR(20) NULL,
-            UNIQUE KEY uk_cosechas_explotacion_anio (explotacion_id, anio),
-            KEY idx_cosechas_explotacion (explotacion_id),
-            KEY idx_cosechas_grupo (grupo_comun_id),
-            CONSTRAINT fk_cosechas_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-        CREATE TABLE IF NOT EXISTS liquidaciones (
-            id CHAR(32) NOT NULL PRIMARY KEY,
-            explotacion_id CHAR(32) NULL,
-            cosecha_id CHAR(32) NULL,
-            anio SMALLINT NULL,
-            kilos DECIMAL(12,2) NULL,
-            precio_por_kilo DECIMAL(12,4) NULL,
-            importe_total DECIMAL(12,2) NULL,
-            fecha DATE NOT NULL,
-            notas TEXT NULL,
-            reparto VARCHAR(20) NULL,
-            KEY idx_liquidaciones_explotacion (explotacion_id),
-            KEY idx_liquidaciones_cosecha (cosecha_id),
-            KEY idx_liquidaciones_anio (anio),
-            CONSTRAINT fk_liquidaciones_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE,
-            CONSTRAINT fk_liquidaciones_cosecha FOREIGN KEY (cosecha_id) REFERENCES cosechas (id) ON DELETE RESTRICT
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-        CREATE TABLE IF NOT EXISTS liquidacion_olivares (
-            liquidacion_id CHAR(32) NOT NULL,
-            explotacion_id CHAR(32) NOT NULL,
-            PRIMARY KEY (liquidacion_id, explotacion_id),
-            KEY idx_lo_explotacion (explotacion_id),
-            CONSTRAINT fk_lo_liquidacion FOREIGN KEY (liquidacion_id) REFERENCES liquidaciones (id) ON DELETE CASCADE,
-            CONSTRAINT fk_lo_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    SQL);
-
-    migrarGastosComunes($bd);
-    migrarVentasComunes($bd);
-    migrarCartografiaOlivar($bd);
-    migrarSuperficieOlivas($bd);
-    migrarReferenciaCatastral($bd);
-    migrarMoteOlivar($bd);
-    migrarGastoPdf($bd);
-    migrarSubvenciones($bd);
-    migrarPagoCadaUno($bd);
-    migrarLitrosAceiteCosecha($bd);
-    migrarSubvencionesComunes($bd);
-    migrarCosechaKilosOpcional($bd);
-    migrarVentaKilosOpcional($bd);
-    migrarCosechasComunes($bd);
-    migrarVentaRepartoOlivas($bd);
-    migrarPlanUsuario($bd);
-    migrarValorCatastralPersona($bd);
-}
-
-function migrarVentaKilosOpcional(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM liquidaciones LIKE 'importe_total'")->fetch();
-    if ($tiene) {
-        return;
+    $sql = file_get_contents(RAIZ_PROYECTO . '/sql/olivikas.sql');
+    if ($sql === false) {
+        throw new RuntimeException('No se encuentra sql/olivikas.sql.');
     }
-
-    $bd->exec('ALTER TABLE liquidaciones MODIFY kilos DECIMAL(12,2) NULL');
-    $bd->exec('ALTER TABLE liquidaciones MODIFY precio_por_kilo DECIMAL(12,4) NULL');
-    $bd->exec('ALTER TABLE liquidaciones ADD COLUMN importe_total DECIMAL(12,2) NULL AFTER precio_por_kilo');
-    $bd->exec(
-        'UPDATE liquidaciones SET importe_total = ROUND(kilos * precio_por_kilo, 2)
-         WHERE importe_total IS NULL AND kilos IS NOT NULL AND precio_por_kilo IS NOT NULL',
-    );
+    ejecutarScript($bd, $sql);
 }
 
-function migrarCosechaKilosOpcional(PDO $bd): void
+function ejecutarScript(PDO $bd, string $sql): void
 {
-    $stmt = $bd->query('SHOW COLUMNS FROM cosechas LIKE \'kilos\'');
-    $fila = $stmt->fetch();
-    if (!$fila || strtoupper((string) $fila['Null']) === 'YES') {
-        return;
+    $sinComentarios = preg_replace('/--.*$/m', '', $sql);
+    foreach (explode(';', (string) $sinComentarios) as $sentencia) {
+        $sentencia = trim($sentencia);
+        if ($sentencia !== '') {
+            $bd->exec($sentencia);
+        }
     }
-
-    $bd->exec('ALTER TABLE cosechas MODIFY kilos DECIMAL(12,2) NULL');
 }
 
-function migrarCosechasComunes(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM cosechas LIKE 'grupo_comun_id'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE cosechas ADD COLUMN grupo_comun_id CHAR(32) NULL AFTER explotacion_id');
-    $bd->exec('ALTER TABLE cosechas ADD COLUMN reparto VARCHAR(20) NULL AFTER notas');
-    $bd->exec('CREATE INDEX idx_cosechas_grupo ON cosechas (grupo_comun_id)');
-}
-
-function migrarVentaRepartoOlivas(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM liquidaciones LIKE 'reparto'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE liquidaciones ADD COLUMN reparto VARCHAR(20) NULL AFTER notas');
-}
-
-function migrarPlanUsuario(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM usuarios LIKE 'plan'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec("ALTER TABLE usuarios ADD COLUMN plan VARCHAR(10) NOT NULL DEFAULT 'pro' AFTER es_admin");
-    $bd->exec("UPDATE usuarios SET plan = 'pro' WHERE plan IS NULL OR plan = ''");
-}
-
-function migrarSubvencionesComunes(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW TABLES LIKE 'subvencion_olivares'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE subvenciones MODIFY explotacion_id CHAR(32) NULL');
-    $bd->exec(<<<'SQL'
-        CREATE TABLE subvencion_olivares (
-            subvencion_id CHAR(32) NOT NULL,
-            explotacion_id CHAR(32) NOT NULL,
-            PRIMARY KEY (subvencion_id, explotacion_id),
-            KEY idx_so_explotacion (explotacion_id),
-            CONSTRAINT fk_so_subvencion FOREIGN KEY (subvencion_id) REFERENCES subvenciones (id) ON DELETE CASCADE,
-            CONSTRAINT fk_so_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    SQL);
-}
-
-function migrarLitrosAceiteCosecha(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM cosechas LIKE 'litros_aceite'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE cosechas ADD COLUMN litros_aceite DECIMAL(12,2) NULL AFTER kilos');
-}
-
-function migrarPagoCadaUno(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM gastos LIKE 'pago_cada_uno'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE gastos ADD COLUMN pago_cada_uno TINYINT(1) NOT NULL DEFAULT 0 AFTER pagado_por_usuario_id');
-}
-
-function migrarSubvenciones(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW TABLES LIKE 'subvenciones'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec(<<<'SQL'
-        CREATE TABLE subvenciones (
-            id CHAR(32) NOT NULL PRIMARY KEY,
-            explotacion_id CHAR(32) NOT NULL,
-            descripcion VARCHAR(500) NOT NULL,
-            importe DECIMAL(12,2) NOT NULL,
-            fecha DATE NOT NULL,
-            notas TEXT NULL,
-            archivo_pdf VARCHAR(255) NULL,
-            creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            KEY idx_subvenciones_explotacion (explotacion_id),
-            CONSTRAINT fk_subvenciones_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    SQL);
-}
-
-function migrarGastoPdf(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM gastos LIKE 'archivo_pdf'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE gastos ADD COLUMN archivo_pdf VARCHAR(255) NULL AFTER notas');
-}
-
-function migrarMoteOlivar(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'mote'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE explotaciones ADD COLUMN mote VARCHAR(120) NULL AFTER nombre');
-}
-
-function migrarValorCatastralPersona(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW TABLES LIKE 'valores_catastrales_persona'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec(<<<'SQL'
-        CREATE TABLE valores_catastrales_persona (
-            valor_catastral_id CHAR(32) NOT NULL,
-            usuario_id CHAR(32) NOT NULL,
-            valor DECIMAL(14,2) NOT NULL,
-            PRIMARY KEY (valor_catastral_id, usuario_id),
-            KEY idx_vcp_usuario (usuario_id),
-            CONSTRAINT fk_vcp_vc FOREIGN KEY (valor_catastral_id) REFERENCES valores_catastrales (id) ON DELETE CASCADE,
-            CONSTRAINT fk_vcp_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    SQL);
-}
-
-function migrarReferenciaCatastral(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'referencia_catastral'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE explotaciones ADD COLUMN referencia_catastral VARCHAR(30) NULL AFTER num_olivas');
-}
-
-function migrarSuperficieOlivas(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'superficie_m2'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $despues = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'enlace_como_llegar'")->fetch()
-        ? 'enlace_como_llegar'
-        : 'enlace_cartografia';
-    $bd->exec('ALTER TABLE explotaciones ADD COLUMN superficie_m2 DECIMAL(12,2) NULL AFTER ' . $despues);
-    $bd->exec('ALTER TABLE explotaciones ADD COLUMN num_olivas INT UNSIGNED NULL AFTER superficie_m2');
-}
-
-function migrarCartografiaOlivar(PDO $bd): void
-{
-    $tiene = $bd->query("SHOW COLUMNS FROM explotaciones LIKE 'enlace_cartografia'")->fetch();
-    if ($tiene) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE explotaciones ADD COLUMN enlace_cartografia VARCHAR(1000) NULL AFTER nombre');
-}
-
-function migrarVentasComunes(PDO $bd): void
-{
-    $tieneAnio = $bd->query("SHOW COLUMNS FROM liquidaciones LIKE 'anio'")->fetch();
-    if ($tieneAnio) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE liquidaciones MODIFY explotacion_id CHAR(32) NULL');
-    $bd->exec('ALTER TABLE liquidaciones MODIFY cosecha_id CHAR(32) NULL');
-    $bd->exec('ALTER TABLE liquidaciones ADD COLUMN anio SMALLINT NULL AFTER cosecha_id');
-    $bd->exec(<<<'SQL'
-        CREATE TABLE IF NOT EXISTS liquidacion_olivares (
-            liquidacion_id CHAR(32) NOT NULL,
-            explotacion_id CHAR(32) NOT NULL,
-            PRIMARY KEY (liquidacion_id, explotacion_id),
-            KEY idx_lo_explotacion (explotacion_id),
-            CONSTRAINT fk_lo_liquidacion FOREIGN KEY (liquidacion_id) REFERENCES liquidaciones (id) ON DELETE CASCADE,
-            CONSTRAINT fk_lo_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    SQL);
-}
-
-function migrarGastosComunes(PDO $bd): void
-{
-    $tieneReparto = $bd->query("SHOW COLUMNS FROM gastos LIKE 'reparto'")->fetch();
-    if ($tieneReparto) {
-        return;
-    }
-
-    $bd->exec('ALTER TABLE gastos MODIFY explotacion_id CHAR(32) NULL');
-    $bd->exec('ALTER TABLE gastos ADD COLUMN reparto VARCHAR(20) NULL AFTER pagado_por_usuario_id');
-    $bd->exec(<<<'SQL'
-        CREATE TABLE IF NOT EXISTS gasto_olivares (
-            gasto_id CHAR(32) NOT NULL,
-            explotacion_id CHAR(32) NOT NULL,
-            PRIMARY KEY (gasto_id, explotacion_id),
-            KEY idx_go_explotacion (explotacion_id),
-            CONSTRAINT fk_go_gasto FOREIGN KEY (gasto_id) REFERENCES gastos (id) ON DELETE CASCADE,
-            CONSTRAINT fk_go_explotacion FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    SQL);
-}
 
 function hayUsuarios(): bool
 {
@@ -958,16 +607,41 @@ function exigirInstalacionPendiente(): void
 function procesarCambioExplotacion(): void
 {
     if (
-        $_SERVER['REQUEST_METHOD'] === 'POST'
-        && ($_POST['accion'] ?? '') === 'cambiar_explotacion'
-        && !empty($_POST['explotacion_id'])
+        $_SERVER['REQUEST_METHOD'] !== 'POST'
+        || ($_POST['accion'] ?? '') !== 'cambiar_explotacion'
+        || empty($_POST['explotacion_id'])
     ) {
-        if (cambiarExplotacion((string) $_POST['explotacion_id'])) {
-            ponerMensaje('ok', 'Olivar activo actualizado.');
-        }
-        $pagina = (string) ($_POST['redirigir'] ?? 'resumen');
-        redirigir(url($pagina));
+        return;
     }
+
+    $elegido = (string) $_POST['explotacion_id'];
+    if ($elegido === 'todos') {
+        $_SESSION['ver_todos'] = true;
+    } elseif (cambiarExplotacion($elegido)) {
+        $_SESSION['ver_todos'] = false;
+    }
+
+    $pagina = (string) ($_POST['redirigir'] ?? 'resumen');
+    redirigir(url($pagina));
+}
+
+function viendoTodosLosOlivares(): bool
+{
+    if (!isset($_SESSION['ver_todos'])) {
+        return true;
+    }
+
+    return (bool) $_SESSION['ver_todos'];
+}
+
+function idOlivarEnVista(): ?string
+{
+    if (viendoTodosLosOlivares()) {
+        return null;
+    }
+    $id = (string) ($_SESSION['explotacion_id'] ?? '');
+
+    return $id !== '' ? $id : null;
 }
 
 function exigirUsuario(): void
@@ -1001,25 +675,22 @@ function cargarPlanEnSesion(): void
 
 function procesarVistaBalance(): void
 {
-    $vista = $_GET['vista'] ?? $_POST['vista'] ?? null;
-    if (is_string($vista) && in_array($vista, ['total', 'mio'], true)) {
-        $_SESSION['vista_balance'] = $vista;
-    }
+    unset($_SESSION['vista_balance']);
 }
 
 function vistaBalanceActiva(): string
 {
-    return $_SESSION['vista_balance'] ?? 'total';
+    return 'total';
 }
 
 function esVistaMiParte(): bool
 {
-    return vistaBalanceActiva() === 'mio';
+    return false;
 }
 
 function urlConVista(string $pagina, array $params = []): string
 {
-    if (in_array($pagina, ['olivares', 'resumen', 'gastos', 'subvenciones', 'cosechas', 'liquidaciones'], true)) {
+    if (in_array($pagina, ['olivares', 'resumen', 'gastos', 'subvenciones', 'cosechas', 'liquidaciones', 'panel', 'informes', 'extraccion'], true)) {
         $params['vista'] = vistaBalanceActiva();
     }
 
@@ -1053,10 +724,10 @@ function exigirSesion(): void
 
 function exigirAdmin(): void
 {
-    exigirSesion();
+    exigirUsuario();
     if (empty($_SESSION['es_admin'])) {
         ponerMensaje('error', 'No tienes permiso para acceder a esa página.');
-        redirigir(url('resumen'));
+        redirigir(url('olivares'));
     }
 }
 
@@ -1137,7 +808,7 @@ function cargarParticipacionEnSesion(): void
 
 function participacionActiva(): float
 {
-    return (float) ($_SESSION['participacion'] ?? 100);
+    return 100.0;
 }
 
 function parteCorrespondiente(float $importe, ?float $participacion = null): float
@@ -1229,6 +900,7 @@ function iniciarSesion(string $usuarioLogin, string $password): bool
         $_SESSION['explotacion_id'] = $explotaciones[0]['id'];
     }
     cargarParticipacionEnSesion();
+    registrarOperacion('entrada', (string) $usuario['usuario']);
 
     return true;
 }
@@ -1278,7 +950,7 @@ function crearUsuario(
     string $usuarioLogin,
     string $password,
     bool $esAdmin = false,
-    string $plan = 'basico',
+    string $plan = 'pro',
 ): string {
     $bd = obtenerConexion();
     $id = generarId();
@@ -1294,6 +966,7 @@ function crearUsuario(
         $esAdmin ? 1 : 0,
         normalizarPlanUsuario($plan),
     ]);
+    registrarOperacion('alta_usuario', trim($usuarioLogin));
 
     return $id;
 }
@@ -1464,12 +1137,12 @@ function vincularUsuarioExplotacion(
     string $explotacionId,
     float $participacion = 100,
 ): void {
-    $participacion = max(1.0, min(100.0, $participacion));
+    $participacion = 100.0;
     $bd = obtenerConexion();
     $bd->prepare(
         'INSERT INTO usuario_explotacion (usuario_id, explotacion_id, participacion)
          VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE participacion = VALUES(participacion)',
+         ON CONFLICT(usuario_id, explotacion_id) DO UPDATE SET participacion = excluded.participacion',
     )->execute([$usuarioId, $explotacionId, $participacion]);
 }
 
@@ -1585,6 +1258,7 @@ function entrarOlivar(string $explotacionId): void
     if (!cambiarExplotacion($explotacionId)) {
         throw new RuntimeException('No tienes acceso a ese olivar.');
     }
+    $_SESSION['ver_todos'] = false;
 }
 
 /**
@@ -1621,6 +1295,8 @@ function crearOlivarComoAdmin(
         );
     }
 
+    registrarOperacion('alta_olivar', $nombre);
+
     return $id;
 }
 
@@ -1641,7 +1317,7 @@ function propietariosDesdePost(array $asignar, array $partes): array
         }
         $propietarios[] = [
             'usuario_id' => $usuarioId,
-            'participacion' => (float) ($partes[$usuarioId] ?? 100),
+            'participacion' => 100.0,
         ];
     }
 
@@ -1649,7 +1325,7 @@ function propietariosDesdePost(array $asignar, array $partes): array
 }
 
 /** @return array{totalBeneficio: float, totalIngresos: float, totalVentas: float, totalSubvenciones: float, totalGastos: float, kilosPendientesTotal: float, totalOlivas: ?int} */
-function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false): array
+function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false, ?string $soloOlivarId = null): array
 {
     $totalBeneficio = 0.0;
     $totalIngresos = 0.0;
@@ -1661,6 +1337,9 @@ function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false):
     $hayOlivas = false;
 
     foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        if ($soloOlivarId !== null && (string) $olivar['id'] !== $soloOlivarId) {
+            continue;
+        }
         $resumen = calcularResumen(leerAlmacenDe((string) $olivar['id']));
         $pct = participacionContableUsuario($usuarioId, (string) $olivar['id'], $soloMiParte);
         $factor = $pct / 100;
@@ -1698,9 +1377,15 @@ function resumenGlobalParaUsuario(string $usuarioId, bool $soloMiParte = false):
  *     numOlivares: int
  * }
  */
-function resumenPorAnioTodosOlivares(string $usuarioId, bool $soloMiParte = false): array
+function resumenPorAnioTodosOlivares(string $usuarioId, bool $soloMiParte = false, ?string $soloOlivarId = null): array
 {
     $olivares = explotacionesDelUsuario($usuarioId);
+    if ($soloOlivarId !== null) {
+        $olivares = array_values(array_filter(
+            $olivares,
+            static fn (array $olivar): bool => (string) $olivar['id'] === $soloOlivarId,
+        ));
+    }
     $aniosSet = [];
     $datosPorOlivar = [];
 
@@ -1728,6 +1413,7 @@ function resumenPorAnioTodosOlivares(string $usuarioId, bool $soloMiParte = fals
                 'kilosLiquidados' => esPlanPro() ? (float) $fila['kilosLiquidados'] * $factor : 0.0,
                 'kilosPendientes' => esPlanPro() ? (float) $fila['kilosPendientes'] * $factor : 0.0,
                 'valorCatastral' => $fila['valorCatastral'] !== null ? (float) $fila['valorCatastral'] : null,
+                'fechaCierre' => !empty($fila['fechaCierre']) ? substr((string) $fila['fechaCierre'], 0, 10) : null,
             ];
         }
 
@@ -1746,6 +1432,7 @@ function resumenPorAnioTodosOlivares(string $usuarioId, bool $soloMiParte = fals
         $totales = [
             'anio' => $anio,
             'fechaCierre' => null,
+            'fechaCierreMin' => null,
             'kilosCosecha' => 0.0,
             'litrosAceite' => 0.0,
             'tieneLitros' => false,
@@ -1782,10 +1469,26 @@ function resumenPorAnioTodosOlivares(string $usuarioId, bool $soloMiParte = fals
                 $totales['valorCatastral'] += $fila['valorCatastral'];
                 $totales['tieneValorCatastral'] = true;
             }
+            if (!empty($fila['fechaCierre'])) {
+                $cierre = (string) $fila['fechaCierre'];
+                if ($totales['fechaCierre'] === null || $cierre > $totales['fechaCierre']) {
+                    $totales['fechaCierre'] = $cierre;
+                }
+                if ($totales['fechaCierreMin'] === null || $cierre < $totales['fechaCierreMin']) {
+                    $totales['fechaCierreMin'] = $cierre;
+                }
+            }
             $totales['desglose'][] = [
                 'id' => $datoOlivar['id'],
                 'nombre' => $datoOlivar['nombre'],
                 'beneficio' => $fila['beneficio'],
+                'ingresosVentas' => $fila['ingresosVentas'],
+                'subvenciones' => $fila['subvenciones'],
+                'gastos' => $fila['gastos'],
+                'kilosCosecha' => $fila['kilosCosecha'],
+                'kilosLiquidados' => $fila['kilosLiquidados'],
+                'kilosPendientes' => $fila['kilosPendientes'],
+                'litrosAceite' => $fila['litrosAceite'],
             ];
         }
 
@@ -2170,12 +1873,8 @@ function minimoOlivaresConjunto(): int
 /** @param list<string> $olivarIds */
 function validarOlivaresParaGastoComun(string $usuarioId, array $olivarIds): void
 {
-    if (count($olivarIds) < minimoOlivaresConjunto()) {
-        throw new RuntimeException(
-            esPlanBasico()
-                ? 'Necesitas al menos un olivar asignado.'
-                : 'Marca al menos dos olivares para una factura común.',
-        );
+    if (count($olivarIds) < 1) {
+        throw new RuntimeException('Elige al menos un olivar. Puede ser uno solo o varios.');
     }
     foreach ($olivarIds as $olivarId) {
         if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
@@ -3194,6 +2893,169 @@ function borrarSubvencionComun(string $id, string $usuarioId): bool
     return $stmt->rowCount() > 0;
 }
 
+/**
+ * Subvenciones del usuario, de un olivar o repartidas entre varios.
+ *
+ * @return list<array<string, mixed>>
+ */
+function subvencionesVisiblesParaUsuario(string $usuarioId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT DISTINCT s.*
+         FROM subvenciones s
+         INNER JOIN usuario_explotacion ue ON ue.explotacion_id = s.explotacion_id
+         WHERE ue.usuario_id = ?
+         ORDER BY s.fecha DESC',
+    );
+    $stmt->execute([$usuarioId]);
+
+    $resultado = [];
+    $vistas = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $id = (string) $fila['id'];
+        $vistas[$id] = true;
+        $subvencion = filaASubvencion($fila);
+        $subvencion['olivarIds'] = [(string) $fila['explotacion_id']];
+        $resultado[] = $subvencion;
+    }
+
+    foreach (subvencionesComunesVisiblesParaUsuario($usuarioId) as $subvencion) {
+        if (isset($vistas[$subvencion['id']])) {
+            continue;
+        }
+        $resultado[] = $subvencion;
+    }
+
+    usort(
+        $resultado,
+        fn ($a, $b) => strcmp((string) $b['fecha'], (string) $a['fecha']),
+    );
+
+    return $resultado;
+}
+
+function buscarSubvencionDelUsuario(string $id, string $usuarioId): ?array
+{
+    foreach (subvencionesVisiblesParaUsuario($usuarioId) as $subvencion) {
+        if ($subvencion['id'] === $id) {
+            return $subvencion;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Una ayuda entra en las cosechas (olivares) que se marquen.
+ * Con una, el importe es de ese olivar. Con varias, se reparte por olivas.
+ *
+ * @param array{descripcion: string, importe: float, fecha: string, notas?: ?string, olivarIds: list<string>, id?: string} $subvencion
+ */
+function guardarSubvencionEnOlivares(array $subvencion, string $usuarioId): string
+{
+    $olivarIds = array_values(array_unique(array_map('strval', $subvencion['olivarIds'])));
+    sort($olivarIds);
+    if ($olivarIds === []) {
+        throw new RuntimeException('Marca al menos una cosecha a la que entra esta ayuda.');
+    }
+    foreach ($olivarIds as $olivarId) {
+        if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
+            throw new RuntimeException('No tienes acceso a uno de los olivares seleccionados.');
+        }
+    }
+
+    $id = (string) ($subvencion['id'] ?? '');
+    if ($id !== '' && buscarSubvencionDelUsuario($id, $usuarioId) === null) {
+        throw new RuntimeException('Subvención no encontrada.');
+    }
+
+    $bd = obtenerConexion();
+    if (count($olivarIds) === 1) {
+        $olivarId = $olivarIds[0];
+        if ($id === '') {
+            $id = generarId();
+            $bd->prepare(
+                'INSERT INTO subvenciones (id, explotacion_id, descripcion, importe, fecha, notas)
+                 VALUES (?, ?, ?, ?, ?, ?)',
+            )->execute([
+                $id,
+                $olivarId,
+                $subvencion['descripcion'],
+                $subvencion['importe'],
+                $subvencion['fecha'],
+                $subvencion['notas'] ?? null,
+            ]);
+
+            return $id;
+        }
+
+        $bd->prepare(
+            'UPDATE subvenciones
+             SET explotacion_id = ?, descripcion = ?, importe = ?, fecha = ?, notas = ?
+             WHERE id = ?',
+        )->execute([
+            $olivarId,
+            $subvencion['descripcion'],
+            $subvencion['importe'],
+            $subvencion['fecha'],
+            $subvencion['notas'] ?? null,
+            $id,
+        ]);
+        $bd->prepare('DELETE FROM subvencion_olivares WHERE subvencion_id = ?')->execute([$id]);
+
+        return $id;
+    }
+
+    if ($id === '') {
+        return guardarSubvencionComun([
+            'descripcion' => $subvencion['descripcion'],
+            'importe' => $subvencion['importe'],
+            'fecha' => $subvencion['fecha'],
+            'notas' => $subvencion['notas'] ?? null,
+            'olivarIds' => $olivarIds,
+        ], $usuarioId);
+    }
+
+    $bd->prepare(
+        'UPDATE subvenciones
+         SET explotacion_id = NULL, descripcion = ?, importe = ?, fecha = ?, notas = ?
+         WHERE id = ?',
+    )->execute([
+        $subvencion['descripcion'],
+        $subvencion['importe'],
+        $subvencion['fecha'],
+        $subvencion['notas'] ?? null,
+        $id,
+    ]);
+    guardarOlivaresDeSubvencionComun($id, $olivarIds);
+
+    return $id;
+}
+
+function borrarSubvencionDelUsuario(string $id, string $usuarioId): void
+{
+    $subvencion = buscarSubvencionDelUsuario($id, $usuarioId);
+    if ($subvencion === null) {
+        throw new RuntimeException('Subvención no encontrada.');
+    }
+    if (!empty($subvencion['esComun'])) {
+        if (!borrarSubvencionComun($id, $usuarioId)) {
+            throw new RuntimeException('No se pudo borrar.');
+        }
+
+        return;
+    }
+
+    eliminarPdfSubvencion($id);
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('DELETE FROM subvenciones WHERE id = ? AND explotacion_id = ?');
+    $stmt->execute([$id, $subvencion['olivarIds'][0]]);
+    if ($stmt->rowCount() < 1) {
+        throw new RuntimeException('No se pudo borrar.');
+    }
+}
+
 function buscarSubvencion(string $id, ?array $almacen = null): ?array
 {
     if ($almacen !== null) {
@@ -3874,6 +3736,240 @@ function borrarCosechaComun(string $grupoId, string $usuarioId): bool
     return $stmt->rowCount() > 0;
 }
 
+/** @return list<array<string, mixed>> */
+function cosechasDelUsuario(string $usuarioId): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT c.*, e.nombre, e.mote
+         FROM cosechas c
+         INNER JOIN explotaciones e ON e.id = c.explotacion_id
+         INNER JOIN usuario_explotacion ue ON ue.explotacion_id = c.explotacion_id
+         WHERE ue.usuario_id = ?
+         ORDER BY c.anio DESC, e.nombre',
+    );
+    $stmt->execute([$usuarioId]);
+
+    $filas = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $cosecha = filaACosecha($fila);
+        $cosecha['explotacionId'] = (string) $fila['explotacion_id'];
+        $cosecha['nombreOlivar'] = (string) $fila['nombre'];
+        $cosecha['moteOlivar'] = $fila['mote'] !== null && $fila['mote'] !== '' ? (string) $fila['mote'] : null;
+        $filas[] = $cosecha;
+    }
+
+    return $filas;
+}
+
+/**
+ * Cosechas del usuario agrupadas por ejercicio (año de campaña).
+ *
+ * @return list<array{anio: int, fechaRegistro: string, notas: ?string, partes: list<array<string, mixed>>}>
+ */
+function ejerciciosCosechaDelUsuario(string $usuarioId): array
+{
+    $ejercicios = [];
+    foreach (cosechasDelUsuario($usuarioId) as $cosecha) {
+        $anio = (int) $cosecha['anio'];
+        if (!isset($ejercicios[$anio])) {
+            $ejercicios[$anio] = [
+                'anio' => $anio,
+                'fechaRegistro' => (string) $cosecha['fechaRegistro'],
+                'notas' => $cosecha['notas'],
+                'partes' => [],
+            ];
+        }
+        $ejercicios[$anio]['partes'][] = $cosecha;
+    }
+
+    return array_values($ejercicios);
+}
+
+function anioCosechaVisible(string $referencia, string $usuarioId): ?int
+{
+    if (preg_match('/^\d{4}$/', $referencia) === 1) {
+        return (int) $referencia;
+    }
+
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT c.anio
+         FROM cosechas c
+         INNER JOIN usuario_explotacion ue ON ue.explotacion_id = c.explotacion_id
+         WHERE ue.usuario_id = ? AND (c.id = ? OR c.grupo_comun_id = ?)
+         LIMIT 1',
+    );
+    $stmt->execute([$usuarioId, $referencia, $referencia]);
+    $anio = $stmt->fetchColumn();
+
+    return $anio === false ? null : (int) $anio;
+}
+
+/**
+ * Un ejercicio, con las cosechas (olivares) que se marquen.
+ * Una sola cosecha queda suelta; varias comparten cierre y grupo.
+ *
+ * @param array<string, array{kilos: ?float, litrosAceite: ?float}> $porOlivar
+ */
+function guardarEjercicioCosechas(
+    int $anio,
+    string $fechaRegistro,
+    ?string $notas,
+    array $porOlivar,
+    string $usuarioId,
+    ?int $anioAnterior = null,
+): void {
+    if ($anio < 2000 || $fechaRegistro === '') {
+        throw new RuntimeException('Año y fecha de cierre son obligatorios.');
+    }
+
+    $olivarIds = array_values(array_unique(array_map('strval', array_keys($porOlivar))));
+    sort($olivarIds);
+    if ($olivarIds === []) {
+        throw new RuntimeException('Marca al menos una cosecha: cada olivar marcado entra en este ejercicio.');
+    }
+    foreach ($olivarIds as $olivarId) {
+        if (!usuarioTieneAccesoOlivar($usuarioId, $olivarId)) {
+            throw new RuntimeException('No tienes acceso a uno de los olivares seleccionados.');
+        }
+    }
+
+    $anioOrigen = $anioAnterior !== null && $anioAnterior >= 2000 ? $anioAnterior : $anio;
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT c.*
+         FROM cosechas c
+         INNER JOIN usuario_explotacion ue ON ue.explotacion_id = c.explotacion_id
+         WHERE ue.usuario_id = ? AND c.anio = ?',
+    );
+    $stmt->execute([$usuarioId, $anioOrigen]);
+    $existentes = [];
+    foreach ($stmt->fetchAll() as $fila) {
+        $existentes[(string) $fila['explotacion_id']] = $fila;
+    }
+
+    if ($anioAnterior === null && $existentes !== []) {
+        throw new RuntimeException('Ese ejercicio ya tiene cosechas. Ábrelo en la lista para cambiar cuáles entran.');
+    }
+
+    if ($anio !== $anioOrigen) {
+        foreach ($olivarIds as $olivarId) {
+            $ocupada = cosechaExistenteEnOlivar($olivarId, $anio);
+            $previa = isset($existentes[$olivarId]) ? (string) $existentes[$olivarId]['id'] : null;
+            if ($ocupada !== null && $ocupada['id'] !== $previa) {
+                throw new RuntimeException(
+                    'Ya existe una cosecha del año ' . $anio . ' en «' . etiquetaOlivarDesdeId($olivarId) . '».',
+                );
+            }
+        }
+    }
+
+    $gruposPrevios = [];
+    foreach ($olivarIds as $olivarId) {
+        if (!isset($existentes[$olivarId]) || empty($existentes[$olivarId]['grupo_comun_id'])) {
+            continue;
+        }
+        $gruposPrevios[(string) $existentes[$olivarId]['grupo_comun_id']] = true;
+    }
+    $grupoId = count($olivarIds) < 2
+        ? null
+        : (count($gruposPrevios) === 1 ? (string) array_key_first($gruposPrevios) : generarId());
+
+    $bd->beginTransaction();
+    try {
+        foreach ($existentes as $olivarId => $fila) {
+            if (in_array((string) $olivarId, $olivarIds, true)) {
+                continue;
+            }
+            exigirPuedeBorrarCosechaOlivar((string) $fila['id'], (string) $olivarId);
+            $bd->prepare('DELETE FROM cosechas WHERE id = ?')->execute([(string) $fila['id']]);
+        }
+
+        $insert = $bd->prepare(
+            'INSERT INTO cosechas (id, explotacion_id, grupo_comun_id, anio, kilos, litros_aceite, fecha_registro, notas, reparto)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)',
+        );
+        $update = $bd->prepare(
+            'UPDATE cosechas
+             SET grupo_comun_id = ?, anio = ?, kilos = ?, litros_aceite = ?, fecha_registro = ?, notas = ?, reparto = NULL
+             WHERE id = ?',
+        );
+
+        foreach ($olivarIds as $olivarId) {
+            $kilos = $porOlivar[$olivarId]['kilos'] ?? null;
+            $litros = $porOlivar[$olivarId]['litrosAceite'] ?? null;
+            if (isset($existentes[$olivarId])) {
+                $update->execute([
+                    $grupoId,
+                    $anio,
+                    $kilos,
+                    $litros,
+                    $fechaRegistro,
+                    $notas,
+                    (string) $existentes[$olivarId]['id'],
+                ]);
+                continue;
+            }
+            $insert->execute([
+                generarId(),
+                $olivarId,
+                $grupoId,
+                $anio,
+                $kilos,
+                $litros,
+                $fechaRegistro,
+                $notas,
+            ]);
+        }
+
+        $revisar = $gruposPrevios;
+        if ($grupoId !== null) {
+            $revisar[$grupoId] = true;
+        }
+        $contar = $bd->prepare('SELECT COUNT(*) FROM cosechas WHERE grupo_comun_id = ?');
+        $soltar = $bd->prepare('UPDATE cosechas SET grupo_comun_id = NULL WHERE grupo_comun_id = ?');
+        foreach (array_keys($revisar) as $grupo) {
+            $contar->execute([$grupo]);
+            if ((int) $contar->fetchColumn() === 1) {
+                $soltar->execute([$grupo]);
+            }
+        }
+
+        $bd->commit();
+    } catch (Throwable $e) {
+        if ($bd->inTransaction()) {
+            $bd->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function borrarEjercicioCosechas(int $anio, string $usuarioId): void
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare(
+        'SELECT c.id, c.explotacion_id
+         FROM cosechas c
+         INNER JOIN usuario_explotacion ue ON ue.explotacion_id = c.explotacion_id
+         WHERE ue.usuario_id = ? AND c.anio = ?',
+    );
+    $stmt->execute([$usuarioId, $anio]);
+    $filas = $stmt->fetchAll();
+    if ($filas === []) {
+        throw new RuntimeException('No hay cosechas en ese ejercicio.');
+    }
+
+    foreach ($filas as $fila) {
+        exigirPuedeBorrarCosechaOlivar((string) $fila['id'], (string) $fila['explotacion_id']);
+    }
+
+    $borrar = $bd->prepare('DELETE FROM cosechas WHERE id = ?');
+    foreach ($filas as $fila) {
+        $borrar->execute([(string) $fila['id']]);
+    }
+}
+
 function añadirCosecha(array $cosecha): array
 {
     $explotacionId = idExplotacionActiva();
@@ -3913,7 +4009,7 @@ function actualizarCosecha(array $cosecha): bool
     $grupoComunId = $stmt->fetchColumn();
     if ($grupoComunId !== false && $grupoComunId !== null && $grupoComunId !== '') {
         throw new RuntimeException(
-            'Esta cosecha forma parte de una cosecha conjunta. Edítala desde Cosechas conjuntas.',
+            'Esta cosecha forma parte de un ejercicio con varias cosechas. Edítala desde Cosechas.',
         );
     }
 
@@ -3954,7 +4050,7 @@ function borrarCosecha(string $id): bool
     $grupoComunId = $stmt->fetchColumn();
     if ($grupoComunId !== false && $grupoComunId !== null && $grupoComunId !== '') {
         throw new RuntimeException(
-            'Esta cosecha forma parte de una cosecha conjunta. Bórrala desde Cosechas conjuntas.',
+            'Esta cosecha forma parte de un ejercicio con varias cosechas. Bórrala desde Cosechas.',
         );
     }
 
@@ -4875,4 +4971,1915 @@ function kilosPendientesCosecha(array $cosecha, array $liquidaciones, ?string $e
     }
 
     return max(0, (float) $topeKilos - kilosLiquidadosCosecha($cosecha, $liquidaciones, $excluirId));
+}
+
+
+require_once __DIR__ . '/graficas.php';
+
+/**
+ * Estudio de una campaña: de dónde sale el dinero, qué movió el beneficio,
+ * cómo queda la cosecha, el gasto y cada finca frente al resto.
+ *
+ * @param array<string, mixed> $m
+ * @param array<string, mixed>|null $anterior
+ * @param array<string, ?float> $media
+ * @param list<array<string, mixed>> $otrosCerrados
+ * @param array<string, array{olivas: ?int, m2: ?float}> $fichas
+ * @return array<string, mixed>
+ */
+function estudioDeCampana(array $m, ?array $anterior, array $media, array $otrosCerrados, array $fichas): array
+{
+    $euro = static fn (float $n): string => formatearEuro($n);
+    $firmado = static function (float $n): string {
+        if (abs($n) < 0.5) {
+            return formatearEuro(0);
+        }
+
+        return ($n > 0 ? '+' : '−') . formatearEuro(abs($n));
+    };
+    $pctTxt = static function (float $n): string {
+        return number_format($n, 0, ',', '.') . ' %';
+    };
+    $mediaDe = static function (array $lista, callable $valor): ?float {
+        $nums = [];
+        foreach ($lista as $item) {
+            $n = $valor($item);
+            if ($n === null) {
+                continue;
+            }
+            $nums[] = (float) $n;
+        }
+        if ($nums === []) {
+            return null;
+        }
+
+        return array_sum($nums) / count($nums);
+    };
+    $olivasDe = static function (array $camp) use ($fichas): int {
+        $suma = 0;
+        foreach ($camp['desglose'] ?? [] as $parte) {
+            $suma += (int) ($fichas[(string) $parte['id']]['olivas'] ?? 0);
+        }
+
+        return $suma;
+    };
+
+    $ingresos = (float) $m['ingresos'];
+    $margen = $ingresos > 0 ? $m['beneficio'] / $ingresos * 100 : null;
+    $cobertura = $m['gastos'] > 0 ? $m['ventas'] / $m['gastos'] * 100 : null;
+    $pesoAyudas = $ingresos > 0 ? $m['ayudas'] / $ingresos * 100 : null;
+    $beneficioKg = $m['kg'] > 0 ? $m['beneficio'] / $m['kg'] : null;
+    $gastoKg = $m['kg'] > 0 ? $m['gastos'] / $m['kg'] : null;
+    $olivas = $olivasDe($m);
+    $kgPorOliva = $olivas > 0 && $m['kg'] > 0 ? $m['kg'] / $olivas : null;
+    $litros100 = $m['rendimiento'] !== null ? (float) $m['rendimiento'] * 100 : null;
+    $euroLitro = ($m['litros'] ?? null) !== null && (float) $m['litros'] > 0 ? $m['ventas'] / (float) $m['litros'] : null;
+
+    $mediaMargen = $mediaDe($otrosCerrados, static fn (array $c): ?float => $c['ingresos'] > 0 ? $c['beneficio'] / $c['ingresos'] * 100 : null);
+    $mediaCobertura = $mediaDe($otrosCerrados, static fn (array $c): ?float => $c['gastos'] > 0 ? $c['ventas'] / $c['gastos'] * 100 : null);
+    $mediaPeso = $mediaDe($otrosCerrados, static fn (array $c): ?float => $c['ingresos'] > 0 ? $c['ayudas'] / $c['ingresos'] * 100 : null);
+    $mediaBenefKg = $mediaDe($otrosCerrados, static fn (array $c): ?float => $c['kg'] > 0 ? $c['beneficio'] / $c['kg'] : null);
+    $mediaGastoKg = $mediaDe($otrosCerrados, static fn (array $c): ?float => $c['kg'] > 0 ? $c['gastos'] / $c['kg'] : null);
+    $mediaKgOliva = $mediaDe($otrosCerrados, static function (array $c) use ($olivasDe): ?float {
+        $ol = $olivasDe($c);
+
+        return $ol > 0 && $c['kg'] > 0 ? $c['kg'] / $ol : null;
+    });
+    $mediaLitros100 = $media['rendimiento'] !== null ? (float) $media['rendimiento'] * 100 : null;
+
+    $frente = static function (float $valor, ?float $base, string $unidad = '%'): string {
+        if ($base === null) {
+            return '';
+        }
+        if ($unidad === 'pp' && abs($valor - $base) < 0.5) {
+            return 'En la media';
+        }
+        if ($unidad !== 'pp' && abs($base) >= 0.0001 && abs(($valor - $base) / abs($base)) < 0.01) {
+            return 'En la media';
+        }
+        if ($unidad === 'pp') {
+            $delta = $valor - $base;
+
+            return ($delta > 0 ? '+' : '−') . number_format(abs($delta), 0, ',', '.') . ' puntos frente a la media';
+        }
+        $pct = ($valor - $base) / abs($base) * 100;
+
+        return ($pct > 0 ? '+' : '') . number_format($pct, 0, ',', '.') . ' % frente a la media';
+    };
+
+    $ratios = [];
+    if ($margen !== null) {
+        $ratios[] = ['etiqueta' => 'Margen', 'valor' => $pctTxt($margen), 'nota' => 'Beneficio sobre todo lo que entra. ' . $frente($margen, $mediaMargen, 'pp')];
+    }
+    if ($cobertura !== null) {
+        $notaCobertura = $cobertura >= 100
+            ? 'La venta cubre el gasto por sí sola. '
+            : 'Del gasto. El resto lo ponen las ayudas o queda en pérdida. ';
+        $ratios[] = ['etiqueta' => 'La venta cubre', 'valor' => $pctTxt($cobertura), 'nota' => $notaCobertura . $frente($cobertura, $mediaCobertura, 'pp')];
+    }
+    if ($pesoAyudas !== null) {
+        $ratios[] = ['etiqueta' => 'Peso de las ayudas', 'valor' => $pctTxt($pesoAyudas), 'nota' => 'De los ingresos. ' . $frente($pesoAyudas, $mediaPeso, 'pp')];
+    }
+    if ($beneficioKg !== null) {
+        $ratios[] = ['etiqueta' => 'Beneficio por kg', 'valor' => $euro($beneficioKg), 'nota' => 'Sobre lo cosechado, no solo lo vendido. ' . $frente($beneficioKg, $mediaBenefKg)];
+    }
+    if ($gastoKg !== null) {
+        $ratios[] = ['etiqueta' => 'Gasto por kg', 'valor' => $euro($gastoKg), 'nota' => 'Lo que cuesta cada kilo cosechado. ' . $frente($gastoKg, $mediaGastoKg)];
+    }
+    if ($litros100 !== null) {
+        $ratios[] = ['etiqueta' => 'Aceite', 'valor' => number_format($litros100, 1, ',', '.') . ' L', 'nota' => 'Litros por cada 100 kg. ' . ($mediaLitros100 !== null ? 'Media ' . number_format($mediaLitros100, 1, ',', '.') . ' L.' : '')];
+    }
+    if ($kgPorOliva !== null) {
+        $ratios[] = ['etiqueta' => 'Kg por oliva', 'valor' => number_format($kgPorOliva, 1, ',', '.'), 'nota' => $mediaKgOliva !== null ? $frente($kgPorOliva, $mediaKgOliva) : 'Cosecha repartida entre las olivas de las fincas del año.'];
+    }
+    if ($euroLitro !== null && $m['ventas'] >= 0.5) {
+        $ratios[] = ['etiqueta' => 'Venta por litro', 'valor' => $euro($euroLitro), 'nota' => 'Lo cobrado por la aceituna dividido entre los litros de aceite.'];
+    }
+
+    $bloques = [];
+    $dinero = 'Entraron ' . $euro($ingresos) . ': ' . $euro($m['ventas']) . ' de aceituna y ' . $euro($m['ayudas']) . ' de ayudas.';
+    if ($pesoAyudas !== null) {
+        $dinero .= ' Las ayudas son el ' . $pctTxt($pesoAyudas) . ' de los ingresos.';
+    }
+    if ($cobertura !== null) {
+        $sinAyudas = $m['ventas'] - $m['gastos'];
+        $dinero .= ' La venta cubre el ' . $pctTxt($cobertura) . ' del gasto.';
+        if ($sinAyudas >= 0) {
+            $dinero .= ' Sin las ayudas, la aceituna aún dejaría ' . $euro($sinAyudas) . '.';
+        } else {
+            $dinero .= ' Sin las ayudas, el año quedaría en ' . $euro($sinAyudas) . '.';
+        }
+    }
+    if ($margen !== null && $mediaMargen !== null) {
+        $dinero .= ' El margen es del ' . $pctTxt($margen) . ', frente al ' . $pctTxt($mediaMargen) . ' de media en las otras campañas cerradas.';
+    }
+    $bloques[] = ['titulo' => 'De dónde sale el dinero', 'texto' => $dinero];
+
+    $puente = [];
+    if ($anterior !== null) {
+        $deltaVenta = $m['ventas'] - $anterior['ventas'];
+        $deltaAyuda = $m['ayudas'] - $anterior['ayudas'];
+        $deltaGasto = $m['gastos'] - $anterior['gastos'];
+        $deltaBenef = $m['beneficio'] - $anterior['beneficio'];
+        $detalleVenta = 'Cambia lo cobrado por la aceituna.';
+        if ($m['precio'] !== null && $anterior['precio'] !== null) {
+            $efectoPrecio = ($m['precio'] - $anterior['precio']) * $m['kgLiq'];
+            $efectoKilos = ($m['kgLiq'] - $anterior['kgLiq']) * $anterior['precio'];
+            $detalleVenta = 'El precio ' . ($efectoPrecio >= 0 ? 'aporta ' : 'resta ') . $euro(abs($efectoPrecio))
+                . ' y los kilos vendidos ' . ($efectoKilos >= 0 ? 'aportan ' : 'restan ') . $euro(abs($efectoKilos)) . '.';
+        } elseif ($m['abierta'] && $m['kgLiq'] <= 0) {
+            $detalleVenta = 'Este año todavía no hay kilos vendidos con los que comparar el precio.';
+        }
+        $puente[] = ['concepto' => 'Venta de aceituna', 'efecto' => $firmado($deltaVenta), 'detalle' => $detalleVenta];
+        $puente[] = ['concepto' => 'Ayudas', 'efecto' => $firmado($deltaAyuda), 'detalle' => $deltaAyuda >= 0 ? 'Entran más ayudas que en ' . $anterior['anio'] . '.' : 'Entran menos ayudas que en ' . $anterior['anio'] . '.'];
+        $puente[] = [
+            'concepto' => 'Gastos',
+            'efecto' => $firmado(-$deltaGasto),
+            'detalle' => 'El gasto ' . ($deltaGasto >= 0 ? 'sube ' : 'baja ') . $euro(abs($deltaGasto)) . ', y eso ' . ($deltaGasto >= 0 ? 'resta' : 'suma') . ' beneficio.',
+        ];
+        $puente[] = ['concepto' => 'Beneficio', 'efecto' => $firmado($deltaBenef), 'detalle' => 'Suma de los tres efectos. Debe coincidir con la diferencia entre los dos años.'];
+
+        $mayor = null;
+        foreach ([['la venta', $deltaVenta], ['las ayudas', $deltaAyuda], ['el gasto', -$deltaGasto]] as $pieza) {
+            if ($mayor === null || abs($pieza[1]) > abs($mayor[1])) {
+                $mayor = $pieza;
+            }
+        }
+        $movio = ($m['abierta'] ? 'En las cuentas, sin la aceituna que falta por vender, el beneficio ' : 'Frente a ' . $anterior['anio'] . ', el beneficio ')
+            . ($deltaBenef >= 0 ? 'sube ' : 'baja ') . $euro(abs($deltaBenef))
+            . ($m['abierta'] ? ' respecto a ' . $anterior['anio'] . '.' : '.');
+        if ($mayor !== null && abs($mayor[1]) >= 1) {
+            $verboMueve = str_starts_with((string) $mayor[0], 'las ') ? 'son' : 'es';
+            $movio .= ' Lo que más lo mueve ' . $verboMueve . ' ' . $mayor[0] . ' (' . $firmado($mayor[1]) . ').';
+        }
+        if ($m['precio'] !== null && $anterior['precio'] !== null) {
+            $movio .= ' ' . $detalleVenta;
+        } elseif ($m['kgLiq'] <= 0) {
+            $movio .= ' La venta cae en las cuentas porque este año todavía no se ha cobrado aceituna.';
+        }
+        $bloques[] = ['titulo' => 'Qué movió el beneficio', 'texto' => $movio];
+    }
+
+    $cosecha = 'Se cosecharon ' . formatearKg($m['kg']) . '.';
+    if ($media['kg'] !== null && $m['kg'] > 0) {
+        $cosecha .= ' La media de las otras campañas cerradas es ' . formatearKg($media['kg']) . ' (' . $frente($m['kg'], $media['kg']) . ').';
+    }
+    if ($anterior !== null) {
+        $cosecha .= ' En ' . $anterior['anio'] . ' fueron ' . formatearKg($anterior['kg']) . '.';
+    }
+    if ($litros100 !== null) {
+        $cosecha .= ' De cada 100 kg salieron ' . number_format($litros100, 1, ',', '.') . ' litros de aceite';
+        if ($mediaLitros100 !== null) {
+            $cosecha .= ' (media ' . number_format($mediaLitros100, 1, ',', '.') . ' L)';
+        }
+        $cosecha .= '.';
+    }
+    if ($kgPorOliva !== null) {
+        $cosecha .= ' Toca a ' . number_format($kgPorOliva, 1, ',', '.') . ' kg por oliva';
+        if ($mediaKgOliva !== null) {
+            $cosecha .= ' (media ' . number_format($mediaKgOliva, 1, ',', '.') . ')';
+        }
+        $cosecha .= '.';
+    }
+    if ($m['kg'] > 0) {
+        $cosecha .= ' Se ha vendido el ' . $pctTxt($m['kgLiq'] / $m['kg'] * 100) . ' de la cosecha.';
+    }
+    if ($m['abierta'] && $m['kgPend'] > 0 && $media['precio'] !== null) {
+        $valorMedia = $m['kgPend'] * $media['precio'];
+        $cosecha .= ' Lo pendiente, al precio medio de las campañas cerradas (' . $euro($media['precio']) . '/kg), valdría ' . $euro($valorMedia) . ' y el año quedaría cerca de ' . $euro($m['beneficio'] + $valorMedia) . '.';
+        $ultimo = null;
+        foreach ($otrosCerrados as $cerrado) {
+            if ($cerrado['precio'] === null) {
+                continue;
+            }
+            if ($ultimo === null || $cerrado['anio'] > $ultimo['anio']) {
+                $ultimo = $cerrado;
+            }
+        }
+        if ($ultimo !== null) {
+            $valorUltimo = $m['kgPend'] * $ultimo['precio'];
+            $cosecha .= ' Al precio de ' . $ultimo['anio'] . ' (' . $euro($ultimo['precio']) . '/kg) valdría ' . $euro($valorUltimo) . ' y el año quedaría cerca de ' . $euro($m['beneficio'] + $valorUltimo) . '.';
+        }
+        if ($media['beneficio'] !== null) {
+            $falta = $media['beneficio'] - $m['ayudas'] + $m['gastos'] - $m['ventas'];
+            $precioMeta = $falta / $m['kgPend'];
+            if ($precioMeta <= 0) {
+                $cosecha .= ' Aunque no se vendiera nada más, el beneficio contable ya está por encima de la media.';
+            } else {
+                $cosecha .= ' Para igualar el beneficio medio (' . $euro($media['beneficio']) . '), lo que queda tendría que cobrarse a ' . $euro($precioMeta) . '/kg.';
+            }
+        }
+    }
+    if ($m['kg'] > 0) {
+        $bloques[] = ['titulo' => 'La cosecha', 'texto' => $cosecha];
+    }
+
+    $nombresCat = array_keys($m['categorias']);
+    if ($anterior !== null) {
+        $nombresCat = array_values(array_unique(array_merge($nombresCat, array_keys($anterior['categorias']))));
+    }
+    foreach ($otrosCerrados as $cerrado) {
+        $nombresCat = array_values(array_unique(array_merge($nombresCat, array_keys($cerrado['categorias']))));
+    }
+    $partidas = [];
+    $sumaPartidas = array_sum($m['categorias']);
+    foreach ($nombresCat as $nombre) {
+        $importe = (float) ($m['categorias'][$nombre] ?? 0);
+        $antImporte = $anterior !== null ? (float) ($anterior['categorias'][$nombre] ?? 0) : 0.0;
+        if ($importe <= 0 && $antImporte <= 0) {
+            continue;
+        }
+        $sumaOtros = 0.0;
+        foreach ($otrosCerrados as $cerrado) {
+            $sumaOtros += (float) ($cerrado['categorias'][$nombre] ?? 0);
+        }
+        $mediaCat = $otrosCerrados !== [] ? $sumaOtros / count($otrosCerrados) : null;
+        $antCat = $anterior !== null ? (float) ($anterior['categorias'][$nombre] ?? 0) : null;
+        $partidas[] = [
+            'nombre' => (string) $nombre,
+            'importe' => $euro($importe),
+            'importeNum' => $importe,
+            'parte' => $sumaPartidas > 0 ? $pctTxt($importe / $sumaPartidas * 100) : '—',
+            'anterior' => $antCat === null ? '—' : $euro($antCat),
+            'delta' => $antCat === null ? '—' : $firmado($importe - $antCat),
+            'media' => $mediaCat === null ? '—' : $euro($mediaCat),
+        ];
+    }
+    usort($partidas, static fn (array $a, array $b): int => $b['importeNum'] <=> $a['importeNum']);
+
+    $gastoTxt = 'Los gastos suman ' . $euro($m['gastos']) . '.';
+    if ($gastoKg !== null) {
+        $gastoTxt .= ' Sale a ' . $euro($gastoKg) . ' por kilo cosechado';
+        if ($mediaGastoKg !== null) {
+            $gastoTxt .= ' (media ' . $euro($mediaGastoKg) . ')';
+        }
+        $gastoTxt .= '.';
+    }
+    if ($partidas !== [] && $partidas[0]['importeNum'] > 0 && $sumaPartidas > 0) {
+        $gastoTxt .= ' La partida mayor es ' . $partidas[0]['nombre'] . ', ' . $partidas[0]['importe'] . ' (' . $partidas[0]['parte'] . ').';
+    }
+    if ($anterior !== null && $partidas !== []) {
+        $subeMas = null;
+        $bajaMas = null;
+        foreach ($partidas as $partida) {
+            if ($partida['delta'] === '—') {
+                continue;
+            }
+            $ant = (float) ($anterior['categorias'][$partida['nombre']] ?? 0);
+            $delta = $partida['importeNum'] - $ant;
+            if ($subeMas === null || $delta > $subeMas['delta']) {
+                $subeMas = ['nombre' => $partida['nombre'], 'delta' => $delta];
+            }
+            if ($bajaMas === null || $delta < $bajaMas['delta']) {
+                $bajaMas = ['nombre' => $partida['nombre'], 'delta' => $delta];
+            }
+        }
+        if ($subeMas !== null && $subeMas['delta'] >= 50) {
+            $gastoTxt .= ' Lo que más sube respecto a ' . $anterior['anio'] . ' es ' . $subeMas['nombre'] . ' (' . $firmado($subeMas['delta']) . ').';
+        }
+        if ($bajaMas !== null && $bajaMas['delta'] <= -50 && ($subeMas === null || $bajaMas['nombre'] !== $subeMas['nombre'])) {
+            $gastoTxt .= ' Lo que más baja es ' . $bajaMas['nombre'] . ' (' . $firmado($bajaMas['delta']) . ').';
+        }
+    }
+    if ($m['gastos'] > 0) {
+        $bloques[] = ['titulo' => 'El gasto', 'texto' => $gastoTxt];
+    }
+
+    $fincas = [];
+    $desglose = $m['desglose'];
+    $beneficioTotal = 0.0;
+    foreach ($desglose as $parte) {
+        $beneficioTotal += (float) $parte['beneficio'];
+    }
+    foreach ($desglose as $parte) {
+        $kgF = (float) ($parte['kilosCosecha'] ?? 0);
+        $olivasF = (int) ($fichas[(string) $parte['id']]['olivas'] ?? 0);
+        $gastosF = (float) ($parte['gastos'] ?? 0);
+        $benefF = (float) $parte['beneficio'];
+        $pendF = (float) ($parte['kilosPendientes'] ?? max(0, $kgF - (float) ($parte['kilosLiquidados'] ?? 0)));
+        $parteBenef = abs($beneficioTotal) >= 1 ? $benefF / $beneficioTotal * 100 : null;
+        $fincas[] = [
+            'nombre' => (string) $parte['nombre'],
+            'beneficio' => $euro($benefF),
+            'beneficioNum' => $benefF,
+            'ventas' => $euro((float) ($parte['ingresosVentas'] ?? 0)),
+            'ayudas' => $euro((float) ($parte['subvenciones'] ?? 0)),
+            'gastos' => $euro($gastosF),
+            'kilos' => formatearKg($kgF),
+            'pendientes' => formatearKg($pendF),
+            'beneficioKg' => $kgF > 0 ? $euro($benefF / $kgF) : '—',
+            'gastoKg' => $kgF > 0 ? $euro($gastosF / $kgF) : '—',
+            'kgPorOliva' => $olivasF > 0 && $kgF > 0 ? number_format($kgF / $olivasF, 1, ',', '.') : '—',
+            'parte' => $parteBenef === null ? '—' : $pctTxt($parteBenef),
+            'tono' => $benefF < 0 ? 'mal' : '',
+        ];
+    }
+    usort($fincas, static fn (array $a, array $b): int => $b['beneficioNum'] <=> $a['beneficioNum']);
+    $fincasTexto = '';
+    if (count($fincas) > 1) {
+        $mejor = $fincas[0];
+        $peor = $fincas[count($fincas) - 1];
+        $mismoSigno = true;
+        $signoFinca = null;
+        foreach ($fincas as $finca) {
+            if (abs($finca['beneficioNum']) < 1) {
+                continue;
+            }
+            $signo = $finca['beneficioNum'] > 0 ? 1 : -1;
+            if ($signoFinca === null) {
+                $signoFinca = $signo;
+            } elseif ($signoFinca !== $signo) {
+                $mismoSigno = false;
+            }
+        }
+        if ($mismoSigno && $signoFinca === 1 && $mejor['parte'] !== '—') {
+            $fincasTexto = $mejor['nombre'] . ' aporta ' . $mejor['parte'] . ' del beneficio (' . $mejor['beneficio'] . ', ' . $mejor['beneficioKg'] . ' por kg cosechado).';
+        } else {
+            $fincasTexto = $mejor['nombre'] . ' queda en ' . $mejor['beneficio'] . ' (' . $mejor['beneficioKg'] . ' por kg cosechado).';
+        }
+        $fincasTexto .= ' ' . $peor['nombre'] . ' queda en ' . $peor['beneficio'] . ' (' . $peor['beneficioKg'] . ' por kg).';
+        $eurosPorKg = static function (string $texto): ?float {
+            $limpio = str_replace(['€', ' ', '.'], '', $texto);
+            $limpio = str_replace(',', '.', $limpio);
+            $limpio = str_replace('−', '-', $limpio);
+
+            return is_numeric($limpio) ? (float) $limpio : null;
+        };
+        $kgMejor = $eurosPorKg(str_replace(' ', '', $mejor['kgPorOliva']));
+        $kgPeor = $eurosPorKg(str_replace(' ', '', $peor['kgPorOliva']));
+        $euroMejor = $eurosPorKg($mejor['beneficioKg']);
+        $euroPeor = $eurosPorKg($peor['beneficioKg']);
+        $rendimientoParejo = $kgMejor !== null && $kgPeor !== null && abs($kgMejor) > 0 && abs($kgMejor - $kgPeor) / abs($kgMejor) < 0.08;
+        $margenParejo = $euroMejor !== null && $euroPeor !== null && abs($euroMejor) > 0.05 && abs($euroMejor - $euroPeor) / abs($euroMejor) < 0.08;
+        if ($rendimientoParejo && $margenParejo) {
+            $fincasTexto .= ' Por kilo y por oliva quedan parejas: la diferencia de dinero es el tamaño de cada finca.';
+        } elseif ($kgMejor !== null && $kgPeor !== null && abs($kgMejor - $kgPeor) / max(abs($kgMejor), 0.01) >= 0.08) {
+            $fincasTexto .= ' En kilos por oliva, ' . $mejor['nombre'] . ' da ' . $mejor['kgPorOliva'] . ' y ' . $peor['nombre'] . ' da ' . $peor['kgPorOliva'] . '.';
+        }
+        $bloques[] = ['titulo' => 'Las fincas', 'texto' => $fincasTexto];
+    }
+
+    $puesto = '';
+    $ranking = $otrosCerrados;
+    if (!$m['abierta']) {
+        $ranking[] = $m;
+    }
+    usort($ranking, static fn (array $a, array $b): int => $b['beneficio'] <=> $a['beneficio']);
+    if (!$m['abierta'] && count($ranking) > 1) {
+        $lugar = 1;
+        foreach ($ranking as $i => $camp) {
+            if ((int) $camp['anio'] === (int) $m['anio']) {
+                $lugar = $i + 1;
+                break;
+            }
+        }
+        $mejorAnio = $ranking[0];
+        $peorAnio = $ranking[count($ranking) - 1];
+        $puesto = 'Entre las ' . count($ranking) . ' campañas cerradas, este beneficio es el ' . $lugar . '.º.';
+        if ((int) $mejorAnio['anio'] !== (int) $m['anio']) {
+            $puesto .= ' El mejor es ' . $mejorAnio['anio'] . ' (' . $euro($mejorAnio['beneficio']) . '), a ' . $euro($mejorAnio['beneficio'] - $m['beneficio']) . '.';
+        } else {
+            $puesto .= ' Es el mejor de la serie.';
+        }
+        if ((int) $peorAnio['anio'] !== (int) $m['anio']) {
+            $puesto .= ' El más flojo es ' . $peorAnio['anio'] . ' (' . $euro($peorAnio['beneficio']) . ').';
+        } else {
+            $puesto .= ' Es el más flojo de la serie.';
+        }
+    } elseif ($m['abierta']) {
+        $puesto = 'No entra en el ranking: la campaña no está cerrada y el beneficio contable no es el resultado del año.';
+    }
+
+    return [
+        'ratios' => $ratios,
+        'puente' => $puente,
+        'puesto' => $puesto,
+        'bloques' => $bloques,
+        'partidas' => $partidas,
+        'fincas' => $fincas,
+    ];
+}
+
+/**
+ * Lectura de todas las campañas juntas.
+ *
+ * @param array<int, array<string, mixed>> $metricas
+ * @return array{texto: string, cifras: list<array{etiqueta: string, valor: string, nota: string}>}
+ */
+function panoramaDeNegocio(array $metricas): array
+{
+    $cerrados = array_values(array_filter(
+        $metricas,
+        static fn (array $m): bool => !$m['abierta'] && ($m['ingresos'] > 0 || $m['gastos'] > 0 || $m['kg'] > 0),
+    ));
+    if ($cerrados === []) {
+        return ['texto' => '', 'cifras' => []];
+    }
+    usort($cerrados, static fn (array $a, array $b): int => $a['anio'] <=> $b['anio']);
+    $mejor = $cerrados[0];
+    $peor = $cerrados[0];
+    $sumaBenef = 0.0;
+    $sumaIngresos = 0.0;
+    $sumaAyudas = 0.0;
+    $sumaVentas = 0.0;
+    $precios = [];
+    foreach ($cerrados as $camp) {
+        $sumaBenef += $camp['beneficio'];
+        $sumaIngresos += $camp['ingresos'];
+        $sumaAyudas += $camp['ayudas'];
+        $sumaVentas += $camp['ventas'];
+        if ($camp['beneficio'] > $mejor['beneficio']) {
+            $mejor = $camp;
+        }
+        if ($camp['beneficio'] < $peor['beneficio']) {
+            $peor = $camp;
+        }
+        if ($camp['precio'] !== null) {
+            $precios[] = $camp['precio'];
+        }
+    }
+    $n = count($cerrados);
+    $mediaBenef = $sumaBenef / $n;
+    $peso = $sumaIngresos > 0 ? $sumaAyudas / $sumaIngresos * 100 : null;
+    $texto = 'En las ' . $n . ' campañas cerradas el beneficio medio es ' . formatearEuro($mediaBenef) . '.';
+    $texto .= ' El mejor año es ' . $mejor['anio'] . ' (' . formatearEuro($mejor['beneficio']) . ') y el más flojo ' . $peor['anio'] . ' (' . formatearEuro($peor['beneficio']) . ').';
+    if ($peso !== null) {
+        $texto .= ' Las ayudas son el ' . number_format($peso, 0, ',', '.') . ' % de todo lo que ha entrado; la aceituna, el resto.';
+    }
+    if ($n >= 4) {
+        $mitad = intdiv($n, 2);
+        $antiguos = array_slice($cerrados, 0, $mitad);
+        $recientes = array_slice($cerrados, -$mitad);
+        $mediaAntigua = array_sum(array_column($antiguos, 'beneficio')) / count($antiguos);
+        $mediaReciente = array_sum(array_column($recientes, 'beneficio')) / count($recientes);
+        $texto .= ' Las ' . count($recientes) . ' últimas campañas cerradas dejan de media ' . formatearEuro($mediaReciente)
+            . ', frente a ' . formatearEuro($mediaAntigua) . ' de las ' . count($antiguos) . ' primeras.';
+        if ($mediaReciente > $mediaAntigua * 1.08) {
+            $texto .= ' El negocio, en los años ya cobrados, va a mejor.';
+        } elseif ($mediaReciente < $mediaAntigua * 0.92) {
+            $texto .= ' El negocio, en los años ya cobrados, va a peor.';
+        } else {
+            $texto .= ' El nivel de los años ya cobrados se mantiene.';
+        }
+    }
+    $abiertas = array_values(array_filter($metricas, static fn (array $m): bool => $m['abierta']));
+    if ($abiertas !== []) {
+        $nombres = array_map(static fn (array $m): string => (string) $m['anio'], $abiertas);
+        rsort($nombres);
+        $texto .= ' ' . (count($nombres) === 1 ? 'Queda abierta la campaña ' : 'Quedan abiertas las campañas ') . implode(' y ', $nombres) . ': su beneficio contable no se puede leer como el resultado del año.';
+    }
+    $precioMedio = $precios !== [] ? array_sum($precios) / count($precios) : null;
+
+    return [
+        'texto' => $texto,
+        'cifras' => [
+            ['etiqueta' => 'Beneficio medio', 'valor' => formatearEuro($mediaBenef), 'nota' => 'Solo campañas cerradas'],
+            ['etiqueta' => 'Mejor año', 'valor' => (string) $mejor['anio'], 'nota' => formatearEuro($mejor['beneficio'])],
+            ['etiqueta' => 'Año más flojo', 'valor' => (string) $peor['anio'], 'nota' => formatearEuro($peor['beneficio'])],
+            ['etiqueta' => 'Peso de las ayudas', 'valor' => $peso === null ? '—' : number_format($peso, 0, ',', '.') . ' %', 'nota' => 'De todos los ingresos cerrados'],
+            ['etiqueta' => 'Precio medio', 'valor' => $precioMedio === null ? '—' : formatearEuro($precioMedio) . '/kg', 'nota' => 'Media de los años ya vendidos'],
+        ],
+    ];
+}
+
+/**
+ * Cómo va el negocio, campaña a campaña.
+ * Cada año se contrasta con el anterior y con la media de las otras campañas ya vendidas.
+ *
+ * @return array{
+ *     anios: list<array<string, mixed>>,
+ *     serie: array{etiquetas: list<string>, beneficio: list<float>, gastos: list<float>, ventas: list<float>}
+ * }
+ */
+function informeDeNegocio(string $usuarioId, ?string $soloOlivarId = null): array
+{
+    $resumen = resumenPorAnioTodosOlivares($usuarioId, false, $soloOlivarId);
+    $panel = datosPanel($usuarioId, false, $soloOlivarId);
+    $metricas = [];
+
+    foreach ($resumen['porAnio'] as $fila) {
+        $anio = (int) $fila['anio'];
+        $ventas = (float) $fila['ingresosVentas'];
+        $ayudas = (float) $fila['subvenciones'];
+        $gastos = (float) $fila['gastos'];
+        $beneficio = (float) $fila['beneficio'];
+        $kg = (float) $fila['kilosCosecha'];
+        $kgLiq = (float) $fila['kilosLiquidados'];
+        $ratioVenta = $kg > 0 ? $kgLiq / $kg : null;
+        $metricas[$anio] = [
+            'anio' => $anio,
+            'ventas' => $ventas,
+            'ayudas' => $ayudas,
+            'gastos' => $gastos,
+            'beneficio' => $beneficio,
+            'ingresos' => $ventas + $ayudas,
+            'kg' => $kg,
+            'kgLiq' => $kgLiq,
+            'kgPend' => (float) $fila['kilosPendientes'],
+            'litros' => $fila['litrosAceite'] ?? null,
+            'rendimiento' => $fila['rendimientoLitrosKg'] ?? null,
+            'precio' => $kgLiq > 0 ? $ventas / $kgLiq : null,
+            'abierta' => $kg > 0 && ($ratioVenta === null || $ratioVenta < 0.5),
+            'desglose' => $fila['desglose'] ?? [],
+            'categorias' => $panel['gastosCategoriaPorAnio'][$anio] ?? [],
+        ];
+    }
+
+    $fichas = [];
+    foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        $idFicha = (string) $olivar['id'];
+        if ($soloOlivarId !== null && $idFicha !== $soloOlivarId) {
+            continue;
+        }
+        $fichas[$idFicha] = [
+            'olivas' => ($olivar['num_olivas'] ?? null) !== null && $olivar['num_olivas'] !== '' ? (int) $olivar['num_olivas'] : null,
+            'm2' => ($olivar['superficie_m2'] ?? null) !== null && $olivar['superficie_m2'] !== '' ? (float) $olivar['superficie_m2'] : null,
+        ];
+    }
+
+    $orden = array_keys($metricas);
+    sort($orden, SORT_NUMERIC);
+    $cerrados = array_values(array_filter(
+        $metricas,
+        static fn (array $m): bool => !$m['abierta'] && ($m['ingresos'] > 0 || $m['gastos'] > 0 || $m['kg'] > 0),
+    ));
+
+    $mediaDe = static function (array $lista, string $clave): ?float {
+        $valores = [];
+        foreach ($lista as $m) {
+            if (($m[$clave] ?? null) === null) {
+                continue;
+            }
+            $valores[] = (float) $m[$clave];
+        }
+        if ($valores === []) {
+            return null;
+        }
+
+        return array_sum($valores) / count($valores);
+    };
+
+    $notaPct = static function (float $valor, ?float $base): string {
+        if ($base === null) {
+            return 'Sin otras campañas para contrastar';
+        }
+        if (abs($base) < 0.0001) {
+            return 'Sin media con la que contrastar';
+        }
+        $pct = ($valor - $base) / abs($base) * 100;
+        if (abs($pct) < 1) {
+            return 'en la media';
+        }
+        $signo = $pct > 0 ? '+' : '';
+
+        return $signo . number_format($pct, 0, ',', '.') . ' % frente a la media';
+    };
+
+    $euro = static fn (float $n): string => formatearEuro($n);
+    $kgTxt = static fn (float $n): string => formatearKg($n);
+    $precioTxt = static fn (?float $n): string => $n === null ? '—' : formatearEuro($n) . '/kg';
+    $rendTxt = static fn (?float $n): string => $n === null ? '—' : number_format($n, 2, ',', '.') . ' L/kg';
+
+    $aniosInforme = [];
+    foreach ($orden as $i => $anio) {
+        $m = $metricas[$anio];
+        $anterior = $i > 0 ? $metricas[$orden[$i - 1]] : null;
+        $otros = $m['abierta']
+            ? $cerrados
+            : array_values(array_filter($cerrados, static fn (array $c): bool => $c['anio'] !== $anio));
+        $media = [
+            'beneficio' => $mediaDe($otros, 'beneficio'),
+            'ventas' => $mediaDe($otros, 'ventas'),
+            'ayudas' => $mediaDe($otros, 'ayudas'),
+            'gastos' => $mediaDe($otros, 'gastos'),
+            'kg' => $mediaDe($otros, 'kg'),
+            'precio' => $mediaDe(array_values(array_filter($otros, static fn (array $c): bool => $c['precio'] !== null)), 'precio'),
+            'rendimiento' => $mediaDe(array_values(array_filter($otros, static fn (array $c): bool => $c['rendimiento'] !== null)), 'rendimiento'),
+            'ingresos' => $mediaDe($otros, 'ingresos'),
+        ];
+
+        $tono = 'regular';
+        if ($m['abierta']) {
+            $tono = 'abierta';
+        } elseif (count($otros) < 1) {
+            $tono = $m['beneficio'] < 0 ? 'mal' : 'regular';
+        } else {
+            $mediaB = $media['beneficio'];
+            $ratio = ($mediaB !== null && abs($mediaB) >= 1) ? $m['beneficio'] / abs($mediaB) : null;
+            if ($m['beneficio'] < 0 && ($mediaB === null || $mediaB >= 0)) {
+                $tono = 'mal';
+            } elseif ($ratio !== null && $mediaB > 0 && $ratio >= 1.15) {
+                $tono = 'bien';
+            } elseif ($ratio !== null && $mediaB > 0 && $ratio <= 0.70) {
+                $tono = 'mal';
+            }
+        }
+
+        $etiqueta = match ($tono) {
+            'bien' => 'Año bueno',
+            'mal' => 'Año flojo',
+            'abierta' => 'Sin cerrar',
+            default => 'Año regular',
+        };
+
+        $claves = [];
+        $parrafos = [];
+
+        if ($tono === 'abierta') {
+            $titular = 'Sigue abierta: quedan ' . $kgTxt($m['kgPend']) . ' sin vender.';
+            $parrafos[] = 'Todavía no se puede decir si el año va bien o mal. De ' . $kgTxt($m['kg'])
+                . ' cosechados se han liquidado ' . $kgTxt($m['kgLiq']) . '. La ganancia que sale en las cuentas, '
+                . $euro($m['beneficio']) . ', solo recoge lo gastado y lo cobrado. La aceituna que queda no está dentro de esa cifra.';
+            if ($media['precio'] !== null && $m['kgPend'] > 0) {
+                $estimado = $m['kgPend'] * $media['precio'];
+                $resultado = $m['beneficio'] + $estimado;
+                $parrafos[] = 'Si esa aceituna se cobrara al precio medio de las campañas ya vendidas ('
+                    . $precioTxt($media['precio']) . '), los ' . $kgTxt($m['kgPend'])
+                    . ' pendientes valdrían unos ' . $euro($estimado)
+                    . '. Sumado a lo ya contabilizado, el año quedaría cerca de ' . $euro($resultado)
+                    . '. Es una estimación para ver el tamaño de lo que falta por cobrar, no un ingreso.';
+                $claves[] = 'Quedan ' . $kgTxt($m['kgPend']) . ' sin vender. Al precio medio histórico valdrían unos ' . $euro($estimado) . '.';
+            } else {
+                $claves[] = 'Quedan ' . $kgTxt($m['kgPend']) . ' sin liquidar, así que la ganancia de ' . $euro($m['beneficio']) . ' no es el resultado del año.';
+            }
+        } elseif (count($otros) < 1) {
+            $titular = 'La ganancia es ' . $euro($m['beneficio']) . '. Es la única campaña cerrada, así que no hay otras con las que compararla.';
+            $parrafos[] = $titular;
+        } else {
+            $frenteMedia = $notaPct($m['beneficio'], $media['beneficio']);
+            if ($tono === 'bien') {
+                $titular = 'Buen año: la ganancia es ' . $euro($m['beneficio']) . ', por encima de lo habitual (' . $frenteMedia . ').';
+            } elseif ($tono === 'mal' && $m['beneficio'] > 0) {
+                $titular = 'Año flojo: entran ' . $euro($m['beneficio']) . ', pero se queda lejos de la media (' . $frenteMedia . ').';
+            } elseif ($tono === 'mal') {
+                $titular = 'Año malo: la campaña cierra en ' . $euro($m['beneficio']) . ' (' . $frenteMedia . ').';
+            } else {
+                $titular = 'Año regular: ' . $euro($m['beneficio']) . ' de ganancia, en la línea del resto (' . $frenteMedia . ').';
+            }
+            if ($tono === 'regular' && $ratio !== null && $mediaB > 0) {
+                if ($ratio <= 0.92) {
+                    $titular = 'Año regular, por debajo de la media: ' . $euro($m['beneficio']) . ' (' . $frenteMedia . '). No llega a un mal año.';
+                } elseif ($ratio >= 1.08) {
+                    $titular = 'Año regular, algo por encima de la media: ' . $euro($m['beneficio']) . ' (' . $frenteMedia . ').';
+                }
+            }
+            if ($anterior !== null) {
+                $delta = $m['beneficio'] - $anterior['beneficio'];
+                $verbo = $delta >= 0 ? 'sube' : 'baja';
+                $frase = 'Respecto a ' . $anterior['anio'] . ', la ganancia ' . $verbo . ' ' . $euro(abs($delta)) . '.';
+                if (!$anterior['abierta'] && abs($anterior['beneficio']) >= 1) {
+                    $pctAnt = $delta / abs($anterior['beneficio']) * 100;
+                    $frase = 'Respecto a ' . $anterior['anio'] . ' (' . $euro($anterior['beneficio']) . '), la ganancia '
+                        . $verbo . ' ' . $euro(abs($delta)) . ' (' . ($pctAnt > 0 ? '+' : '') . number_format($pctAnt, 0, ',', '.') . ' %).';
+                }
+                $parrafos[] = $frase;
+                $claves[] = $frase;
+            }
+            if ($media['beneficio'] !== null) {
+                $claves[] = 'La media de ganancia del resto de campañas cerradas es ' . $euro($media['beneficio']) . ' (' . $frenteMedia . ').';
+            }
+        }
+
+        $cosecha = 'Se cosecharon ' . $kgTxt($m['kg']) . '.';
+        if ($media['kg'] !== null && $m['kg'] > 0) {
+            $cosecha = 'Se cosecharon ' . $kgTxt($m['kg']) . ' (' . $notaPct($m['kg'], $media['kg']) . ', media ' . $kgTxt($media['kg']) . ').';
+        }
+        $precioFrase = '';
+        if ($m['precio'] !== null) {
+            $precioFrase = ' El kilo liquidado se cobró a ' . $precioTxt($m['precio']) . '.';
+            if ($media['precio'] !== null) {
+                $precioFrase = ' El kilo liquidado se cobró a ' . $precioTxt($m['precio'])
+                    . ' (' . $notaPct($m['precio'], $media['precio']) . ', media ' . $precioTxt($media['precio']) . ').';
+                $claves[] = 'Precio de la aceituna: ' . $precioTxt($m['precio']) . ', ' . $notaPct($m['precio'], $media['precio']) . '.';
+            }
+        } elseif ($tono !== 'abierta') {
+            $precioFrase = ' No hay kilos liquidados con los que calcular el precio.';
+        }
+        $rendFrase = '';
+        if ($m['rendimiento'] !== null) {
+            $rendFrase = ' El rendimiento fue de ' . $rendTxt($m['rendimiento']) . '.';
+            if ($media['rendimiento'] !== null) {
+                $rendFrase = ' El rendimiento fue de ' . $rendTxt($m['rendimiento'])
+                    . ' (' . $notaPct((float) $m['rendimiento'], $media['rendimiento']) . ', media ' . $rendTxt($media['rendimiento']) . ').';
+            }
+        }
+        if ($m['kg'] > 0 || $m['precio'] !== null) {
+            $parrafos[] = trim($cosecha . $precioFrase . $rendFrase);
+        }
+
+        $gastoFrase = 'Los gastos suman ' . $euro($m['gastos']) . '.';
+        if ($media['gastos'] !== null) {
+            $gastoFrase = 'Los gastos suman ' . $euro($m['gastos']) . ' (' . $notaPct($m['gastos'], $media['gastos']) . ', media ' . $euro($media['gastos']) . ').';
+            if (abs($media['gastos']) >= 1 && abs(($m['gastos'] - $media['gastos']) / abs($media['gastos'])) >= 0.12) {
+                $claves[] = 'Gasto del año: ' . $euro($m['gastos']) . ', ' . $notaPct($m['gastos'], $media['gastos']) . '.';
+            }
+        }
+        $partidas = [];
+        $sumaPartidas = array_sum($m['categorias']);
+        $parteMayor = 0.0;
+        foreach ($m['categorias'] as $nombreCat => $importeCat) {
+            if (count($partidas) >= 4) {
+                break;
+            }
+            $parte = $sumaPartidas > 0 ? (float) $importeCat / $sumaPartidas * 100 : 0.0;
+            if ($partidas === []) {
+                $parteMayor = $parte;
+            }
+            $partidas[] = [
+                'nombre' => (string) $nombreCat,
+                'importe' => $euro((float) $importeCat),
+                'parte' => number_format($parte, 0, ',', '.') . ' %',
+            ];
+        }
+        if ($partidas !== []) {
+            $gastoFrase .= ' La partida mayor es ' . $partidas[0]['nombre'] . ', ' . $partidas[0]['importe']
+                . ' (' . $partidas[0]['parte'] . ' del gasto).';
+            if ($parteMayor >= 25) {
+                $claves[] = $partidas[0]['nombre'] . ' se lleva ' . $partidas[0]['parte'] . ' del gasto (' . $partidas[0]['importe'] . ').';
+            }
+        }
+        if ($m['ayudas'] > 0 && $m['ayudas'] > $m['ventas']) {
+            $gastoFrase .= ' Las ayudas (' . $euro($m['ayudas']) . ') superan lo cobrado por la aceituna (' . $euro($m['ventas']) . ').';
+            $claves[] = 'Las ayudas (' . $euro($m['ayudas']) . ') pesan más que la venta de aceituna (' . $euro($m['ventas']) . ').';
+        } elseif ($m['ayudas'] > 0) {
+            $gastoFrase .= ' Las ayudas aportan ' . $euro($m['ayudas']) . '.';
+        }
+        if ($m['gastos'] > 0 && $m['ventas'] + 0.01 < $m['gastos'] && !($tono === 'abierta' && $m['ventas'] < 0.01)) {
+            $gastoFrase .= ' La venta sola no cubre los gastos: faltan ' . $euro($m['gastos'] - $m['ventas']) . ' que salen de las ayudas o quedan como pérdida.';
+            $claves[] = 'La venta (' . $euro($m['ventas']) . ') no cubre los gastos (' . $euro($m['gastos']) . ').';
+        }
+        $parrafos[] = $gastoFrase;
+
+        $olivaresInforme = [];
+        $desglose = $m['desglose'];
+        usort($desglose, static fn (array $a, array $b): int => ((float) $b['beneficio']) <=> ((float) $a['beneficio']));
+        $nFincas = count($desglose);
+        foreach ($desglose as $indice => $parte) {
+            $notaFinca = '';
+            $todasEnPerdida = $nFincas > 1 && (float) $desglose[0]['beneficio'] < 0;
+            if ($nFincas > 1 && $indice === 0) {
+                $notaFinca = $todasEnPerdida ? 'La que menos pierde' : 'La que más deja';
+            } elseif ($nFincas > 1 && $indice === $nFincas - 1 && $todasEnPerdida) {
+                $notaFinca = 'La que más pierde';
+            } elseif ($nFincas > 1 && (float) $parte['beneficio'] < 0) {
+                $notaFinca = 'Cierra en negativo';
+            } elseif ($nFincas > 1 && $indice === $nFincas - 1) {
+                $notaFinca = 'La más justa';
+            }
+            $olivaresInforme[] = [
+                'nombre' => (string) $parte['nombre'],
+                'beneficio' => $euro((float) $parte['beneficio']),
+                'ventas' => $euro((float) ($parte['ingresosVentas'] ?? 0)),
+                'gastos' => $euro((float) ($parte['gastos'] ?? 0)),
+                'kilos' => $kgTxt((float) ($parte['kilosCosecha'] ?? 0)),
+                'nota' => $notaFinca,
+                'tono' => (float) $parte['beneficio'] < 0 ? 'mal' : '',
+            ];
+        }
+        if ($nFincas > 1) {
+            $mejor = $desglose[0];
+            $peor = $desglose[$nFincas - 1];
+            $fraseFincas = $mejor['nombre'] . ' queda en ' . $euro((float) $mejor['beneficio'])
+                . ' y ' . $peor['nombre'] . ' queda en ' . $euro((float) $peor['beneficio']) . '.';
+            $parrafos[] = 'Entre fincas, ' . $fraseFincas;
+            if ((float) $peor['beneficio'] < 0 || (float) $mejor['beneficio'] - (float) $peor['beneficio'] > max(400, abs((float) $mejor['beneficio']) * 0.35)) {
+                $claves[] = 'Entre fincas: ' . $fraseFincas;
+            }
+        }
+
+        $celda = static function (string $concepto, string $este, string $anteriorTxt, string $mediaTxt): array {
+            return ['concepto' => $concepto, 'este' => $este, 'anterior' => $anteriorTxt, 'media' => $mediaTxt];
+        };
+        $antEuro = static function (?array $ant, string $clave) use ($euro): string {
+            return $ant === null ? '—' : $euro((float) $ant[$clave]);
+        };
+        $medEuro = static function (?float $valor) use ($euro): string {
+            return $valor === null ? '—' : $euro($valor);
+        };
+        $pctCelda = static function (?float $n): string {
+            return $n === null ? '—' : number_format($n, 0, ',', '.') . ' %';
+        };
+        $ratioDe = static function (array $c, string $tipo): ?float {
+            return match ($tipo) {
+                'margen' => $c['ingresos'] > 0 ? $c['beneficio'] / $c['ingresos'] * 100 : null,
+                'cobertura' => $c['gastos'] > 0 ? $c['ventas'] / $c['gastos'] * 100 : null,
+                'benefKg' => $c['kg'] > 0 ? $c['beneficio'] / $c['kg'] : null,
+                'gastoKg' => $c['kg'] > 0 ? $c['gastos'] / $c['kg'] : null,
+                default => null,
+            };
+        };
+        $kgOlivaDe = static function (array $c) use ($fichas): ?float {
+            $olivas = 0;
+            foreach ($c['desglose'] as $parte) {
+                $olivas += (int) ($fichas[(string) $parte['id']]['olivas'] ?? 0);
+            }
+
+            return $olivas > 0 && $c['kg'] > 0 ? $c['kg'] / $olivas : null;
+        };
+        $mediaRatio = static function (array $lista, string $tipo) use ($ratioDe): ?float {
+            $nums = [];
+            foreach ($lista as $c) {
+                $n = $ratioDe($c, $tipo);
+                if ($n !== null) {
+                    $nums[] = $n;
+                }
+            }
+
+            return $nums === [] ? null : array_sum($nums) / count($nums);
+        };
+        $mediaKgOliva = null;
+        $numsOliva = [];
+        foreach ($otros as $c) {
+            $n = $kgOlivaDe($c);
+            if ($n !== null) {
+                $numsOliva[] = $n;
+            }
+        }
+        if ($numsOliva !== []) {
+            $mediaKgOliva = array_sum($numsOliva) / count($numsOliva);
+        }
+        $kgOlivaTxt = static fn (?float $n): string => $n === null ? '—' : number_format($n, 1, ',', '.');
+
+        $filasCmp = [
+            $celda('Ganancia', $euro($m['beneficio']), $antEuro($anterior, 'beneficio'), $medEuro($media['beneficio'])),
+            $celda('Venta de aceituna', $euro($m['ventas']), $antEuro($anterior, 'ventas'), $medEuro($media['ventas'])),
+            $celda('Ayudas', $euro($m['ayudas']), $antEuro($anterior, 'ayudas'), $medEuro($media['ayudas'])),
+            $celda('Gastos', $euro($m['gastos']), $antEuro($anterior, 'gastos'), $medEuro($media['gastos'])),
+            $celda('Margen', $pctCelda($ratioDe($m, 'margen')), $anterior === null ? '—' : $pctCelda($ratioDe($anterior, 'margen')), $pctCelda($mediaRatio($otros, 'margen'))),
+            $celda('La venta cubre', $pctCelda($ratioDe($m, 'cobertura')), $anterior === null ? '—' : $pctCelda($ratioDe($anterior, 'cobertura')), $pctCelda($mediaRatio($otros, 'cobertura'))),
+            $celda('Beneficio por kg', $m['kg'] > 0 ? $euro($m['beneficio'] / $m['kg']) : '—', $anterior === null || $anterior['kg'] <= 0 ? '—' : $euro($anterior['beneficio'] / $anterior['kg']), ($mediaBenefKg = $mediaRatio($otros, 'benefKg')) === null ? '—' : $euro($mediaBenefKg)),
+            $celda('Gasto por kg', $m['kg'] > 0 ? $euro($m['gastos'] / $m['kg']) : '—', $anterior === null || $anterior['kg'] <= 0 ? '—' : $euro($anterior['gastos'] / $anterior['kg']), ($mediaGastoKg = $mediaRatio($otros, 'gastoKg')) === null ? '—' : $euro($mediaGastoKg)),
+            $celda(
+                'Cosecha',
+                $kgTxt($m['kg']),
+                $anterior === null ? '—' : $kgTxt((float) $anterior['kg']),
+                $media['kg'] === null ? '—' : $kgTxt($media['kg']),
+            ),
+            $celda('Kg por oliva', $kgOlivaTxt($kgOlivaDe($m)), $anterior === null ? '—' : $kgOlivaTxt($kgOlivaDe($anterior)), $kgOlivaTxt($mediaKgOliva)),
+            $celda('Precio', $precioTxt($m['precio']), $anterior === null ? '—' : $precioTxt($anterior['precio']), $precioTxt($media['precio'])),
+            $celda('Rendimiento', $rendTxt($m['rendimiento'] !== null ? (float) $m['rendimiento'] : null), $anterior === null ? '—' : $rendTxt($anterior['rendimiento'] !== null ? (float) $anterior['rendimiento'] : null), $rendTxt($media['rendimiento'])),
+        ];
+
+        $tonoCifra = static function (float $valor, ?float $base, bool $masEsMejor): string {
+            if ($base === null || abs($base) < 0.5) {
+                return '';
+            }
+            $delta = ($valor - $base) / abs($base);
+            if (abs($delta) < 0.08) {
+                return 'regular';
+            }
+
+            return (($delta > 0) === $masEsMejor) ? 'bien' : 'mal';
+        };
+
+        $cifras = [
+            ['etiqueta' => 'Ganancia', 'valor' => $euro($m['beneficio']), 'nota' => $tono === 'abierta' ? 'Aún no incluye la aceituna sin vender' : $notaPct($m['beneficio'], $media['beneficio']), 'tono' => $tono === 'abierta' ? 'abierta' : $tonoCifra($m['beneficio'], $media['beneficio'], true)],
+            ['etiqueta' => 'Venta', 'valor' => $euro($m['ventas']), 'nota' => $notaPct($m['ventas'], $media['ventas']), 'tono' => $tonoCifra($m['ventas'], $media['ventas'], true)],
+            ['etiqueta' => 'Ayudas', 'valor' => $euro($m['ayudas']), 'nota' => $notaPct($m['ayudas'], $media['ayudas']), 'tono' => ''],
+            ['etiqueta' => 'Gastos', 'valor' => $euro($m['gastos']), 'nota' => $notaPct($m['gastos'], $media['gastos']), 'tono' => $tonoCifra($m['gastos'], $media['gastos'], false)],
+            ['etiqueta' => 'Cosecha', 'valor' => $kgTxt($m['kg']), 'nota' => $m['kgPend'] > 0 ? $kgTxt($m['kgPend']) . ' pendientes' : $notaPct($m['kg'], $media['kg']), 'tono' => ''],
+            ['etiqueta' => 'Precio', 'valor' => $precioTxt($m['precio']), 'nota' => $m['precio'] === null ? 'Sin kilos vendidos' : $notaPct($m['precio'], $media['precio']), 'tono' => $m['precio'] === null ? '' : $tonoCifra((float) $m['precio'], $media['precio'], true)],
+        ];
+
+        $estudio = estudioDeCampana($m, $anterior, $media, $otros, $fichas);
+
+        $aniosInforme[] = [
+            'anio' => $anio,
+            'tono' => $tono,
+            'etiqueta' => $etiqueta,
+            'titular' => $titular,
+            'parrafos' => $parrafos,
+            'claves' => array_values(array_unique($claves)),
+            'cifras' => $cifras,
+            'filas' => $filasCmp,
+            'anteriorAnio' => $anterior['anio'] ?? null,
+            'olivares' => $olivaresInforme,
+            'partidas' => $estudio['partidas'] !== [] ? $estudio['partidas'] : $partidas,
+            'estudio' => $estudio,
+            'mediaEtiqueta' => $m['abierta'] ? 'Media de las cerradas' : 'Media del resto',
+        ];
+    }
+
+    return [
+        'panorama' => panoramaDeNegocio($metricas),
+        'anios' => array_reverse($aniosInforme),
+        'serie' => [
+            'etiquetas' => array_map('strval', $orden),
+            'beneficio' => array_map(static fn (int $a): float => $metricas[$a]['beneficio'], $orden),
+            'gastos' => array_map(static fn (int $a): float => $metricas[$a]['gastos'], $orden),
+            'ventas' => array_map(static fn (int $a): float => $metricas[$a]['ventas'], $orden),
+        ],
+    ];
+}
+
+/** @return array<string, string> */
+function tiposInforme(): array
+{
+    return [
+        'gastos' => 'Gastos',
+        'cosechas' => 'Cosechas',
+        'liquidaciones' => 'Liquidaciones',
+        'subvenciones' => 'Subvenciones',
+    ];
+}
+
+/** @return array<string, string> */
+function columnasInforme(string $tipo): array
+{
+    return match ($tipo) {
+        'cosechas' => [
+            'olivar' => 'Olivar',
+            'anio' => 'Campaña',
+            'kilos' => 'Kg',
+            'litros' => 'Litros',
+            'cierre' => 'Cierre',
+        ],
+        'liquidaciones' => [
+            'fecha' => 'Fecha',
+            'olivar' => 'Olivar',
+            'anio' => 'Campaña',
+            'kilos' => 'Kg',
+            'importe' => 'Importe',
+        ],
+        'subvenciones' => [
+            'fecha' => 'Fecha',
+            'olivar' => 'Olivar',
+            'descripcion' => 'Descripción',
+            'importe' => 'Importe',
+        ],
+        default => [
+            'fecha' => 'Fecha',
+            'olivar' => 'Olivar',
+            'categoria' => 'Categoría',
+            'descripcion' => 'Descripción',
+            'importe' => 'Importe',
+        ],
+    };
+}
+
+function filasInforme(string $tipo, string $usuarioId, bool $soloMiParte): array
+{
+    if (!isset(tiposInforme()[$tipo])) {
+        $tipo = 'gastos';
+    }
+
+    $filas = [];
+    foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        $id = (string) $olivar['id'];
+        $almacen = leerAlmacenDe($id);
+        $factor = participacionContableUsuario($usuarioId, $id, $soloMiParte) / 100;
+        $nombre = etiquetaOlivarLista((string) $olivar['nombre'], $olivar['mote'] ?? null);
+
+        if ($tipo === 'gastos') {
+            foreach ($almacen['gastos'] as $gasto) {
+                $categoria = trim((string) ($gasto['categoria'] ?? ''));
+                $filas[] = [
+                    'fecha' => (string) $gasto['fecha'],
+                    'explotacionId' => $id,
+                    'olivar' => $nombre,
+                    'categoria' => $categoria !== '' ? $categoria : 'Sin categoría',
+                    'descripcion' => (string) $gasto['descripcion'],
+                    'importe' => round((float) $gasto['importe'] * $factor, 2),
+                ];
+            }
+            continue;
+        }
+
+        if ($tipo === 'cosechas') {
+            foreach ($almacen['cosechas'] as $cosecha) {
+                $filas[] = [
+                    'explotacionId' => $id,
+                    'olivar' => $nombre,
+                    'anio' => (int) $cosecha['anio'],
+                    'kilos' => $cosecha['kilos'] === null ? null : round((float) $cosecha['kilos'] * $factor, 2),
+                    'litros' => $cosecha['litrosAceite'] === null ? null : round((float) $cosecha['litrosAceite'] * $factor, 2),
+                    'cierre' => (string) $cosecha['fechaRegistro'],
+                ];
+            }
+            continue;
+        }
+
+        if ($tipo === 'liquidaciones') {
+            foreach ($almacen['liquidaciones'] as $liquidacion) {
+                $anio = (int) ($liquidacion['anio'] ?? 0);
+                if ($anio === 0 && !empty($liquidacion['cosechaId'])) {
+                    foreach ($almacen['cosechas'] as $cosecha) {
+                        if ($cosecha['id'] === $liquidacion['cosechaId']) {
+                            $anio = (int) $cosecha['anio'];
+                            break;
+                        }
+                    }
+                }
+                $filas[] = [
+                    'fecha' => (string) $liquidacion['fecha'],
+                    'explotacionId' => $id,
+                    'olivar' => $nombre,
+                    'anio' => $anio,
+                    'kilos' => $liquidacion['kilos'] === null ? null : round((float) $liquidacion['kilos'] * $factor, 2),
+                    'importe' => round(ingresoDeLiquidacion($liquidacion) * $factor, 2),
+                ];
+            }
+            continue;
+        }
+
+        foreach ($almacen['subvenciones'] as $subvencion) {
+            $filas[] = [
+                'fecha' => (string) $subvencion['fecha'],
+                'explotacionId' => $id,
+                'olivar' => $nombre,
+                'descripcion' => (string) $subvencion['descripcion'],
+                'importe' => round((float) $subvencion['importe'] * $factor, 2),
+            ];
+        }
+    }
+
+    return $filas;
+}
+
+function anioDeFilaInforme(array $fila): int
+{
+    if (isset($fila['anio']) && (int) $fila['anio'] > 0) {
+        return (int) $fila['anio'];
+    }
+    $fecha = (string) ($fila['fecha'] ?? $fila['cierre'] ?? '');
+
+    return (int) substr($fecha, 0, 4);
+}
+
+/** @return list<int> */
+function aniosInforme(string $tipo, string $usuarioId, bool $soloMiParte): array
+{
+    $anios = [];
+    foreach (filasInforme($tipo, $usuarioId, $soloMiParte) as $fila) {
+        $anio = anioDeFilaInforme($fila);
+        if ($anio > 0) {
+            $anios[$anio] = true;
+        }
+    }
+    $lista = array_map('intval', array_keys($anios));
+    rsort($lista, SORT_NUMERIC);
+
+    return $lista;
+}
+
+function informeUsuario(
+    string $tipo,
+    string $usuarioId,
+    bool $soloMiParte,
+    ?int $anio,
+    string $busqueda,
+    string $orden,
+    string $direccion,
+): array {
+    if (!isset(tiposInforme()[$tipo])) {
+        $tipo = 'gastos';
+    }
+    $columnas = columnasInforme($tipo);
+    $filas = filasInforme($tipo, $usuarioId, $soloMiParte);
+    $soloOlivar = idOlivarEnVista();
+    if ($soloOlivar !== null) {
+        $filas = array_values(array_filter(
+            $filas,
+            static fn (array $fila): bool => (string) ($fila['explotacionId'] ?? '') === $soloOlivar,
+        ));
+    }
+
+    if ($anio !== null && $anio > 0) {
+        $filas = array_values(array_filter(
+            $filas,
+            static fn (array $fila): bool => anioDeFilaInforme($fila) === $anio,
+        ));
+    }
+
+    $busqueda = trim($busqueda);
+    if ($busqueda !== '') {
+        $aguja = textoMinusculas($busqueda);
+        $filas = array_values(array_filter(
+            $filas,
+            static function (array $fila) use ($aguja): bool {
+                $texto = textoMinusculas(implode(' ', array_map(static fn ($valor): string => (string) $valor, $fila)));
+
+                return str_contains($texto, $aguja);
+            },
+        ));
+    }
+
+    if ($orden !== '' && isset($columnas[$orden])) {
+        $descendente = $direccion === 'desc';
+        usort($filas, static function (array $a, array $b) use ($orden, $descendente): int {
+            $va = $a[$orden] ?? null;
+            $vb = $b[$orden] ?? null;
+            if (is_numeric($va) || is_numeric($vb)) {
+                $comparacion = ((float) $va) <=> ((float) $vb);
+            } else {
+                $comparacion = strcmp((string) $va, (string) $vb);
+            }
+
+            return $descendente ? -$comparacion : $comparacion;
+        });
+    } else {
+        usort($filas, static function (array $a, array $b): int {
+            $fa = (string) ($a['fecha'] ?? $a['cierre'] ?? $a['anio'] ?? '');
+            $fb = (string) ($b['fecha'] ?? $b['cierre'] ?? $b['anio'] ?? '');
+
+            return strcmp($fb, $fa);
+        });
+    }
+
+    $totales = [];
+    $promedios = [];
+    foreach (['importe', 'kilos', 'litros'] as $clave) {
+        if (!isset($columnas[$clave])) {
+            continue;
+        }
+        $suma = 0.0;
+        $hay = false;
+        foreach ($filas as $fila) {
+            if (($fila[$clave] ?? null) === null || $fila[$clave] === '') {
+                continue;
+            }
+            $suma += (float) $fila[$clave];
+            $hay = true;
+        }
+        if ($hay) {
+            $cuenta = 0;
+            foreach ($filas as $fila) {
+                if (($fila[$clave] ?? null) !== null && $fila[$clave] !== '') {
+                    $cuenta++;
+                }
+            }
+            $totales[$clave] = round($suma, 2);
+            $promedios[$clave] = $cuenta > 0 ? round($suma / $cuenta, 2) : null;
+        }
+    }
+
+    return [
+        'columnas' => $columnas,
+        'filas' => $filas,
+        'totales' => $totales,
+        'promedios' => $promedios,
+    ];
+}
+
+function textoCeldaInforme(string $clave, mixed $valor): string
+{
+    if ($valor === null || $valor === '') {
+        return '—';
+    }
+    if ($clave === 'importe') {
+        return formatearEuro((float) $valor);
+    }
+    if ($clave === 'kilos') {
+        return formatearKg((float) $valor);
+    }
+    if ($clave === 'litros') {
+        return formatearLitros((float) $valor);
+    }
+    if ($clave === 'fecha' || $clave === 'cierre') {
+        return formatearFecha((string) $valor);
+    }
+
+    return (string) $valor;
+}
+
+function textoMinusculas(string $texto): string
+{
+    return function_exists('mb_strtolower') ? mb_strtolower($texto, 'UTF-8') : strtolower($texto);
+}
+
+/**
+ * @param array<string, string> $columnas
+ * @param list<array<string, mixed>> $filas
+ */
+/**
+ * @param array<string, string> $columnas
+ * @param list<array<string, mixed>> $filas
+ */
+function contenidoCsv(array $columnas, array $filas): string
+{
+    $salida = fopen('php://temp', 'w+');
+    if ($salida === false) {
+        throw new RuntimeException('No se pudo preparar el CSV.');
+    }
+    fputcsv($salida, array_values($columnas), ';');
+    foreach ($filas as $fila) {
+        $linea = [];
+        foreach ($columnas as $clave => $etiqueta) {
+            $valor = $fila[$clave] ?? null;
+            if ($clave === 'anio') {
+                $linea[] = $valor === null || (int) $valor === 0 ? '' : (string) (int) $valor;
+            } elseif (is_int($valor) || is_float($valor)) {
+                $linea[] = number_format((float) $valor, 2, ',', '');
+            } elseif ($valor === null) {
+                $linea[] = '';
+            } else {
+                $linea[] = (string) $valor;
+            }
+        }
+        fputcsv($salida, $linea, ';');
+    }
+    rewind($salida);
+    $texto = stream_get_contents($salida);
+    fclose($salida);
+
+    return $texto === false ? '' : $texto;
+}
+
+function emitirDescarga(string $nombreArchivo, string $mime, string $cuerpo): never
+{
+    header('Content-Type: ' . $mime);
+    header('Content-Disposition: attachment; filename="' . $nombreArchivo . '"');
+    echo $cuerpo;
+    exit;
+}
+
+/**
+ * @param array<string, string> $columnas
+ * @param list<array<string, mixed>> $filas
+ */
+function emitirCsv(string $nombreArchivo, array $columnas, array $filas): never
+{
+    emitirDescarga($nombreArchivo, 'text/csv; charset=UTF-8', "\xEF\xBB\xBF" . contenidoCsv($columnas, $filas));
+}
+
+/**
+ * @param array<string, string> $columnas
+ * @param list<array<string, mixed>> $filas
+ * @param array<string, float> $totales
+ * @param array<string, float|null> $promedios
+ */
+function contenidoHtmlInforme(string $titulo, array $columnas, array $filas, array $totales, array $promedios): string
+{
+    $html = '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>'
+        . esc($titulo) . '</title></head><body><h1>' . esc($titulo) . '</h1><table border="1" cellpadding="6"><thead><tr>';
+    foreach ($columnas as $etiqueta) {
+        $html .= '<th>' . esc($etiqueta) . '</th>';
+    }
+    $html .= '</tr></thead><tbody>';
+    foreach ($filas as $fila) {
+        $html .= '<tr>';
+        foreach ($columnas as $clave => $etiqueta) {
+            $html .= '<td>' . esc(textoCeldaInforme($clave, $fila[$clave] ?? null)) . '</td>';
+        }
+        $html .= '</tr>';
+    }
+    $html .= '</tbody><tfoot><tr><th>Total</th>';
+    $primera = true;
+    foreach ($columnas as $clave => $etiqueta) {
+        if ($primera) {
+            $primera = false;
+            continue;
+        }
+        $html .= '<th>' . (isset($totales[$clave]) ? esc(textoCeldaInforme($clave, $totales[$clave])) : '') . '</th>';
+    }
+    $html .= '</tr><tr><th>Media</th>';
+    $primera = true;
+    foreach ($columnas as $clave => $etiqueta) {
+        if ($primera) {
+            $primera = false;
+            continue;
+        }
+        $html .= '<th>' . (isset($promedios[$clave]) ? esc(textoCeldaInforme($clave, $promedios[$clave])) : '') . '</th>';
+    }
+    $html .= '</tr></tfoot></table></body></html>';
+
+    return $html;
+}
+
+/**
+ * @param array<string, string> $columnas
+ * @param list<array<string, mixed>> $filas
+ */
+function contenidoMarkdownInforme(string $titulo, array $columnas, array $filas, array $totales, array $promedios): string
+{
+    $cabecera = '| ' . implode(' | ', array_values($columnas)) . ' |';
+    $separa = '| ' . implode(' | ', array_fill(0, count($columnas), '---')) . ' |';
+    $lineas = ['# ' . $titulo, '', $cabecera, $separa];
+    foreach ($filas as $fila) {
+        $celdas = [];
+        foreach ($columnas as $clave => $etiqueta) {
+            $celdas[] = str_replace('|', '/', textoCeldaInforme($clave, $fila[$clave] ?? null));
+        }
+        $lineas[] = '| ' . implode(' | ', $celdas) . ' |';
+    }
+    $total = ['Total'];
+    $media = ['Media'];
+    $primera = true;
+    foreach ($columnas as $clave => $etiqueta) {
+        if ($primera) {
+            $primera = false;
+            continue;
+        }
+        $total[] = isset($totales[$clave]) ? textoCeldaInforme($clave, $totales[$clave]) : '';
+        $media[] = isset($promedios[$clave]) ? textoCeldaInforme($clave, $promedios[$clave]) : '';
+    }
+    $lineas[] = '| ' . implode(' | ', $total) . ' |';
+    $lineas[] = '| ' . implode(' | ', $media) . ' |';
+    $lineas[] = '';
+
+    return implode("\n", $lineas);
+}
+
+function emitirZipInformes(string $usuarioId, bool $soloMiParte): never
+{
+    if (!class_exists(ZipArchive::class)) {
+        throw new RuntimeException('PHP no tiene ZipArchive.');
+    }
+    $temporal = tempnam(sys_get_temp_dir(), 'olivikas');
+    if ($temporal === false) {
+        throw new RuntimeException('No se pudo crear el archivo temporal.');
+    }
+    $zip = new ZipArchive();
+    if ($zip->open($temporal, ZipArchive::OVERWRITE) !== true) {
+        throw new RuntimeException('No se pudo abrir el paquete de extracción.');
+    }
+    foreach (tiposInforme() as $tipo => $etiqueta) {
+        $informe = informeUsuario($tipo, $usuarioId, $soloMiParte, null, '', '', 'asc');
+        $zip->addFromString($tipo . '.csv', "\xEF\xBB\xBF" . contenidoCsv($informe['columnas'], $informe['filas']));
+        $zip->addFromString(
+            $tipo . '.html',
+            contenidoHtmlInforme($etiqueta, $informe['columnas'], $informe['filas'], $informe['totales'], $informe['promedios']),
+        );
+        $zip->addFromString(
+            $tipo . '.md',
+            contenidoMarkdownInforme($etiqueta, $informe['columnas'], $informe['filas'], $informe['totales'], $informe['promedios']),
+        );
+    }
+    $zip->close();
+    $cuerpo = file_get_contents($temporal);
+    unlink($temporal);
+    registrarOperacion('extraccion', 'zip de informes');
+    emitirDescarga('olivikas-informes.zip', 'application/zip', $cuerpo === false ? '' : $cuerpo);
+}
+
+function datosPanel(string $usuarioId, bool $soloMiParte, ?string $soloOlivarId = null): array
+{
+    $porAnio = resumenPorAnioTodosOlivares($usuarioId, $soloMiParte, $soloOlivarId);
+    $categorias = [];
+    $porAnioCat = [];
+    foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        $id = (string) $olivar['id'];
+        if ($soloOlivarId !== null && $id !== $soloOlivarId) {
+            continue;
+        }
+        $almacen = leerAlmacenDe($id);
+        $factor = participacionContableUsuario($usuarioId, $id, $soloMiParte) / 100;
+        foreach ($almacen['gastos'] as $gasto) {
+            $clave = trim((string) ($gasto['categoria'] ?? ''));
+            if ($clave === '') {
+                $clave = 'Sin categoría';
+            }
+            $importe = round((float) $gasto['importe'] * $factor, 2);
+            $anio = ejercicioDeFechaGasto((string) $gasto['fecha'], $almacen['cosechas']);
+            $categorias[$clave] = ($categorias[$clave] ?? 0.0) + $importe;
+            $porAnioCat[$anio][$clave] = ($porAnioCat[$anio][$clave] ?? 0.0) + $importe;
+        }
+    }
+    arsort($categorias);
+    foreach ($porAnioCat as &$cats) {
+        arsort($cats);
+    }
+    unset($cats);
+
+    $kilos = [];
+    foreach (filasInforme('cosechas', $usuarioId, $soloMiParte) as $cosecha) {
+        if ($cosecha['kilos'] === null) {
+            continue;
+        }
+        if ($soloOlivarId !== null && (string) ($cosecha['explotacionId'] ?? '') !== $soloOlivarId) {
+            continue;
+        }
+        $nombre = (string) $cosecha['olivar'];
+        $kilos[$nombre] = ($kilos[$nombre] ?? 0.0) + (float) $cosecha['kilos'];
+    }
+    arsort($kilos);
+
+    return [
+        'global' => resumenGlobalParaUsuario($usuarioId, $soloMiParte, $soloOlivarId),
+        'porAnio' => $porAnio['porAnio'],
+        'numOlivares' => $porAnio['numOlivares'],
+        'gastosPorCategoria' => $categorias,
+        'gastosCategoriaPorAnio' => $porAnioCat,
+        'kilosPorOlivar' => $kilos,
+    ];
+}
+
+function estadoAlmacenDatos(): array
+{
+    $bd = obtenerConexion();
+    $tablas = [];
+    $registros = 0;
+    $stmt = $bd->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+    foreach ($stmt->fetchAll() as $fila) {
+        $nombre = (string) $fila['name'];
+        if (!preg_match('/^[a-z_]+$/', $nombre)) {
+            continue;
+        }
+        $cuantas = (int) $bd->query('SELECT COUNT(*) FROM ' . $nombre)->fetchColumn();
+        $tablas[$nombre] = $cuantas;
+        $registros += $cuantas;
+    }
+    $bytes = is_file(BD_RUTA) ? (int) filesize(BD_RUTA) : 0;
+
+    return [
+        'archivo' => basename(BD_RUTA),
+        'bytes' => $bytes,
+        'tamano' => $bytes < 1024
+            ? $bytes . ' B'
+            : number_format($bytes / 1024, 1, ',', '.') . ' KB',
+        'tablas' => $tablas,
+        'registros' => $registros,
+    ];
+}
+
+function parametroApp(string $clave, string $defecto): string
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT valor FROM parametros WHERE clave = ?');
+    $stmt->execute([$clave]);
+    $valor = $stmt->fetchColumn();
+    if ($valor === false || $valor === null || $valor === '') {
+        return $defecto;
+    }
+
+    return (string) $valor;
+}
+
+function guardarParametro(string $clave, string $valor): void
+{
+    if (!in_array($clave, ['marca', 'eslogan', 'color_acento', 'margen'], true)) {
+        throw new RuntimeException('Parámetro no permitido.');
+    }
+    $bd = obtenerConexion();
+    $bd->prepare(
+        'INSERT INTO parametros (clave, valor) VALUES (?, ?)
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor',
+    )->execute([$clave, $valor]);
+    registrarOperacion('parametro', $clave);
+}
+
+function registrarOperacion(string $accion, string $detalle = ''): void
+{
+    try {
+        $bd = obtenerConexion();
+        $bd->prepare('INSERT INTO operaciones (usuario_id, accion, detalle) VALUES (?, ?, ?)')->execute([
+            $_SESSION['usuario_id'] ?? null,
+            $accion,
+            $detalle !== '' ? $detalle : null,
+        ]);
+    } catch (Throwable $e) {
+    }
+}
+
+function registrarError(string $mensaje): void
+{
+    try {
+        $bd = obtenerConexion();
+        $bd->prepare('INSERT INTO errores (mensaje) VALUES (?)')->execute([$mensaje]);
+    } catch (Throwable $e) {
+    }
+}
+
+/** @return list<array<string, mixed>> */
+function ultimasOperaciones(int $limite = 8): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT accion, detalle, creada_en FROM operaciones ORDER BY id DESC LIMIT ?');
+    $stmt->bindValue(1, $limite, PDO::PARAM_INT);
+    $stmt->execute();
+
+    return $stmt->fetchAll();
+}
+
+/** @return list<array<string, mixed>> */
+function ultimosErrores(int $limite = 5): array
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT mensaje, creada_en FROM errores ORDER BY id DESC LIMIT ?');
+    $stmt->bindValue(1, $limite, PDO::PARAM_INT);
+    $stmt->execute();
+
+    return $stmt->fetchAll();
+}
+
+function abrirIncidencia(string $usuarioId, string $titulo, string $detalle): string
+{
+    $titulo = trim($titulo);
+    if ($titulo === '') {
+        throw new RuntimeException('Escribe un título para la incidencia.');
+    }
+    $id = generarId();
+    $bd = obtenerConexion();
+    $bd->prepare(
+        'INSERT INTO incidencias (id, usuario_id, titulo, detalle, estado) VALUES (?, ?, ?, ?, ?)',
+    )->execute([$id, $usuarioId, $titulo, trim($detalle) !== '' ? trim($detalle) : null, 'abierta']);
+    registrarOperacion('incidencia', $titulo);
+
+    return $id;
+}
+
+function resolverIncidencia(string $id, string $usuarioId, bool $esAdmin, string $solucion): void
+{
+    $solucion = trim($solucion);
+    if ($solucion === '') {
+        throw new RuntimeException('Escribe cómo se ha resuelto.');
+    }
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT usuario_id, estado FROM incidencias WHERE id = ?');
+    $stmt->execute([$id]);
+    $fila = $stmt->fetch();
+    if (!$fila) {
+        throw new RuntimeException('Incidencia no encontrada.');
+    }
+    if (!$esAdmin && (string) $fila['usuario_id'] !== $usuarioId) {
+        throw new RuntimeException('No puedes resolver esa incidencia.');
+    }
+    if ((string) $fila['estado'] === 'resuelta') {
+        return;
+    }
+    $bd->prepare(
+        "UPDATE incidencias SET estado = 'resuelta', solucion = ?, resuelta_en = CURRENT_TIMESTAMP WHERE id = ?",
+    )->execute([$solucion, $id]);
+    registrarOperacion('incidencia_resuelta', $id);
+}
+
+/** @return list<array<string, mixed>> */
+function listarIncidencias(string $usuarioId, bool $esAdmin): array
+{
+    $bd = obtenerConexion();
+    if ($esAdmin) {
+        return $bd->query(
+            'SELECT i.*, u.nombre AS autor FROM incidencias i
+             LEFT JOIN usuarios u ON u.id = i.usuario_id
+             ORDER BY CASE i.estado WHEN \'abierta\' THEN 0 ELSE 1 END, i.creada_en DESC',
+        )->fetchAll();
+    }
+    $stmt = $bd->prepare(
+        'SELECT i.*, u.nombre AS autor FROM incidencias i
+         LEFT JOIN usuarios u ON u.id = i.usuario_id
+         WHERE i.usuario_id = ?
+         ORDER BY CASE i.estado WHEN \'abierta\' THEN 0 ELSE 1 END, i.creada_en DESC',
+    );
+    $stmt->execute([$usuarioId]);
+
+    return $stmt->fetchAll();
+}
+
+function contarIncidenciasAbiertas(string $usuarioId, bool $esAdmin): int
+{
+    $bd = obtenerConexion();
+    if ($esAdmin) {
+        return (int) $bd->query("SELECT COUNT(*) FROM incidencias WHERE estado = 'abierta'")->fetchColumn();
+    }
+    $stmt = $bd->prepare("SELECT COUNT(*) FROM incidencias WHERE estado = 'abierta' AND usuario_id = ?");
+    $stmt->execute([$usuarioId]);
+
+    return (int) $stmt->fetchColumn();
+}
+
+/** @return list<string> */
+function listarVistasSql(): array
+{
+    $nombres = [];
+    $filas = obtenerConexion()->query("SELECT name FROM sqlite_master WHERE type = 'view' ORDER BY name")->fetchAll();
+    foreach ($filas as $fila) {
+        $nombres[] = (string) $fila['name'];
+    }
+
+    return $nombres;
+}
+
+/**
+ * @return list<array<string, mixed>>
+ */
+function muestraVista(string $vista, int $limite = 8): array
+{
+    if (!in_array($vista, listarVistasSql(), true) || !preg_match('/^v_[a-z_]+$/', $vista)) {
+        throw new RuntimeException('Vista no disponible.');
+    }
+    $stmt = obtenerConexion()->prepare('SELECT * FROM ' . $vista . ' LIMIT ?');
+    $stmt->bindValue(1, $limite, PDO::PARAM_INT);
+    $stmt->execute();
+
+    return $stmt->fetchAll();
+}
+
+function importarGastosDesdeCsv(string $csv, string $explotacionId, string $usuarioId): int
+{
+    $existe = obtenerConexion()->prepare(
+        'SELECT 1 FROM usuario_explotacion WHERE usuario_id = ? AND explotacion_id = ?',
+    );
+    $existe->execute([$usuarioId, $explotacionId]);
+    if (!$existe->fetch()) {
+        throw new RuntimeException('No tienes acceso a ese olivar.');
+    }
+
+    $lineas = preg_split('/\R/', trim($csv)) ?: [];
+    $insertados = 0;
+    $bd = obtenerConexion();
+    foreach ($lineas as $indice => $linea) {
+        if (trim($linea) === '') {
+            continue;
+        }
+        $campos = str_getcsv($linea, ';');
+        if ($indice === 0 && isset($campos[0]) && textoMinusculas(trim((string) $campos[0])) === 'fecha') {
+            continue;
+        }
+        if (count($campos) < 4) {
+            throw new RuntimeException('Cada línea es fecha;categoría;descripción;importe.');
+        }
+        $fecha = trim((string) $campos[0]);
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
+            throw new RuntimeException('Fecha no válida: ' . $fecha . '. Usa AAAA-MM-DD.');
+        }
+        $categoria = trim((string) $campos[1]);
+        $descripcion = trim((string) $campos[2]);
+        $importeTexto = trim((string) $campos[3]);
+        if (str_contains($importeTexto, ',')) {
+            $importeTexto = str_replace('.', '', $importeTexto);
+            $importeTexto = str_replace(',', '.', $importeTexto);
+        }
+        $importe = (float) $importeTexto;
+        if ($descripcion === '' || $importe <= 0) {
+            throw new RuntimeException('La descripción y el importe son obligatorios.');
+        }
+        $bd->prepare(
+            'INSERT INTO gastos (id, explotacion_id, descripcion, importe, fecha, categoria, pago_cada_uno)
+             VALUES (?, ?, ?, ?, ?, ?, 0)',
+        )->execute([
+            generarId(),
+            $explotacionId,
+            $descripcion,
+            round($importe, 2),
+            $fecha,
+            $categoria !== '' ? $categoria : null,
+        ]);
+        $insertados++;
+    }
+    if ($insertados === 0) {
+        throw new RuntimeException('El CSV no trae ninguna fila.');
+    }
+    registrarOperacion('importacion', $insertados . ' gastos');
+
+    return $insertados;
+}
+
+function rutaLaboratorio(): string
+{
+    return dirname(BD_RUTA) . '/laboratorio.sqlite';
+}
+
+function rutaModeloLaboratorio(): string
+{
+    return dirname(BD_RUTA) . '/laboratorio.modelo.txt';
+}
+
+function modeloLaboratorioEjemplo(): string
+{
+    return <<<'TXT'
+variedades
+-nombre
+-rendimiento
+
+partidas
+-fecha
+-concepto
+-importe
+-notas
+TXT;
+}
+
+function modeloLaboratorioGuardado(): string
+{
+    $ruta = rutaModeloLaboratorio();
+    if (!is_file($ruta)) {
+        return modeloLaboratorioEjemplo();
+    }
+    $texto = file_get_contents($ruta);
+
+    return $texto === false || trim($texto) === '' ? modeloLaboratorioEjemplo() : $texto;
+}
+
+function nombreLaboratorioSeguro(string $nombre): string
+{
+    if (!preg_match('/^[A-Za-z][A-Za-z0-9_]*$/', $nombre)) {
+        throw new RuntimeException('El nombre «' . $nombre . '» no vale. Usa letras, números y guion bajo.');
+    }
+
+    return $nombre;
+}
+
+/** @return array{tablas: list<string>, sql: string} */
+function instalarModeloLaboratorio(string $modelo): array
+{
+    $lineas = preg_split('/\R/', $modelo) ?: [];
+    $definiciones = [];
+    $actual = null;
+    $columnas = [];
+    $cerrar = static function () use (&$definiciones, &$actual, &$columnas): void {
+        if ($actual === null) {
+            return;
+        }
+        $definiciones[] = ['nombre' => $actual, 'columnas' => $columnas];
+        $actual = null;
+        $columnas = [];
+    };
+    foreach ($lineas as $linea) {
+        $linea = trim($linea);
+        if ($linea === '' || str_starts_with($linea, '#')) {
+            continue;
+        }
+        if (str_starts_with($linea, '-')) {
+            if ($actual === null) {
+                throw new RuntimeException('Hay un campo antes de nombrar la tabla.');
+            }
+            $campo = nombreLaboratorioSeguro(trim(substr($linea, 1)));
+            if (strcasecmp($campo, 'id') === 0) {
+                continue;
+            }
+            $columnas[] = $campo;
+            continue;
+        }
+        $cerrar();
+        $actual = nombreLaboratorioSeguro($linea);
+    }
+    $cerrar();
+    if ($definiciones === []) {
+        throw new RuntimeException('El modelo no tiene ninguna tabla.');
+    }
+
+    $vistas = [];
+    $sql = [];
+    foreach ($definiciones as $definicion) {
+        if (isset($vistas[$definicion['nombre']])) {
+            throw new RuntimeException('La tabla ' . $definicion['nombre'] . ' está repetida.');
+        }
+        if ($definicion['columnas'] === []) {
+            throw new RuntimeException('La tabla ' . $definicion['nombre'] . ' no tiene campos.');
+        }
+        $vistas[$definicion['nombre']] = true;
+        $campos = [];
+        foreach ($definicion['columnas'] as $campo) {
+            $campos[] = '"' . $campo . '" TEXT';
+        }
+        $sql[] = 'CREATE TABLE "' . $definicion['nombre'] . '" (id INTEGER PRIMARY KEY AUTOINCREMENT, ' . implode(', ', $campos) . ');';
+    }
+
+    $directorio = dirname(rutaLaboratorio());
+    if (!is_dir($directorio) || !is_writable($directorio)) {
+        throw new RuntimeException('No se puede escribir el laboratorio.');
+    }
+    foreach ([rutaLaboratorio(), rutaLaboratorio() . '-wal', rutaLaboratorio() . '-shm'] as $archivo) {
+        if (is_file($archivo) && !unlink($archivo)) {
+            throw new RuntimeException('No se pudo renovar el laboratorio.');
+        }
+    }
+
+    $bd = new PDO('sqlite:' . rutaLaboratorio(), null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    ]);
+    $bd->exec(implode("\n", $sql));
+    $bd = null;
+    file_put_contents(rutaModeloLaboratorio(), $modelo);
+    registrarOperacion('laboratorio', 'modelo con ' . count($definiciones) . ' tablas');
+
+    return [
+        'tablas' => array_keys($vistas),
+        'sql' => implode("\n", $sql),
+    ];
+}
+
+function conexionLaboratorio(): PDO
+{
+    if (!is_file(rutaLaboratorio())) {
+        throw new RuntimeException('El laboratorio todavía no tiene tablas.');
+    }
+
+    return new PDO('sqlite:' . rutaLaboratorio(), null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+}
+
+/** @return list<string> */
+function tablasLaboratorio(): array
+{
+    if (!is_file(rutaLaboratorio())) {
+        return [];
+    }
+    $nombres = [];
+    foreach (conexionLaboratorio()->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name") as $fila) {
+        $nombres[] = (string) $fila['name'];
+    }
+
+    return $nombres;
+}
+
+/** @return list<array{name: string, type: string, pk: int}> */
+function columnasLaboratorio(string $tabla): array
+{
+    $segura = nombreLaboratorioSeguro($tabla);
+    if (!in_array($segura, tablasLaboratorio(), true)) {
+        throw new RuntimeException('Esa tabla no está en el laboratorio.');
+    }
+    $columnas = [];
+    foreach (conexionLaboratorio()->query('PRAGMA table_info("' . $segura . '")') as $fila) {
+        $columnas[] = [
+            'name' => (string) $fila['name'],
+            'type' => (string) $fila['type'],
+            'pk' => (int) $fila['pk'],
+        ];
+    }
+
+    return $columnas;
+}
+
+/** @return list<array<string, mixed>> */
+function filasLaboratorio(string $tabla): array
+{
+    $segura = nombreLaboratorioSeguro($tabla);
+    columnasLaboratorio($segura);
+
+    return conexionLaboratorio()->query('SELECT * FROM "' . $segura . '" ORDER BY id DESC')->fetchAll();
+}
+
+/** @param array<string, mixed> $datos */
+function guardarFilaLaboratorio(string $tabla, array $datos, ?int $id): void
+{
+    $editables = [];
+    foreach (columnasLaboratorio($tabla) as $columna) {
+        if ($columna['pk'] === 1 || $columna['name'] === 'id') {
+            continue;
+        }
+        $editables[] = $columna['name'];
+    }
+    $segura = nombreLaboratorioSeguro($tabla);
+    $bd = conexionLaboratorio();
+    $valores = [];
+    foreach ($editables as $campo) {
+        $valores[] = trim((string) ($datos[$campo] ?? ''));
+    }
+    $citados = array_map(static fn (string $campo): string => '"' . $campo . '"', $editables);
+    if ($id === null) {
+        $marcas = implode(', ', array_fill(0, count($editables), '?'));
+        $stmt = $bd->prepare('INSERT INTO "' . $segura . '" (' . implode(', ', $citados) . ') VALUES (' . $marcas . ')');
+        $stmt->execute($valores);
+        registrarOperacion('laboratorio', 'alta en ' . $segura);
+
+        return;
+    }
+    $sets = implode(', ', array_map(static fn (string $campo): string => $campo . ' = ?', $citados));
+    $valores[] = $id;
+    $stmt = $bd->prepare('UPDATE "' . $segura . '" SET ' . $sets . ' WHERE id = ?');
+    $stmt->execute($valores);
+    registrarOperacion('laboratorio', 'cambio en ' . $segura);
+}
+
+function eliminarFilaLaboratorio(string $tabla, int $id): void
+{
+    $segura = nombreLaboratorioSeguro($tabla);
+    columnasLaboratorio($segura);
+    $stmt = conexionLaboratorio()->prepare('DELETE FROM "' . $segura . '" WHERE id = ?');
+    $stmt->execute([$id]);
+    registrarOperacion('laboratorio', 'baja en ' . $segura);
 }

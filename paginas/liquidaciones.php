@@ -13,7 +13,7 @@ $totalIngresos = importeSegunVista($totalIngresos, $participacionOlivar);
 iniciarPagina('Liquidaciones en este olivar', 'liquidaciones');
 cabeceraPagina(
     'Liquidaciones en este olivar',
-    'Tu parte de las liquidaciones conjuntas. Para registrar una liquidación nueva (200 kg hoy, más después…), usa Liquidaciones en el menú.',
+    'Lo cobrado en este olivar. Para anotar una venta nueva, usa Liquidaciones en el menú.',
 );
 selectorVistaBalance('liquidaciones');
 ?>
@@ -32,12 +32,15 @@ selectorVistaBalance('liquidaciones');
     <?php if (count($liquidaciones) === 0): ?>
         <p class="ayuda-estadistica">Aún no hay liquidaciones que afecten a este olivar.</p>
     <?php else: ?>
-        <ul class="lista-registros">
-            <?php foreach ($liquidaciones as $liquidacion):
+        <?php
+        listaAgrupadaPorFecha(
+            $liquidaciones,
+            static fn (array $liquidacion): string => (string) $liquidacion['fecha'],
+            static function (array $liquidacion) use ($participacionOlivar): void {
                 $esParte = !empty($liquidacion['esParteComun']);
                 $importe = importeSegunVista(ingresoDeLiquidacion($liquidacion), $participacionOlivar);
                 $kgLinea = $liquidacion['kilos'] ?? null;
-            ?>
+                ?>
                 <li>
                     <div>
                         <strong>
@@ -71,8 +74,14 @@ selectorVistaBalance('liquidaciones');
                         <?php endif; ?>
                     </div>
                 </li>
-            <?php endforeach; ?>
-        </ul>
+                <?php
+            },
+            'liquidación',
+            'liquidaciones',
+            static fn (array $liquidacion): float => importeSegunVista(ingresoDeLiquidacion($liquidacion), $participacionOlivar),
+            'importe-positivo',
+        );
+        ?>
     <?php endif; ?>
 </section>
 
