@@ -1766,6 +1766,184 @@ legend.bloque-checkboxes-titulo {
   background: #fbf8f3;
 }
 
+.panel-tramo[draggable="true"],
+.panel-bloque[draggable="true"] {
+  cursor: grab;
+}
+
+.panel-tramo.arrastrando,
+.panel-bloque.arrastrando {
+  opacity: 0.45;
+}
+
+.panel-bloque {
+  margin-top: 1.5rem;
+}
+
+.kanban {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.kanban-columna {
+  min-height: 8rem;
+  padding: 0.75rem;
+  background: var(--olive-50);
+  border: 1px solid var(--olive-200);
+  border-radius: 0.8rem;
+}
+
+.kanban-columna h3 {
+  margin: 0 0 0.75rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--olive-600);
+}
+
+.kanban-tarjeta {
+  margin: 0 0 0.6rem;
+  padding: 0.75rem;
+  background: #fff;
+  border: 1px solid var(--olive-200);
+  border-radius: 0.7rem;
+  cursor: grab;
+}
+
+.cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.cal-cuadricula,
+.cal-mini {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.cal-nombre,
+.cal-dia {
+  min-width: 0;
+}
+
+.cal-nombre {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--olive-600);
+  text-align: center;
+}
+
+.cal-dia {
+  min-height: 5.5rem;
+  padding: 0.35rem;
+  background: #fff;
+  border: 1px solid var(--olive-200);
+  border-radius: 0.45rem;
+}
+
+.cal-dia.vacio {
+  background: transparent;
+  border-color: transparent;
+}
+
+.cal-dia.hoy {
+  border-color: var(--olive-700);
+}
+
+.cal-dia strong {
+  display: block;
+  font-size: 0.8rem;
+}
+
+.cal-evento {
+  display: block;
+  margin-top: 0.2rem;
+  padding: 0.05rem 0.25rem;
+  border-radius: 0.25rem;
+  font-size: 0.68rem;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-gasto { background: #f3e6dc; color: #6d4828; }
+.cal-cosechas { background: #e4ead6; color: #2f3523; }
+.cal-liquidaciones { background: #dce6cf; color: #3f6b32; }
+.cal-subvenciones { background: #ece7d4; color: #6d4828; }
+
+.cal-anual {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.cal-mini-mes {
+  padding: 0.6rem;
+  background: #fff;
+  border: 1px solid var(--olive-200);
+  border-radius: 0.7rem;
+}
+
+.cal-mini-mes h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+}
+
+.cal-mini .cal-dia {
+  min-height: 1.6rem;
+  padding: 0.1rem;
+  font-size: 0.68rem;
+  text-align: center;
+}
+
+.cal-mini .cal-dia.con-eventos {
+  background: var(--olive-100, #e7edd8);
+  font-weight: 700;
+}
+
+.opciones-campo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.esquema-tablas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.75rem;
+}
+
+.esquema-tabla {
+  padding: 0.75rem 0.85rem;
+  background: #fff;
+  border: 1px solid var(--olive-200);
+  border-radius: 0.7rem;
+}
+
+.esquema-tabla h4 {
+  margin: 0 0 0.35rem;
+}
+
+.esquema-tabla ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+@media (max-width: 720px) {
+  .kanban,
+  .cal-anual {
+    grid-template-columns: 1fr;
+  }
+}
+
 .panel-tramo-detalle {
   margin: 0;
   font-size: 0.78rem;

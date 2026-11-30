@@ -208,3 +208,19 @@ CREATE VIEW IF NOT EXISTS v_subvenciones AS
 SELECT s.id, s.fecha, COALESCE(e.nombre, '(común)') AS olivar, s.descripcion, s.importe
 FROM subvenciones s
 LEFT JOIN explotaciones e ON e.id = s.explotacion_id;
+
+CREATE VIEW IF NOT EXISTS v_gastos_por_anio AS
+SELECT substr(fecha, 1, 4) AS anio,
+       COALESCE(NULLIF(categoria, ''), 'Sin categoría') AS categoria,
+       ROUND(SUM(importe), 2) AS importe,
+       COUNT(*) AS movimientos
+FROM gastos
+GROUP BY substr(fecha, 1, 4), COALESCE(NULLIF(categoria, ''), 'Sin categoría');
+
+CREATE VIEW IF NOT EXISTS v_cosecha_por_olivar AS
+SELECT e.nombre AS olivar, c.anio,
+       ROUND(SUM(COALESCE(c.kilos, 0)), 2) AS kilos,
+       ROUND(SUM(COALESCE(c.litros_aceite, 0)), 2) AS litros
+FROM cosechas c
+INNER JOIN explotaciones e ON e.id = c.explotacion_id
+GROUP BY e.nombre, c.anio;

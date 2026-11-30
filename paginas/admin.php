@@ -111,6 +111,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ponerMensaje('ok', 'Persona creada.');
         }
 
+        if ($accion === 'guardar_modulos') {
+            $seccionVuelta = 'modulos';
+            $visibles = $_POST['visible'] ?? [];
+            $visibles = is_array($visibles) ? $visibles : [];
+            guardarModulosOcultos(array_values(array_diff(array_keys(modulosOcultables()), $visibles)));
+            ponerMensaje('ok', 'Módulos guardados. Los datos siguen en su sitio.');
+        }
+
         if ($accion === 'guardar_parametros') {
             $seccionVuelta = 'apariencia';
             $marca = trim((string) ($_POST['marca'] ?? ''));
@@ -181,6 +189,7 @@ $secciones = [
     'olivares' => 'Olivares',
     'personas' => 'Personas',
     'apariencia' => 'Apariencia',
+    'modulos' => 'Módulos',
 ];
 $seccion = (string) ($_GET['seccion'] ?? 'olivares');
 if (!isset($secciones[$seccion])) {
@@ -194,7 +203,7 @@ $explotaciones = listarExplotaciones();
 iniciarPagina('Administración', 'admin');
 cabeceraPagina(
     'Administración',
-    'Tres cosas: los olivares, las personas y el aspecto.',
+    'Los olivares, las personas, el aspecto y qué módulos se ven en el menú.',
 );
 ?>
 
@@ -283,6 +292,24 @@ cabeceraPagina(
         </form>
     </section>
 
+<?php elseif ($seccion === 'modulos'): ?>
+    <?php $ocultos = modulosOcultos(); ?>
+    <section class="tarjeta">
+        <h3 class="titulo-tarjeta">Qué se ve en el menú</h3>
+        <p class="ayuda-estadistica">Lo que desmarques desaparece del menú. Las cifras y los apuntes se quedan.</p>
+        <form method="post" action="<?= esc(url('admin', ['seccion' => 'modulos'])) ?>">
+            <input type="hidden" name="accion" value="guardar_modulos">
+            <div class="opciones-campo" style="flex-direction:column;align-items:flex-start">
+                <?php foreach (modulosOcultables() as $claveModulo => $etiquetaModulo): ?>
+                    <label>
+                        <input type="checkbox" name="visible[]" value="<?= esc($claveModulo) ?>" <?= in_array($claveModulo, $ocultos, true) ? '' : 'checked' ?>>
+                        <?= esc($etiquetaModulo) ?>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+            <button type="submit" class="boton boton-primario" style="margin-top:0.8rem">Guardar módulos</button>
+        </form>
+    </section>
 <?php else: ?>
     <?php if (count($usuarios) === 0): ?>
         <section class="tarjeta">

@@ -6447,7 +6447,9 @@ function parametroApp(string $clave, string $defecto): string
 
 function guardarParametro(string $clave, string $valor): void
 {
-    if (!in_array($clave, ['marca', 'eslogan', 'color_acento', 'margen'], true)) {
+    $fija = in_array($clave, ['marca', 'eslogan', 'color_acento', 'margen', 'modulos_ocultos'], true);
+    $dePanel = preg_match('/^panel_orden_[a-f0-9]{32}$/', $clave) === 1;
+    if (!$fija && !$dePanel) {
         throw new RuntimeException('Parámetro no permitido.');
     }
     $bd = obtenerConexion();
@@ -6678,14 +6680,15 @@ function modeloLaboratorioEjemplo(): string
 {
     return <<<'TXT'
 variedades
--nombre
--rendimiento
+-nombre: VARCHAR(40)
+-rendimiento: DECIMAL
 
 partidas
--fecha
--concepto
--importe
--notas
+-fecha: DATE
+-concepto: VARCHAR(80)
+-importe: DECIMAL
+-estado: ENUM(pendiente, cobrada)
+-notas: TEXT
 TXT;
 }
 
@@ -6733,8 +6736,8 @@ function instalarModeloLaboratorio(string $modelo): array
             if ($actual === null) {
                 throw new RuntimeException('Hay un campo antes de nombrar la tabla.');
             }
-            $campo = nombreLaboratorioSeguro(trim(substr($linea, 1)));
-            if (strcasecmp($campo, 'id') === 0) {
+            $campo = campoModeloLaboratorio(trim(substr($linea, 1)));
+            if (strcasecmp($campo['nombre'], 'id') === 0) {
                 continue;
             }
             $columnas[] = $campo;
@@ -6760,7 +6763,7 @@ function instalarModeloLaboratorio(string $modelo): array
         $vistas[$definicion['nombre']] = true;
         $campos = [];
         foreach ($definicion['columnas'] as $campo) {
-            $campos[] = '"' . $campo . '" TEXT';
+            $campos[] = '"' . $campo['nombre'] . '" ' . $campo['afinidad'];
         }
         $sql[] = 'CREATE TABLE "' . $definicion['nombre'] . '" (id INTEGER PRIMARY KEY AUTOINCREMENT, ' . implode(', ', $campos) . ');';
     }
@@ -6857,7 +6860,10 @@ function guardarFilaLaboratorio(string $tabla, array $datos, ?int $id): void
     $bd = conexionLaboratorio();
     $valores = [];
     foreach ($editables as $campo) {
-        $valores[] = trim((string) ($datos[$campo] ?? ''));
+        $bruto = $datos[$campo] ?? '';
+        $valores[] = is_array($bruto)
+            ? implode(', ', array_map(static fn ($parte): string => trim((string) $parte), $bruto))
+            : trim((string) $bruto);
     }
     $citados = array_map(static fn (string $campo): string => '"' . $campo . '"', $editables);
     if ($id === null) {
@@ -6882,4 +6888,324 @@ function eliminarFilaLaboratorio(string $tabla, int $id): void
     $stmt = conexionLaboratorio()->prepare('DELETE FROM "' . $segura . '" WHERE id = ?');
     $stmt->execute([$id]);
     registrarOperacion('laboratorio', 'baja en ' . $segura);
+}
+
+/** @return array{nombre: string, afinidad: string, control: string, opciones: list<string>, largo: ?int} */
+function campoModeloLaboratorio(string $texto): array
+{
+    $texto = trim($texto);
+    $nombre = $texto;
+    $tipo = 'TEXT';
+    if (str_contains($texto, ':')) {
+        [$nombre, $tipo] = explode(':', $texto, 2);
+        $nombre = trim($nombre);
+        $tipo = trim($tipo);
+    }
+    $nombre = nombreLaboratorioSeguro($nombre);
+    if (!str_contains($texto, ':')) {
+        return [
+            'nombre' => $nombre,
+            'afinidad' => 'TEXT',
+            'control' => 'text',
+            'opciones' => [],
+            'largo' => null,
+        ];
+    }
+    $opciones = [];
+    $largo = null;
+    $control = 'text';
+    $afinidad = 'TEXT';
+    if (preg_match('/^(ENUM|SET)\s*\((.*)\)\s*$/i', $tipo, $coincidencia)) {
+        $control = strtoupper($coincidencia[1]) === 'SET' ? 'set' : 'enum';
+        $opciones = array_values(array_filter(array_map('trim', explode(',', $coincidencia[2])), static fn (string $opcion): bool => $opcion !== ''));
+        if ($opciones === []) {
+            throw new RuntimeException('El campo ' . $nombre . ' necesita opciones.');
+        }
+    } elseif (preg_match('/^(VARCHAR|CHAR)\s*\((\d+)\)\s*$/i', $tipo, $coincidencia)) {
+        $largo = max(1, (int) $coincidencia[2]);
+        $control = 'text';
+    } else {
+        $clave = strtoupper($tipo);
+        $control = match ($clave) {
+            'DATE', 'DATETIME' => 'date',
+            'TIME' => 'time',
+            'DECIMAL', 'NUMERIC', 'REAL', 'FLOAT', 'DOUBLE' => 'decimal',
+            'INT', 'INTEGER', 'TINYINT', 'SMALLINT', 'BIGINT' => 'entero',
+            'BOOLEAN', 'BOOL' => 'bool',
+            'TEXT', 'TINYTEXT', 'MEDIUMTEXT', 'LONGTEXT' => 'textarea',
+            default => throw new RuntimeException('No reconozco el tipo «' . $tipo . '».'),
+        };
+        $afinidad = match ($control) {
+            'decimal' => 'REAL',
+            'entero', 'bool' => 'INTEGER',
+            default => 'TEXT',
+        };
+    }
+
+    return [
+        'nombre' => $nombre,
+        'afinidad' => $afinidad,
+        'control' => $control,
+        'opciones' => $opciones,
+        'largo' => $largo,
+    ];
+}
+
+/** @return array<string, array<string, array{nombre: string, afinidad: string, control: string, opciones: list<string>, largo: ?int}>> */
+function camposDelModeloLaboratorio(): array
+{
+    $mapa = [];
+    $tabla = null;
+    foreach (preg_split('/\R/', modeloLaboratorioGuardado()) ?: [] as $linea) {
+        $linea = trim($linea);
+        if ($linea === '' || str_starts_with($linea, '#')) {
+            continue;
+        }
+        if (str_starts_with($linea, '-')) {
+            if ($tabla === null) {
+                continue;
+            }
+            try {
+                $campo = campoModeloLaboratorio(trim(substr($linea, 1)));
+            } catch (Throwable) {
+                continue;
+            }
+            $mapa[$tabla][$campo['nombre']] = $campo;
+            continue;
+        }
+        try {
+            $tabla = nombreLaboratorioSeguro($linea);
+        } catch (Throwable) {
+            $tabla = null;
+        }
+    }
+
+    return $mapa;
+}
+
+/** @return array<string, string> */
+function modulosOcultables(): array
+{
+    return [
+        'gastos' => 'Gastos',
+        'gastos_comunes' => 'Facturas',
+        'cosechas' => 'Cosechas',
+        'liquidaciones_comunes' => 'Liquidaciones',
+        'subvenciones' => 'Subvenciones',
+        'catastro' => 'Catastro',
+        'incidencias' => 'Incidencias',
+    ];
+}
+
+/** @return list<string> */
+function modulosOcultos(): array
+{
+    $lista = json_decode(parametroApp('modulos_ocultos', ''), true);
+    if (!is_array($lista)) {
+        return [];
+    }
+    $validos = array_keys(modulosOcultables());
+
+    return array_values(array_filter($lista, static fn ($clave): bool => is_string($clave) && in_array($clave, $validos, true)));
+}
+
+function moduloVisible(string $clave): bool
+{
+    return !in_array($clave, modulosOcultos(), true);
+}
+
+function paginaDeModulo(string $pagina): ?string
+{
+    return match ($pagina) {
+        'gastos', 'gastos_pdf' => 'gastos',
+        'gastos_comunes' => 'gastos_comunes',
+        'cosechas', 'cosechas_comunes' => 'cosechas',
+        'liquidaciones', 'liquidaciones_comunes' => 'liquidaciones_comunes',
+        'subvenciones', 'subvenciones_comunes', 'subvenciones_pdf' => 'subvenciones',
+        'catastro' => 'catastro',
+        'incidencias' => 'incidencias',
+        default => null,
+    };
+}
+
+/** @param list<string> $ocultos */
+function guardarModulosOcultos(array $ocultos): void
+{
+    $validos = array_keys(modulosOcultables());
+    $limpios = array_values(array_unique(array_filter(
+        $ocultos,
+        static fn ($clave): bool => is_string($clave) && in_array($clave, $validos, true),
+    )));
+    guardarParametro('modulos_ocultos', json_encode($limpios, JSON_UNESCAPED_UNICODE));
+    registrarOperacion('modulos', $limpios === [] ? 'todos visibles' : implode(', ', $limpios));
+}
+
+/** @return array{tarjetas: list<string>, bloques: list<string>} */
+function ordenPanel(string $usuarioId): array
+{
+    $datos = json_decode(parametroApp('panel_orden_' . $usuarioId, ''), true);
+    $tarjetas = [];
+    $bloques = [];
+    if (is_array($datos)) {
+        foreach ($datos['tarjetas'] ?? [] as $id) {
+            if (is_string($id) && $id !== '') {
+                $tarjetas[] = $id;
+            }
+        }
+        foreach ($datos['bloques'] ?? [] as $id) {
+            if (is_string($id) && $id !== '') {
+                $bloques[] = $id;
+            }
+        }
+    }
+
+    return ['tarjetas' => $tarjetas, 'bloques' => $bloques];
+}
+
+/** @param list<string> $tarjetas @param list<string> $bloques */
+function guardarOrdenPanel(string $usuarioId, array $tarjetas, array $bloques): void
+{
+    guardarParametro('panel_orden_' . $usuarioId, json_encode([
+        'tarjetas' => array_values(array_filter(
+            $tarjetas,
+            static fn ($id): bool => is_string($id) && preg_match('/^(total|anio-\d{4})$/', $id) === 1,
+        )),
+        'bloques' => array_values(array_filter($bloques, static fn ($id): bool => is_string($id) && $id !== '')),
+    ], JSON_UNESCAPED_UNICODE));
+}
+
+/**
+ * @param list<array<string, mixed>> $filas
+ * @return array{anios: list<int>, grupos: array<string, array<int, float>>}
+ */
+function tablaDinamica(array $filas, string $grupoClave, string $valorClave): array
+{
+    $soloOlivar = idOlivarEnVista();
+    $anios = [];
+    $grupos = [];
+    foreach ($filas as $fila) {
+        if ($soloOlivar !== null && (string) ($fila['explotacionId'] ?? '') !== $soloOlivar) {
+            continue;
+        }
+        $anio = anioDeFilaInforme($fila);
+        if ($anio <= 0) {
+            continue;
+        }
+        $grupo = trim((string) ($fila[$grupoClave] ?? ''));
+        if ($grupo === '') {
+            $grupo = 'Sin dato';
+        }
+        $anios[$anio] = $anio;
+        $grupos[$grupo][$anio] = ($grupos[$grupo][$anio] ?? 0.0) + (float) ($fila[$valorClave] ?? 0);
+    }
+    rsort($anios, SORT_NUMERIC);
+    ksort($grupos, SORT_NATURAL | SORT_FLAG_CASE);
+
+    return ['anios' => array_values($anios), 'grupos' => $grupos];
+}
+
+/** @return list<array{fecha: string, tipo: string, texto: string}> */
+function eventosCalendario(string $usuarioId, bool $soloMiParte): array
+{
+    $soloOlivar = idOlivarEnVista();
+    $eventos = [];
+    $cabe = static function (array $fila) use ($soloOlivar): bool {
+        return $soloOlivar === null || (string) ($fila['explotacionId'] ?? '') === $soloOlivar;
+    };
+    foreach (filasInforme('gastos', $usuarioId, $soloMiParte) as $fila) {
+        if (!$cabe($fila)) {
+            continue;
+        }
+        $eventos[] = [
+            'fecha' => substr((string) $fila['fecha'], 0, 10),
+            'tipo' => 'gastos',
+            'texto' => (string) $fila['categoria'] . ' · ' . formatearEuro((float) $fila['importe']),
+        ];
+    }
+    foreach (filasInforme('liquidaciones', $usuarioId, $soloMiParte) as $fila) {
+        if (!$cabe($fila)) {
+            continue;
+        }
+        $eventos[] = [
+            'fecha' => substr((string) $fila['fecha'], 0, 10),
+            'tipo' => 'liquidaciones',
+            'texto' => 'Liquidación · ' . formatearEuro((float) $fila['importe']),
+        ];
+    }
+    foreach (filasInforme('subvenciones', $usuarioId, $soloMiParte) as $fila) {
+        if (!$cabe($fila)) {
+            continue;
+        }
+        $eventos[] = [
+            'fecha' => substr((string) $fila['fecha'], 0, 10),
+            'tipo' => 'subvenciones',
+            'texto' => 'Ayuda · ' . formatearEuro((float) $fila['importe']),
+        ];
+    }
+    foreach (filasInforme('cosechas', $usuarioId, $soloMiParte) as $fila) {
+        if (!$cabe($fila) || (string) ($fila['cierre'] ?? '') === '') {
+            continue;
+        }
+        $eventos[] = [
+            'fecha' => substr((string) $fila['cierre'], 0, 10),
+            'tipo' => 'cosechas',
+            'texto' => 'Cierre ' . (int) $fila['anio'],
+        ];
+    }
+    usort($eventos, static fn (array $a, array $b): int => strcmp($a['fecha'], $b['fecha']));
+
+    return $eventos;
+}
+
+function reabrirIncidencia(string $id, string $usuarioId, bool $esAdmin): void
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT usuario_id FROM incidencias WHERE id = ?');
+    $stmt->execute([$id]);
+    $fila = $stmt->fetch();
+    if (!$fila) {
+        throw new RuntimeException('Incidencia no encontrada.');
+    }
+    if (!$esAdmin && (string) $fila['usuario_id'] !== $usuarioId) {
+        throw new RuntimeException('No puedes reabrir esa incidencia.');
+    }
+    $bd->prepare(
+        "UPDATE incidencias SET estado = 'abierta', solucion = NULL, resuelta_en = NULL WHERE id = ?",
+    )->execute([$id]);
+    registrarOperacion('incidencia_reabierta', $id);
+}
+
+/** @return list<array{nombre: string, columnas: list<array{name: string, type: string, pk: int}>, apunta: list<string>}> */
+function esquemaTablasOlivar(): array
+{
+    $bd = obtenerConexion();
+    $tablas = [];
+    $nombres = $bd->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")->fetchAll();
+    foreach ($nombres as $fila) {
+        $nombre = (string) $fila['name'];
+        if (!preg_match('/^[a-z_]+$/', $nombre)) {
+            continue;
+        }
+        $columnas = [];
+        foreach ($bd->query('PRAGMA table_info("' . $nombre . '")') as $columna) {
+            if ((string) $columna['name'] === 'password') {
+                continue;
+            }
+            $columnas[] = [
+                'name' => (string) $columna['name'],
+                'type' => (string) $columna['type'],
+                'pk' => (int) $columna['pk'],
+            ];
+        }
+        $apunta = [];
+        foreach ($bd->query('PRAGMA foreign_key_list("' . $nombre . '")') as $clave) {
+            $destino = (string) $clave['table'];
+            if (!in_array($destino, $apunta, true)) {
+                $apunta[] = $destino;
+            }
+        }
+        $tablas[] = ['nombre' => $nombre, 'columnas' => $columnas, 'apunta' => $apunta];
+    }
+
+    return $tablas;
 }

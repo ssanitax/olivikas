@@ -10,7 +10,7 @@ $permitidas = [
     'olivares', 'resumen', 'catastro', 'gastos', 'gastos_comunes', 'gastos_pdf', 'subvenciones', 'subvenciones_comunes', 'subvenciones_pdf',
     'cosechas', 'liquidaciones', 'liquidaciones_comunes', 'cosechas_comunes',
     'login', 'instalador', 'admin', 'laboratorio', 'logout',
-    'panel', 'informes', 'extraccion', 'incidencias', 'integracion',
+    'panel', 'calendario', 'informes', 'extraccion', 'incidencias', 'integracion',
 ];
 
 if (!in_array($pagina, $permitidas, true)) {
@@ -48,6 +48,17 @@ if ($pagina === 'olivares' || $pagina === 'catastro' || $pagina === 'gastos_comu
     exigirAdmin();
 } else {
     exigirSesion();
+}
+
+$moduloPedido = paginaDeModulo($pagina);
+if ($moduloPedido !== null && !moduloVisible($moduloPedido)) {
+    iniciarPagina('Módulo apagado', $pagina);
+    cabeceraPagina('Módulo apagado', 'Está quitado del menú. Los datos siguen guardados.');
+    if (!empty($_SESSION['es_admin'])) {
+        echo '<p><a href="' . esc(url('admin', ['seccion' => 'modulos'])) . '">Volver a activarlo</a></p>';
+    }
+    cerrarPagina();
+    exit;
 }
 
 $archivo = __DIR__ . '/paginas/' . $pagina . '.php';

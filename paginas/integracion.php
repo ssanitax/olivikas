@@ -73,6 +73,26 @@ cabeceraPagina(
 </section>
 
 <section class="tarjeta" style="margin-top:1.5rem">
+    <h3 class="titulo-tarjeta">Tablas del olivar</h3>
+    <p class="ayuda-estadistica">Las tablas reales y a cuál apuntan. Solo lectura: el laboratorio es el sitio para probar otro modelo.</p>
+    <div class="esquema-tablas">
+        <?php foreach (esquemaTablasOlivar() as $tablaEsquema): ?>
+            <article class="esquema-tabla">
+                <h4><?= esc($tablaEsquema['nombre']) ?></h4>
+                <ul>
+                    <?php foreach ($tablaEsquema['columnas'] as $columnaEsquema): ?>
+                        <li><?= esc($columnaEsquema['name']) ?> <span class="texto-tierra"><?= esc($columnaEsquema['type']) ?></span></li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php if ($tablaEsquema['apunta'] !== []): ?>
+                    <p class="ayuda-estadistica">Apunta a <?= esc(implode(', ', $tablaEsquema['apunta'])) ?>.</p>
+                <?php endif; ?>
+            </article>
+        <?php endforeach; ?>
+    </div>
+</section>
+
+<section class="tarjeta" style="margin-top:1.5rem">
     <h3 class="titulo-tarjeta">Importar gastos</h3>
     <p class="ayuda-estadistica">
         <?php if ($explotacion === null): ?>

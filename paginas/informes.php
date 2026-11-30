@@ -5,7 +5,8 @@ $soloMiParte = esVistaMiParte();
 $olivarVista = idOlivarEnVista();
 $pedido = (string) ($_GET['tipo'] ?? 'gastos');
 $esGeneral = $pedido === 'general';
-$tipo = $esGeneral || isset(tiposInforme()[$pedido]) ? $pedido : 'gastos';
+$esPivot = $pedido === 'pivot';
+$tipo = $esGeneral || $esPivot || isset(tiposInforme()[$pedido]) ? $pedido : 'gastos';
 $anioGet = trim((string) ($_GET['anio'] ?? ''));
 $anio = $anioGet === '' ? null : (int) $anioGet;
 $busqueda = trim((string) ($_GET['q'] ?? ''));
@@ -13,7 +14,13 @@ $orden = (string) ($_GET['orden'] ?? '');
 $dir = (string) ($_GET['dir'] ?? 'desc');
 $informe = null;
 $bloquesGenerales = [];
-if ($esGeneral) {
+$pivotGastos = null;
+$pivotCosechas = null;
+if ($esPivot) {
+    $anios = [];
+    $pivotGastos = tablaDinamica(filasInforme('gastos', $usuarioId, $soloMiParte), 'categoria', 'importe');
+    $pivotCosechas = tablaDinamica(filasInforme('cosechas', $usuarioId, $soloMiParte), 'olivar', 'kilos');
+} elseif ($esGeneral) {
     $aniosMapa = [];
     foreach (tiposInforme() as $claveTipo => $etiquetaTipo) {
         foreach (aniosInforme($claveTipo, $usuarioId, $soloMiParte) as $anioTipo) {
@@ -87,7 +94,9 @@ iniciarPagina('Informes', 'informes');
 <header class="cabecera-pagina cabecera-informe">
     <div>
         <h2 class="titulo-pagina">Informes</h2>
-        <p class="descripcion-pagina"><?php if ($esGeneral): ?>
+        <p class="descripcion-pagina"><?php if ($esPivot): ?>
+            Gastos por categoría y año, y kilos cosechados por olivar y año.
+        <?php elseif ($esGeneral): ?>
             Las cuatro tablas juntas: filtro por columna, suma, media y con qué frecuencia aparece cada valor.
         <?php elseif ($olivarVista !== null): ?>
             Cómo va este olivar: cada campaña, comparada con las demás.
@@ -104,15 +113,19 @@ iniciarPagina('Informes', 'informes');
         <?= esc($ambitoImpresion) ?>
         · <?= esc(formatearFecha(date('Y-m-d'))) ?>
     </p>
-    <h1><?= $esGeneral
-        ? 'Informe de todas las tablas'
-        : ($anioFoco !== null && (int) $anioFoco > 0 ? 'Informe de la campaña ' . (int) $anioFoco : 'Informe') ?></h1>
+    <h1><?php if ($esPivot): ?>
+            Tablas pivotantes
+        <?php elseif ($esGeneral): ?>
+            Informe de todas las tablas
+        <?php else: ?>
+            <?= $anioFoco !== null && (int) $anioFoco > 0 ? 'Informe de la campaña ' . (int) $anioFoco : 'Informe' ?>
+        <?php endif; ?></h1>
 </header>
 <?php
 selectorVistaBalance('informes');
 ?>
 
-<?php if ($esGeneral): ?>
+<?php if ($esGeneral || $esPivot): ?>
 <?php elseif ($negocio['anios'] === []): ?>
     <section class="tarjeta vacio">
         <p><strong>Todavía no hay campañas con datos</strong></p>
@@ -336,20 +349,29 @@ selectorVistaBalance('informes');
 <?php endif; ?>
 
 <h3 class="titulo-seccion-panel informe-anexo">
-    <?= $esGeneral ? 'Todas las tablas' : 'Detalle de movimientos' ?>
-    <?php if (!$esGeneral): ?>
+    <?php if ($esPivot): ?>
+        Tablas pivotantes
+    <?php elseif ($esGeneral): ?>
+        Todas las tablas
+    <?php else: ?>
+        Detalle de movimientos
+    <?php endif; ?>
+    <?php if (!$esGeneral && !$esPivot): ?>
         <span class="solo-impresion"> · <?= esc(tiposInforme()[$tipo]) ?><?= $anio !== null ? ' ' . (int) $anio : '' ?></span>
     <?php endif; ?>
 </h3>
 <nav class="selector-vista-balance" aria-label="Tipo de informe">
     <a href="<?= esc(url('informes', ['tipo' => 'general', 'vista' => vistaBalanceActiva()])) ?>"
         class="<?= $esGeneral ? 'activo' : '' ?>">Todas las tablas</a>
+    <a href="<?= esc(url('informes', ['tipo' => 'pivot', 'vista' => vistaBalanceActiva()])) ?>"
+        class="<?= $esPivot ? 'activo' : '' ?>">Tabla pivotante</a>
     <?php foreach (tiposInforme() as $clave => $etiqueta): ?>
         <a href="<?= esc(url('informes', ['tipo' => $clave, 'vista' => vistaBalanceActiva()])) ?>"
             class="<?= $clave === $tipo ? 'activo' : '' ?>"><?= esc($etiqueta) ?></a>
     <?php endforeach; ?>
 </nav>
 
+<?php if (!$esPivot): ?>
 <form method="get" action="index.php" class="filtros-informe">
     <input type="hidden" name="p" value="informes">
     <input type="hidden" name="tipo" value="<?= esc($tipo) ?>">
@@ -368,14 +390,15 @@ selectorVistaBalance('informes');
         <input type="search" name="q" value="<?= esc($busqueda) ?>" placeholder="Olivar, texto…">
     </label>
     <button type="submit" class="boton boton-primario">Filtrar</button>
-    <?php if (!$esGeneral && $informe !== null): ?>
+    <?php if ($esGeneral): ?>
+        <button type="button" class="boton boton-secundario" id="exportar-todo-csv">CSV de las cuatro</button>
+    <?php elseif ($informe !== null): ?>
         <a class="boton boton-secundario" href="<?= esc(url('informes', $paramsBase + ['formato' => 'csv', 'orden' => $orden, 'dir' => $dir])) ?>">CSV</a>
         <a class="boton boton-secundario" href="<?= esc(url('informes', $paramsBase + ['formato' => 'html', 'orden' => $orden, 'dir' => $dir])) ?>">HTML</a>
         <a class="boton boton-secundario" href="<?= esc(url('informes', $paramsBase + ['formato' => 'md', 'orden' => $orden, 'dir' => $dir])) ?>">Markdown</a>
-    <?php else: ?>
-        <button type="button" class="boton boton-secundario" id="exportar-todo-csv">CSV de las cuatro</button>
     <?php endif; ?>
 </form>
+<?php endif; ?>
 
 <?php if ($esGeneral): ?>
 <p class="ayuda-estadistica">Cada tabla se filtra por columna. La suma, la media y el anillo usan solo las filas que siguen visibles. CSV, HTML y Markdown descargan esas mismas filas.</p>
@@ -646,6 +669,45 @@ selectorVistaBalance('informes');
     }
 })();
 </script>
+<?php elseif ($esPivot && $pivotGastos !== null && $pivotCosechas !== null): ?>
+<?php
+$pintarPivot = static function (string $titulo, array $pivot, callable $formato): void {
+    $aniosPivot = $pivot['anios'];
+    ?>
+    <section class="tarjeta" style="margin-bottom:1rem">
+        <h3 class="titulo-tarjeta"><?= esc($titulo) ?></h3>
+        <?php if ($aniosPivot === []): ?>
+            <p class="ayuda-estadistica">No hay cifras para esta vista.</p>
+        <?php else: ?>
+            <div class="tabla-contenedor">
+                <table class="tabla">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <?php foreach ($aniosPivot as $anioPivot): ?>
+                                <th><?= (int) $anioPivot ?></th>
+                            <?php endforeach; ?>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($pivot['grupos'] as $grupo => $porAnio): ?>
+                            <tr>
+                                <th><?= esc((string) $grupo) ?></th>
+                                <?php foreach ($aniosPivot as $anioPivot): ?>
+                                    <td><?= isset($porAnio[$anioPivot]) ? esc($formato((float) $porAnio[$anioPivot])) : '—' ?></td>
+                                <?php endforeach; ?>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+    <?php
+};
+$pintarPivot('Gastos por categoría y año', $pivotGastos, formatearEuro(...));
+$pintarPivot('Kilos por olivar y año', $pivotCosechas, formatearKg(...));
+?>
 <?php else: ?>
 <section class="tarjeta">
     <?php if (count($informe['filas']) === 0): ?>

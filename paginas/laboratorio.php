@@ -75,7 +75,7 @@ cabeceraPagina(
 
 <section class="tarjeta">
     <h3 class="titulo-tarjeta">Modelo de datos</h3>
-    <p class="ayuda-estadistica">Una línea con el nombre de la tabla y, debajo, cada campo con un guion. Al crear, se sustituye solo el laboratorio.</p>
+    <p class="ayuda-estadistica">Una línea con la tabla y, debajo, cada campo con un guion. El tipo es opcional: fecha: DATE, importe: DECIMAL, estado: ENUM(pendiente, cobrada). Al crear, se sustituye solo el laboratorio.</p>
     <form method="post" class="form-laboratorio">
         <input type="hidden" name="accion" value="instalar_modelo">
         <label class="campo">
@@ -110,34 +110,48 @@ cabeceraPagina(
             <?php if ($registro !== null): ?>
                 <input type="hidden" name="id" value="<?= (int) $registro['id'] ?>">
             <?php endif; ?>
+            <?php $camposModelo = camposDelModeloLaboratorio()[$tabla] ?? []; ?>
             <?php foreach ($columnas as $columna): ?>
                 <?php
                 if ($columna['pk'] === 1 || $columna['name'] === 'id') {
                     continue;
                 }
                 $nombreCampo = $columna['name'];
+                $spec = $camposModelo[$nombreCampo] ?? ['control' => 'text', 'opciones' => [], 'largo' => null];
                 $valorCampo = $registro !== null ? (string) ($registro[$nombreCampo] ?? '') : '';
-                $bajo = strtolower($nombreCampo);
-                $tipoCampo = 'text';
-                if (str_contains($bajo, 'email')) {
-                    $tipoCampo = 'email';
-                } elseif (str_contains($bajo, 'telefono') || str_contains($bajo, 'teléfono')) {
-                    $tipoCampo = 'tel';
-                } elseif (str_contains($bajo, 'fecha')) {
-                    $tipoCampo = 'date';
-                } elseif (str_contains($bajo, 'hora')) {
-                    $tipoCampo = 'time';
-                } elseif (preg_match('/precio|importe|cantidad|total|rendimiento|hectarea|tarifa/', $bajo) === 1) {
-                    $tipoCampo = 'number';
-                }
-                $esLargo = preg_match('/nota|descripcion|observ/', $bajo) === 1;
+                $marcados = array_map('trim', explode(',', $valorCampo));
                 ?>
                 <label class="campo">
                     <span><?= esc($nombreCampo) ?></span>
-                    <?php if ($esLargo): ?>
+                    <?php if ($spec['control'] === 'textarea'): ?>
                         <textarea name="<?= esc($nombreCampo) ?>" rows="3"><?= esc($valorCampo) ?></textarea>
+                    <?php elseif ($spec['control'] === 'enum'): ?>
+                        <span class="opciones-campo">
+                            <?php foreach ($spec['opciones'] as $opcion): ?>
+                                <label><input type="radio" name="<?= esc($nombreCampo) ?>" value="<?= esc($opcion) ?>" <?= $valorCampo === $opcion ? 'checked' : '' ?>> <?= esc($opcion) ?></label>
+                            <?php endforeach; ?>
+                        </span>
+                    <?php elseif ($spec['control'] === 'set'): ?>
+                        <span class="opciones-campo">
+                            <?php foreach ($spec['opciones'] as $opcion): ?>
+                                <label><input type="checkbox" name="<?= esc($nombreCampo) ?>[]" value="<?= esc($opcion) ?>" <?= in_array($opcion, $marcados, true) ? 'checked' : '' ?>> <?= esc($opcion) ?></label>
+                            <?php endforeach; ?>
+                        </span>
+                    <?php elseif ($spec['control'] === 'bool'): ?>
+                        <input type="checkbox" name="<?= esc($nombreCampo) ?>" value="1" <?= $valorCampo === '1' ? 'checked' : '' ?>>
                     <?php else: ?>
-                        <input type="<?= esc($tipoCampo) ?>" name="<?= esc($nombreCampo) ?>" value="<?= esc($valorCampo) ?>"<?= $tipoCampo === 'number' ? ' step="any"' : '' ?>>
+                        <?php
+                        $tipoHtml = match ($spec['control']) {
+                            'date' => 'date',
+                            'time' => 'time',
+                            'decimal', 'entero' => 'number',
+                            default => 'text',
+                        };
+                        ?>
+                        <input type="<?= esc($tipoHtml) ?>" name="<?= esc($nombreCampo) ?>" value="<?= esc($valorCampo) ?>"
+                            <?= $spec['control'] === 'decimal' ? 'step="any"' : '' ?>
+                            <?= $spec['control'] === 'entero' ? 'step="1"' : '' ?>
+                            <?= $spec['largo'] !== null ? 'maxlength="' . (int) $spec['largo'] . '"' : '' ?>>
                     <?php endif; ?>
                 </label>
             <?php endforeach; ?>

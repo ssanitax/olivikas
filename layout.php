@@ -12,6 +12,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
 
     $menu = [
         'panel' => 'Panel',
+        'calendario' => 'Calendario',
         'olivares' => 'Olivares',
         'resumen' => 'Resumen',
         'catastro' => 'Catastro',
@@ -62,6 +63,9 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
             </div>
             <nav class="navegacion" aria-label="Cuenta">
                 <?php foreach ($menu as $clave => $etiqueta): ?>
+                    <?php if (!moduloVisible($clave)) {
+                        continue;
+                    } ?>
                     <a href="<?= esc(url($clave)) ?>" class="enlace-nav<?= $clave === $paginaActiva ? ' activo' : '' ?>">
                         <?= esc($etiqueta) ?>
                     </a>

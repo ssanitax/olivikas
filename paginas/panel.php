@@ -1,6 +1,12 @@
 <?php
 
 $usuarioId = (string) $_SESSION['usuario_id'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['accion'] ?? '') === 'ordenar_panel') {
+    $tarjetas = json_decode((string) ($_POST['tarjetas'] ?? ''), true);
+    guardarOrdenPanel($usuarioId, is_array($tarjetas) ? $tarjetas : [], []);
+    http_response_code(204);
+    exit;
+}
 $panel = datosPanel($usuarioId, false, idOlivarEnVista());
 $global = $panel['global'];
 $porAnio = $panel['porAnio'];
@@ -208,6 +214,30 @@ foreach ($otrosAbiertos as $otro) {
         'nota' => 'Tampoco está liquidado: queda aceituna sin vender.',
     ];
 }
+foreach ($tramos as &$tramo) {
+    $tramo['id'] = $tramo['clave'] === 'total' ? 'total' : 'anio-' . $tramo['titulo'];
+}
+unset($tramo);
+$ordenTarjetas = ordenPanel($usuarioId)['tarjetas'];
+usort($tramos, static function (array $a, array $b) use ($ordenTarjetas): int {
+    $ia = array_search($a['id'], $ordenTarjetas, true);
+    $ib = array_search($b['id'], $ordenTarjetas, true);
+
+    return ($ia === false ? 100 : $ia) <=> ($ib === false ? 100 : $ib);
+});
+
+$campanasAbiertas = [];
+$campanasCerradas = [];
+foreach ($porAnio as $filaCampana) {
+    $kgCosecha = (float) $filaCampana['kilosCosecha'];
+    $kgVendidos = (float) $filaCampana['kilosLiquidados'];
+    $sigueAbierta = $kgCosecha > 0 && $kgVendidos / $kgCosecha < 0.5;
+    if ($sigueAbierta) {
+        $campanasAbiertas[] = $filaCampana;
+    } else {
+        $campanasCerradas[] = $filaCampana;
+    }
+}
 
 $abiertas = contarIncidenciasAbiertas($usuarioId, !empty($_SESSION['es_admin']));
 
@@ -221,7 +251,7 @@ cabeceraPagina(
 );
 ?>
 
-<?php if ($abiertas > 0): ?>
+<?php if ($abiertas > 0 && moduloVisible('incidencias')): ?>
     <p class="aviso aviso-panel">
         <?= $abiertas === 1 ? 'Hay 1 incidencia abierta.' : 'Hay ' . (int) $abiertas . ' incidencias abiertas.' ?>
         <a href="<?= esc(url('incidencias')) ?>">Verlas</a>
@@ -230,7 +260,7 @@ cabeceraPagina(
 
 <div class="panel-tramos" style="--tramos: <?= count($tramos) ?>">
     <?php foreach ($tramos as $tramo): ?>
-        <section class="panel-tramo panel-tramo-<?= esc($tramo['clave']) ?>">
+        <section class="panel-tramo panel-tramo-<?= esc($tramo['clave']) ?>" draggable="true" data-id="<?= esc($tramo['id']) ?>">
             <p class="panel-tramo-detalle"><?= esc($tramo['detalle']) ?></p>
             <h3 class="panel-tramo-titulo"><?= esc($tramo['titulo']) ?></h3>
             <?php if ($tramo['periodo'] !== null): ?>
@@ -335,5 +365,56 @@ cabeceraPagina(
         );
     endforeach; ?>
 </div>
+
+<section class="panel-bloque">
+    <h3 class="titulo-seccion-panel">Campañas</h3>
+    <p class="ayuda-estadistica">Abierta si queda por vender al menos la mitad de la aceituna. Cerrada cuando ya está liquidada en su mayor parte.</p>
+    <div class="kanban">
+        <?php foreach (['Abiertas' => $campanasAbiertas, 'Cerradas' => $campanasCerradas] as $tituloColumna => $filasColumna): ?>
+            <section class="kanban-columna">
+                <h3><?= esc($tituloColumna) ?> · <?= count($filasColumna) ?></h3>
+                <?php if ($filasColumna === []): ?>
+                    <p class="ayuda-estadistica">Ninguna.</p>
+                <?php endif; ?>
+                <?php foreach ($filasColumna as $filaCampana): ?>
+                    <article class="kanban-tarjeta">
+                        <strong><?= (int) $filaCampana['anio'] ?></strong>
+                        <p><?= esc(formatearEuro((float) $filaCampana['beneficio'])) ?> · <?= esc(formatearKg((float) $filaCampana['kilosPendientes'])) ?> pendientes</p>
+                    </article>
+                <?php endforeach; ?>
+            </section>
+        <?php endforeach; ?>
+    </div>
+</section>
+<script>
+(function () {
+    var rejilla = document.querySelector('.panel-tramos');
+    if (!rejilla) return;
+    var origen = null;
+    rejilla.querySelectorAll('.panel-tramo').forEach(function (tarjeta) {
+        tarjeta.addEventListener('dragstart', function () {
+            origen = tarjeta;
+            tarjeta.classList.add('arrastrando');
+        });
+        tarjeta.addEventListener('dragend', function () {
+            tarjeta.classList.remove('arrastrando');
+            origen = null;
+            var datos = new FormData();
+            datos.append('accion', 'ordenar_panel');
+            datos.append('tarjetas', JSON.stringify(Array.prototype.map.call(rejilla.querySelectorAll('.panel-tramo'), function (nodo) {
+                return nodo.dataset.id;
+            })));
+            fetch('index.php?p=panel', { method: 'POST', body: datos, credentials: 'same-origin' });
+        });
+        tarjeta.addEventListener('dragover', function (evento) {
+            evento.preventDefault();
+            if (!origen || origen === tarjeta) return;
+            var rect = tarjeta.getBoundingClientRect();
+            var despues = evento.clientX > rect.left + rect.width / 2;
+            rejilla.insertBefore(origen, despues ? tarjeta.nextSibling : tarjeta);
+        });
+    });
+})();
+</script>
 
 <?php cerrarPagina(); ?>

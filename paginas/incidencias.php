@@ -19,6 +19,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             ponerMensaje('ok', 'Incidencia resuelta.');
         }
+        if ($accion === 'reabrir') {
+            reabrirIncidencia((string) ($_POST['id'] ?? ''), $usuarioId, $esAdmin);
+            ponerMensaje('ok', 'Incidencia abierta de nuevo.');
+        }
     } catch (Throwable $e) {
         ponerMensaje('error', $e->getMessage());
     }
@@ -51,36 +55,75 @@ cabeceraPagina(
 </section>
 
 <section class="tarjeta" style="margin-top:1.5rem">
-    <h3 class="titulo-tarjeta">Listado</h3>
-    <?php if (count($incidencias) === 0): ?>
-        <p class="ayuda-estadistica">No hay incidencias.</p>
-    <?php else: ?>
-        <?php foreach ($incidencias as $incidencia): ?>
-            <article class="aviso" style="margin-bottom:1rem">
-                <strong><?= esc((string) $incidencia['titulo']) ?></strong>
-                · <?= esc((string) $incidencia['estado']) ?>
-                <?php if (!empty($incidencia['autor'])): ?>
-                    · <?= esc((string) $incidencia['autor']) ?>
-                <?php endif; ?>
-                <?php if (!empty($incidencia['detalle'])): ?>
-                    <p><?= esc((string) $incidencia['detalle']) ?></p>
-                <?php endif; ?>
-                <?php if ((string) $incidencia['estado'] === 'resuelta'): ?>
-                    <p class="texto-tierra">Solución: <?= esc((string) ($incidencia['solucion'] ?? '')) ?></p>
-                <?php else: ?>
-                    <form method="post" action="<?= esc(url('incidencias')) ?>" class="filtros-informe">
-                        <input type="hidden" name="accion" value="resolver">
-                        <input type="hidden" name="id" value="<?= esc((string) $incidencia['id']) ?>">
-                        <label class="campo">
-                            <span>Solución</span>
-                            <input type="text" name="solucion" required>
-                        </label>
-                        <button type="submit" class="boton boton-secundario">Resolver</button>
-                    </form>
-                <?php endif; ?>
-            </article>
+    <h3 class="titulo-tarjeta">Tablero</h3>
+    <p class="ayuda-estadistica">Arrastra una incidencia a la otra columna. Al resolverla hay que dejar escrita la solución.</p>
+    <?php
+    $columnas = ['abierta' => 'Abiertas', 'resuelta' => 'Resueltas'];
+    ?>
+    <div class="kanban" id="kanban-incidencias">
+        <?php foreach ($columnas as $estado => $titulo): ?>
+            <section class="kanban-columna" data-estado="<?= esc($estado) ?>">
+                <h3><?= esc($titulo) ?></h3>
+                <?php foreach ($incidencias as $incidencia): ?>
+                    <?php if ((string) $incidencia['estado'] !== $estado) {
+                        continue;
+                    } ?>
+                    <article class="kanban-tarjeta" draggable="true" data-id="<?= esc((string) $incidencia['id']) ?>">
+                        <strong><?= esc((string) $incidencia['titulo']) ?></strong>
+                        <?php if (!empty($incidencia['autor'])): ?>
+                            <p class="texto-tierra"><?= esc((string) $incidencia['autor']) ?></p>
+                        <?php endif; ?>
+                        <?php if (!empty($incidencia['detalle'])): ?>
+                            <p><?= esc((string) $incidencia['detalle']) ?></p>
+                        <?php endif; ?>
+                        <?php if ($estado === 'resuelta'): ?>
+                            <p class="texto-tierra">Solución: <?= esc((string) ($incidencia['solucion'] ?? '')) ?></p>
+                        <?php else: ?>
+                            <label class="campo">
+                                <span>Solución</span>
+                                <input type="text" class="solucion-incidencia" placeholder="Cómo ha quedado">
+                            </label>
+                        <?php endif; ?>
+                    </article>
+                <?php endforeach; ?>
+            </section>
         <?php endforeach; ?>
-    <?php endif; ?>
+    </div>
 </section>
+<script>
+(function () {
+    var tablero = document.getElementById('kanban-incidencias');
+    if (!tablero) return;
+    var origen = null;
+    tablero.querySelectorAll('.kanban-tarjeta').forEach(function (tarjeta) {
+        tarjeta.addEventListener('dragstart', function () { origen = tarjeta; });
+    });
+    tablero.querySelectorAll('.kanban-columna').forEach(function (columna) {
+        columna.addEventListener('dragover', function (evento) { evento.preventDefault(); });
+        columna.addEventListener('drop', function (evento) {
+            evento.preventDefault();
+            if (!origen) return;
+            var destino = columna.dataset.estado;
+            var actual = origen.parentElement.dataset.estado;
+            if (destino === actual) return;
+            var solucion = '';
+            if (destino === 'resuelta') {
+                var campo = origen.querySelector('.solucion-incidencia');
+                solucion = campo ? campo.value.trim() : '';
+                if (solucion === '') {
+                    solucion = window.prompt('¿Cómo se ha resuelto?') || '';
+                }
+                if (solucion.trim() === '') return;
+            }
+            var datos = new FormData();
+            datos.append('accion', destino === 'resuelta' ? 'resolver' : 'reabrir');
+            datos.append('id', origen.dataset.id);
+            datos.append('solucion', solucion);
+            fetch('index.php?p=incidencias', { method: 'POST', body: datos, credentials: 'same-origin' })
+                .then(function () { window.location.reload(); });
+        });
+    });
+})();
+</script>
 
 <?php cerrarPagina(); ?>
