@@ -25,7 +25,7 @@ selectorVistaBalance('liquidaciones');
 
 <section class="tarjeta">
     <div class="cabecera-tarjeta">
-        <h3 class="titulo-tarjeta">Ingresos imputados a este olivar</h3>
+        <h2 class="titulo-tarjeta">Ingresos imputados a este olivar</h2>
         <span class="importe-positivo">Total: <?= esc(formatearEuro($totalIngresos)) ?></span>
     </div>
 

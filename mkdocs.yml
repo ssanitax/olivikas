@@ -1,0 +1,69 @@
+# Ayuda de Olivikas. Fuente: docs/ (Markdown). Resultado: ayuda/ (HTML), que la aplicación sirve en /ayuda/.
+# Para regenerarla:  python -m mkdocs build
+site_name: Ayuda de Olivikas
+site_description: Manual de usuario, guía de referencia y manuales de instalación y administración de Olivikas.
+docs_dir: docs
+site_dir: ayuda
+# Páginas como archivos .html: así funcionan con el servidor de PHP y abriendo el archivo directamente.
+use_directory_urls: false
+
+theme:
+  name: readthedocs
+  locale: es
+  navigation_depth: 3
+  collapse_navigation: false
+  sticky_navigation: true
+  include_homepage_in_sidebar: true
+
+extra_css:
+  - css/ayuda.css
+
+plugins:
+  - search:
+      lang: es
+
+markdown_extensions:
+  - toc:
+      permalink: "¶"
+      permalink_title: Enlace a este apartado
+  - admonition
+  - attr_list
+  - tables
+  - def_list
+
+nav:
+  - Inicio: index.md
+  - Guía rápida y preguntas frecuentes: guia-rapida.md
+  - Manual de usuario:
+      - Antes de empezar: manual/index.md
+      - Tareas principales: manual/tareas.md
+      - "Tutorial: una campaña completa": manual/tutorial.md
+  - Guía de referencia:
+      - Cómo está organizada: referencia/index.md
+      - Quién entra: referencia/login.md
+      - Panel: referencia/panel.md
+      - Calendario: referencia/calendario.md
+      - Olivares: referencia/olivares.md
+      - Resumen: referencia/resumen.md
+      - Catastro: referencia/catastro.md
+      - Gastos: referencia/gastos.md
+      - Facturas: referencia/gastos_comunes.md
+      - Cosechas: referencia/cosechas.md
+      - Liquidaciones: referencia/liquidaciones_comunes.md
+      - Liquidaciones de un olivar: referencia/liquidaciones.md
+      - Subvenciones: referencia/subvenciones.md
+      - Incidencias: referencia/incidencias.md
+      - Informes: referencia/informes.md
+      - Extracción: referencia/extraccion.md
+      - Integración: referencia/integracion.md
+      - Administración: referencia/admin.md
+      - Instalación (primera vez): referencia/instalador.md
+      - API de consulta: referencia/api.md
+  - Datos:
+      - Cómo se guardan los datos: datos/index.md
+      - Diccionario de datos: datos/diccionario.md
+  - Instalación y administración:
+      - Instalación: admin/instalacion.md
+      - Configuración: admin/configuracion.md
+      - Administración: admin/administracion.md
+      - Problemas frecuentes: admin/problemas.md

@@ -9,6 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = $_POST['accion'] ?? '';
 
     try {
+        exigirPuedeEditarOlivares((string) $_SESSION['usuario_id'], array_filter([(string) ($_SESSION['explotacion_id'] ?? '')]));
         if ($accion === 'borrar') {
             borrarGasto((string) ($_POST['id'] ?? ''));
             ponerMensaje('ok', 'Gasto borrado.');
@@ -132,7 +133,7 @@ selectorVistaBalance('gastos');
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar gasto' : 'Nuevo gasto' ?></h3>
+        <h2 class="titulo-tarjeta"><?= $editando ? 'Editar gasto' : 'Nuevo gasto' ?></h2>
         <form method="post" action="<?= esc(url('gastos')) ?>" enctype="multipart/form-data">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
@@ -168,8 +169,8 @@ selectorVistaBalance('gastos');
                     <input type="number" name="importe" min="0.01" step="0.01" required
                         value="<?= esc($formulario['importe']) ?>">
                 </label>
-                <label class="campo">
-                    <span>Fecha de pago</span>
+                <label class="campo" data-ayuda="<?= esc(urlAyuda('gastos', 'fecha')) ?>">
+                    <span>Fecha de pago<?= enlaceAyuda('fecha', 'La fecha decide a qué ejercicio (campaña) va el gasto, según el cierre de cada cosecha.') ?></span>
                     <input type="date" name="fecha" required value="<?= esc($formulario['fecha']) ?>">
                 </label>
             </div>
@@ -224,7 +225,7 @@ selectorVistaBalance('gastos');
 
     <section class="tarjeta">
         <div class="cabecera-tarjeta">
-            <h3 class="titulo-tarjeta">Historial</h3>
+            <h2 class="titulo-tarjeta">Historial</h2>
             <span class="importe-negativo">Total: <?= esc(formatearEuro($totalGastos)) ?></span>
         </div>
 

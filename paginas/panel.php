@@ -7,7 +7,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (string) ($_POST['accion'] ?? '') =
     http_response_code(204);
     exit;
 }
-$panel = datosPanel($usuarioId, false, idOlivarEnVista());
+$panel = datosPanel($usuarioId, esVistaMiParte(), idOlivarEnVista());
 $global = $panel['global'];
 $porAnio = $panel['porAnio'];
 
@@ -249,6 +249,7 @@ cabeceraPagina(
         ? 'Cómo va ' . etiquetaOlivarLista((string) $olivarVista['nombre'], $olivarVista['mote'] ?? null) . '. Cada ejercicio va de una recogida a la siguiente.'
         : 'Cómo van tus olivares, ejercicio a ejercicio. Cada uno va de una recogida a la siguiente.',
 );
+selectorVistaBalance('panel');
 ?>
 
 <?php if ($abiertas > 0 && moduloVisible('incidencias')): ?>
@@ -262,7 +263,7 @@ cabeceraPagina(
     <?php foreach ($tramos as $tramo): ?>
         <section class="panel-tramo panel-tramo-<?= esc($tramo['clave']) ?>" draggable="true" data-id="<?= esc($tramo['id']) ?>">
             <p class="panel-tramo-detalle"><?= esc($tramo['detalle']) ?></p>
-            <h3 class="panel-tramo-titulo"><?= esc($tramo['titulo']) ?></h3>
+            <h2 class="panel-tramo-titulo"><?= esc($tramo['titulo']) ?></h2>
             <?php if ($tramo['periodo'] !== null): ?>
                 <p class="panel-tramo-periodo"><?= esc($tramo['periodo']) ?></p>
             <?php endif; ?>
@@ -304,7 +305,7 @@ cabeceraPagina(
 
 <?php if ($aceitePorAnio !== []): ?>
     <section class="panel-rendimiento">
-        <h3>Cuánto aceite ha dado el kilo</h3>
+        <h2>Cuánto aceite ha dado el kilo</h2>
         <p>
             Litros de aceite por cada 100 kg de aceituna.
             <?php if ($aceiteTotal !== null && count($aceitePorAnio) >= 2): ?>
@@ -339,7 +340,7 @@ cabeceraPagina(
 ) ?>
 
 <?php if ($panel['kilosPorOlivar'] !== []): ?>
-    <h3 class="titulo-seccion-panel">Cosecha por olivar</h3>
+    <h2 class="titulo-seccion-panel">Cosecha por olivar</h2>
     <div class="rejilla-graficas panel-tarta">
         <?= graficaSvg(
             'tarta',
@@ -350,7 +351,7 @@ cabeceraPagina(
     </div>
 <?php endif; ?>
 
-<h3 class="titulo-seccion-panel">En qué se va el gasto</h3>
+<h2 class="titulo-seccion-panel">En qué se va el gasto</h2>
 <div class="rejilla-graficas panel-anillos">
     <?php foreach ($anillosGasto as $anillo):
         $sumaAnillo = array_sum($anillo['datos']);
@@ -367,7 +368,7 @@ cabeceraPagina(
 </div>
 
 <section class="panel-bloque">
-    <h3 class="titulo-seccion-panel">Campañas</h3>
+    <h2 class="titulo-seccion-panel">Campañas</h2>
     <p class="ayuda-estadistica">Abierta si queda por vender al menos la mitad de la aceituna. Cerrada cuando ya está liquidada en su mayor parte.</p>
     <div class="kanban">
         <?php foreach (['Abiertas' => $campanasAbiertas, 'Cerradas' => $campanasCerradas] as $tituloColumna => $filasColumna): ?>

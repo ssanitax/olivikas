@@ -18,7 +18,10 @@ $actual = (string) ($_SESSION['usuario_id'] ?? '');
 paginaAuth('Quién entra');
 ?>
 <header class="cabecera-pagina">
-    <h2 class="titulo-pagina">Quién entra</h2>
+    <div class="fila-titulo">
+        <h1 class="titulo-pagina">Quién entra</h1>
+        <?= botonAyuda() ?>
+    </div>
     <p class="descripcion-pagina">Marca la persona. De momento no hace falta contraseña.</p>
 </header>
 <section class="tarjeta">

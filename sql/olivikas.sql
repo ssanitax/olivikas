@@ -1,4 +1,4 @@
--- Olivikas — esquema SQLite (versión 1)
+-- Olivikas — esquema SQLite (versión 2)
 -- La aplicación lo carga sola cuando la base está vacía (PRAGMA user_version = 0).
 -- Los cambios posteriores van en sql/migraciones/ (ver LEEME.md de esa carpeta).
 
@@ -8,7 +8,6 @@ CREATE TABLE IF NOT EXISTS usuarios (
     nombre TEXT NOT NULL,
     password TEXT NOT NULL,
     es_admin INTEGER NOT NULL DEFAULT 0,
-    plan TEXT NOT NULL DEFAULT 'pro',
     creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -20,6 +19,14 @@ CREATE TABLE IF NOT EXISTS explotaciones (
     superficie_m2 REAL NULL,
     num_olivas INTEGER NULL,
     referencia_catastral TEXT NULL,
+    -- Referencia SIGPAC (visor gratuito del Ministerio): provincia, municipio, polígono, parcela y recinto
+    sigpac_provincia INTEGER NULL,
+    sigpac_municipio INTEGER NULL,
+    sigpac_poligono INTEGER NULL,
+    sigpac_parcela INTEGER NULL,
+    sigpac_recinto INTEGER NULL,
+    -- Cómo se reparte entre dueños: 'porcentaje' u 'olivas'
+    modo_reparto TEXT NOT NULL DEFAULT 'porcentaje',
     creado_en TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -27,6 +34,8 @@ CREATE TABLE IF NOT EXISTS usuario_explotacion (
     usuario_id TEXT NOT NULL,
     explotacion_id TEXT NOT NULL,
     participacion REAL NOT NULL DEFAULT 100,
+    -- Olivas de este dueño; solo se usa si el olivar se reparte por olivas
+    olivas INTEGER NULL,
     PRIMARY KEY (usuario_id, explotacion_id),
     FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE,
     FOREIGN KEY (explotacion_id) REFERENCES explotaciones (id) ON DELETE CASCADE
@@ -68,6 +77,8 @@ CREATE TABLE IF NOT EXISTS cosechas (
     anio INTEGER NOT NULL,
     kilos REAL NULL,
     litros_aceite REAL NULL,
+    -- Rendimiento graso en % (opcional): kg de aceite por cada 100 kg de aceituna
+    rendimiento REAL NULL,
     fecha_registro TEXT NOT NULL,
     notas TEXT NULL,
     reparto TEXT NULL,

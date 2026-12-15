@@ -2,8 +2,70 @@
 
 declare(strict_types=1);
 
+/** Pantallas que tienen su propia página en la ayuda (ayuda/referencia/<clave>.html). */
+const PAGINAS_CON_AYUDA = [
+    'login', 'instalador', 'panel', 'calendario', 'olivares', 'resumen', 'catastro', 'gastos', 'gastos_comunes',
+    'cosechas', 'liquidaciones', 'liquidaciones_comunes', 'subvenciones', 'incidencias', 'informes', 'extraccion',
+    'integracion', 'admin',
+];
+
+/** Recuerda en qué pantalla estamos, para que «?» y F1 abran su ayuda. */
+function paginaDeAyuda(?string $pagina = null): string
+{
+    static $actual = '';
+    if ($pagina !== null) {
+        $actual = $pagina;
+    }
+
+    return $actual;
+}
+
+/**
+ * Dirección de la ayuda de una pantalla (y de un apartado suyo, si se da el ancla).
+ * Sin pantalla, la de la pantalla actual. En Administración, el apartado abierto.
+ */
+function urlAyuda(string $pagina = '', string $ancla = ''): string
+{
+    $pagina = $pagina !== '' ? $pagina : paginaDeAyuda();
+    if ($pagina === 'admin' && $ancla === '') {
+        $seccion = (string) ($_GET['seccion'] ?? 'olivares');
+        $ancla = in_array($seccion, ['olivares', 'personas', 'apariencia', 'modulos', 'prueba'], true) ? $seccion : '';
+    }
+    $archivo = in_array($pagina, PAGINAS_CON_AYUDA, true) ? 'referencia/' . $pagina . '.html' : 'referencia/index.html';
+
+    return 'ayuda/' . $archivo . ($ancla !== '' ? '#' . rawurlencode($ancla) : '');
+}
+
+/** Botón «?» de la cabecera: abre la ayuda de esta pantalla en otra pestaña (también con F1). */
+function botonAyuda(): string
+{
+    return '<a class="boton-ayuda" href="' . esc(urlAyuda()) . '" target="_blank" rel="noopener"'
+        . ' title="Ayuda de esta pantalla (F1)" aria-label="Ayuda de esta pantalla (F1)" aria-keyshortcuts="F1">?</a>';
+}
+
+/**
+ * «?» pequeño junto a un campo: abre su apartado de la ayuda. El texto sale también al pasar el ratón.
+ */
+function enlaceAyuda(string $ancla, string $texto, string $pagina = ''): string
+{
+    return '<a class="ayuda-campo" href="' . esc(urlAyuda($pagina, $ancla)) . '" target="_blank" rel="noopener"'
+        . ' title="' . esc($texto) . '" aria-label="Ayuda: ' . esc($texto) . '">?</a>';
+}
+
+/**
+ * F1 abre la ayuda: la del campo en el que se está (si su bloque tiene data-ayuda) o la de la pantalla.
+ */
+function scriptAyuda(): string
+{
+    return '<script>document.addEventListener("keydown",function(e){if(e.key!=="F1")return;e.preventDefault();'
+        . 'var a=document.activeElement&&document.activeElement.closest?document.activeElement.closest("[data-ayuda]"):null;'
+        . 'var u=(a&&a.getAttribute("data-ayuda"))||document.body.getAttribute("data-ayuda");'
+        . 'if(u)window.open(u,"_blank","noopener");});</script>';
+}
+
 function iniciarPagina(string $titulo, string $paginaActiva): void
 {
+    paginaDeAyuda($paginaActiva);
     $usuario = usuarioActual();
     $explotacion = explotacionActiva();
     $misExplotaciones = !empty($_SESSION['usuario_id'])
@@ -53,7 +115,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         <style><?= $reglas ?></style>
     <?php endif; ?>
 </head>
-<body class="pagina-<?= esc($paginaActiva) ?>">
+<body class="pagina-<?= esc($paginaActiva) ?>" data-ayuda="<?= esc(urlAyuda()) ?>">
     <div class="marco">
         <aside class="lateral">
             <div>
@@ -143,18 +205,46 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
 
 function cerrarPagina(): void
 {
-    echo '</main></div></div></body></html>';
+    echo '</main></div></div>' . scriptAyuda() . '</body></html>';
 }
 
+/** Interruptor «Todo el olivar / Mi parte». Solo aparece si el usuario comparte algún olivar. */
 function selectorVistaBalance(string $paginaActiva): void
 {
+    $usuarioId = (string) ($_SESSION['usuario_id'] ?? '');
+    $comparte = false;
+    foreach (explotacionesDelUsuario($usuarioId) as $olivar) {
+        $parte = (float) $olivar['participacion'];
+        if ($parte > 0 && $parte < 99.995) {
+            $comparte = true;
+            break;
+        }
+    }
+    if (!$comparte) {
+        return;
+    }
+    $params = $_GET;
+    unset($params['p'], $params['vista']);
+    $params = array_filter($params, static fn ($valor): bool => is_string($valor));
+    $activa = vistaBalanceActiva();
+    ?>
+    <nav class="selector-vista-balance" aria-label="Qué importes se ven">
+        <a href="<?= esc(url($paginaActiva, array_merge($params, ['vista' => 'total']))) ?>"
+            class="<?= $activa === 'total' ? 'activo' : '' ?>" <?= $activa === 'total' ? 'aria-current="true"' : '' ?>>Todo el olivar</a>
+        <a href="<?= esc(url($paginaActiva, array_merge($params, ['vista' => 'mio']))) ?>"
+            class="<?= $activa === 'mio' ? 'activo' : '' ?>" <?= $activa === 'mio' ? 'aria-current="true"' : '' ?>>Mi parte</a>
+    </nav>
+    <?php
 }
 
 function cabeceraPagina(string $titulo, string $descripcion): void
 {
     ?>
     <header class="cabecera-pagina">
-        <h2 class="titulo-pagina"><?= esc($titulo) ?></h2>
+        <div class="fila-titulo">
+            <h1 class="titulo-pagina"><?= esc($titulo) ?></h1>
+            <?= botonAyuda() ?>
+        </div>
         <p class="descripcion-pagina"><?= esc($descripcion) ?></p>
     </header>
     <?php
@@ -324,7 +414,7 @@ function bloqueGraficaCatastro(string $titulo, array $puntos, string $color = '#
     }
     ?>
     <div class="bloque-grafica-catastro">
-        <h4 class="titulo-grafica-catastro"><?= esc($titulo) ?></h4>
+        <h3 class="titulo-grafica-catastro"><?= esc($titulo) ?></h3>
         <?php if ($ayuda !== null): ?>
             <p class="ayuda-estadistica"><?= esc($ayuda) ?></p>
         <?php endif; ?>
@@ -547,8 +637,9 @@ function aplicarParticipacion(float $importe, float $participacion): float
     return parteCorrespondiente($importe, $participacion);
 }
 
-function paginaAuth(string $titulo): void
+function paginaAuth(string $titulo, string $pagina = 'login'): void
 {
+    paginaDeAyuda($pagina);
     ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -559,12 +650,12 @@ function paginaAuth(string $titulo): void
     <title><?= esc($titulo) ?> — Olivikas</title>
     <link rel="stylesheet" href="estilos.css">
 </head>
-<body>
+<body data-ayuda="<?= esc(urlAyuda()) ?>">
     <div class="contenedor contenedor-estrecho">
     <?php
 }
 
 function finPaginaAuth(): void
 {
-    echo '</div></body></html>';
+    echo '</div>' . scriptAyuda() . '</body></html>';
 }

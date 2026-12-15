@@ -42,12 +42,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!is_array($litrosPost)) {
             $litrosPost = [];
         }
+        $rendimientoPost = $_POST['rendimiento_olivar'] ?? [];
+        if (!is_array($rendimientoPost)) {
+            $rendimientoPost = [];
+        }
 
         $porOlivar = [];
         foreach (array_unique(array_map('strval', $marcados)) as $olivarId) {
             $porOlivar[$olivarId] = [
                 'kilos' => parseKilosCosecha((string) ($kilosPost[$olivarId] ?? '')),
                 'litrosAceite' => parseLitrosAceite((string) ($litrosPost[$olivarId] ?? '')),
+                'rendimiento' => parseRendimientoGraso((string) ($rendimientoPost[$olivarId] ?? '')),
             ];
         }
 
@@ -131,7 +136,7 @@ cabeceraPagina(
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? 'Ejercicio ' . (int) $editando['anio'] : 'Nuevo ejercicio' ?></h3>
+        <h2 class="titulo-tarjeta"><?= $editando ? 'Ejercicio ' . (int) $editando['anio'] : 'Nuevo ejercicio' ?></h2>
         <form method="post" action="<?= esc(url('cosechas')) ?>" id="form-cosechas">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
@@ -144,8 +149,8 @@ cabeceraPagina(
                     <input type="number" name="anio" min="2000" max="2100" required
                         value="<?= esc($formulario['anio']) ?>">
                 </label>
-                <label class="campo">
-                    <span>Fecha de cierre</span>
+                <label class="campo" data-ayuda="<?= esc(urlAyuda('cosechas', 'cierre')) ?>">
+                    <span>Fecha de cierre<?= enlaceAyuda('cierre', 'Último día de la campaña: al día siguiente, los gastos pasan al ejercicio siguiente.') ?></span>
                     <input type="date" name="fechaRegistro" required
                         value="<?= esc($formulario['fechaRegistro']) ?>">
                 </label>
@@ -166,6 +171,7 @@ cabeceraPagina(
                         <span>Olivar</span>
                         <span>Kilos</span>
                         <span>Litros</span>
+                        <span title="Rendimiento graso: kg de aceite por cada 100 kg de aceituna. Opcional.">Rend. %</span><?= enlaceAyuda('rendimiento', 'Rendimiento graso: kg de aceite por cada 100 kg de aceituna (lo normal, 15-25 %). Opcional.') ?>
                     </div>
                     <?php foreach ($misOlivares as $olivar):
                         $oid = (string) $olivar['id'];
@@ -173,6 +179,8 @@ cabeceraPagina(
                         $marcado = $editando === null || $parte !== null;
                         $kilos = $parte !== null && $parte['kilos'] !== null ? (string) $parte['kilos'] : '';
                         $litros = $parte !== null ? formatearLitrosCampo($parte['litrosAceite'] ?? null) : '';
+                        $rendimiento = $parte !== null && ($parte['rendimiento'] ?? null) !== null
+                            ? str_replace('.', ',', (string) $parte['rendimiento']) : '';
                         ?>
                         <div class="fila-checkbox fila-cosecha">
                             <span class="col-check">
@@ -187,6 +195,10 @@ cabeceraPagina(
                             <span class="col-litros">
                                 <input type="text" name="litros_olivar[<?= esc($oid) ?>]" inputmode="decimal"
                                     placeholder="Litros" value="<?= esc($litros) ?>" aria-label="Litros de aceite">
+                            </span>
+                            <span class="col-rendimiento">
+                                <input type="text" name="rendimiento_olivar[<?= esc($oid) ?>]" inputmode="decimal"
+                                    placeholder="Opcional" value="<?= esc($rendimiento) ?>" aria-label="Rendimiento graso en porcentaje (opcional)">
                             </span>
                         </div>
                     <?php endforeach; ?>
@@ -210,7 +222,7 @@ cabeceraPagina(
     </section>
 
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta">Por ejercicio</h3>
+        <h2 class="titulo-tarjeta">Por ejercicio</h2>
         <?php if (count($ejerciciosLista) === 0): ?>
             <p class="ayuda-estadistica">Aún no hay cosechas. Elige el año y marca qué olivares entran.</p>
         <?php else: ?>
@@ -220,7 +232,7 @@ cabeceraPagina(
                     ?>
                     <li>
                         <div>
-                            <strong style="font-size:1.25rem"><?= (int) $ejercicio['anio'] ?></strong>
+                            <strong style="font-size:var(--texto-lg)"><?= (int) $ejercicio['anio'] ?></strong>
                             <p class="ayuda-estadistica">
                                 <?= $n === 1 ? '1 cosecha' : (int) $n . ' cosechas' ?>
                                 · cierre <?= esc(formatearFecha($ejercicio['fechaRegistro'])) ?>
@@ -236,6 +248,9 @@ cabeceraPagina(
                                     }
                                     if ($parte['litrosAceite'] !== null) {
                                         $trozos[] = formatearLitros((float) $parte['litrosAceite']);
+                                    }
+                                    if (($parte['rendimiento'] ?? null) !== null) {
+                                        $trozos[] = 'rend. ' . formatearRendimientoGraso((float) $parte['rendimiento']);
                                     }
                                     if ($trozos !== []) {
                                         $texto .= ' (' . implode(', ', $trozos) . ')';

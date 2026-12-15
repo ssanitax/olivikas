@@ -39,7 +39,7 @@ cabeceraPagina(
 ?>
 
 <section class="tarjeta">
-    <h3 class="titulo-tarjeta">Nueva incidencia</h3>
+    <h2 class="titulo-tarjeta">Nueva incidencia</h2>
     <form method="post" action="<?= esc(url('incidencias')) ?>">
         <input type="hidden" name="accion" value="abrir">
         <label class="campo">
@@ -55,7 +55,7 @@ cabeceraPagina(
 </section>
 
 <section class="tarjeta" style="margin-top:1.5rem">
-    <h3 class="titulo-tarjeta">Tablero</h3>
+    <h2 class="titulo-tarjeta">Tablero</h2>
     <p class="ayuda-estadistica">Arrastra una incidencia a la otra columna. Al resolverla hay que dejar escrita la solución.</p>
     <?php
     $columnas = ['abierta' => 'Abiertas', 'resuelta' => 'Resueltas'];

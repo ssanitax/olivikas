@@ -18,7 +18,7 @@ $bloqueadas = [
     '#^/\.#',                       // .git, .gitignore, .env...
     '#/\.\.?(/|$)#',                // rutas con . o ..
     '#^/config(\.local)?\.php#i',
-    '#^/(app|layout|graficas|router)\.php$#i',
+    '#^/(app|layout|graficas|router|datos_prueba)\.php$#i',
     '#\.(sqlite|sqlite-wal|sqlite-shm|sql|md|ejemplo|txt|bat|ps1)$#i',
 ];
 

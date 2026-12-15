@@ -9,6 +9,16 @@
   --olive-800: #383f28;
   --olive-900: #2f3523;
   --earth-700: #6d4828;
+
+  /* Escala de letra: solo estos seis tamaños en toda la aplicación. */
+  --texto-xs: 0.75rem;    /* 12px: etiquetas pequeñas, notas */
+  --texto-sm: 0.875rem;   /* 14px: texto secundario, tablas, botones */
+  --texto-base: 1rem;     /* 16px: texto normal */
+  --texto-md: 1.125rem;   /* 18px: títulos de tarjeta (h2/h3) */
+  --texto-lg: 1.375rem;   /* 22px: títulos de sección y cifras */
+  --texto-xl: 1.75rem;    /* 28px: título de la página (h1) y cifras grandes */
+  --radio: 0.75rem;
+  --radio-peq: 0.375rem;
 }
 
 * {
@@ -24,6 +34,17 @@ body {
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
 }
+
+/* Títulos: h1 una vez por página; h2 para secciones y tarjetas; h3 dentro de ellas. */
+h1, h2, h3, h4 {
+  line-height: 1.25;
+  color: var(--olive-900);
+}
+
+h1 { font-size: var(--texto-xl); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: var(--texto-md); font-weight: 600; }
+h3 { font-size: var(--texto-base); font-weight: 600; }
+h4 { font-size: var(--texto-sm); font-weight: 600; }
 
 .marco {
   display: flex;
@@ -68,7 +89,7 @@ body {
   padding: 0.7rem 0.85rem 0.7rem 0.7rem;
   background: #fff;
   border: 1px solid var(--olive-200);
-  border-radius: 1rem;
+  border-radius: var(--radio);
   box-shadow: 0 1px 2px rgba(47, 53, 35, 0.04);
 }
 
@@ -85,10 +106,10 @@ body {
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   background: var(--olive-800);
   color: #fff;
-  font-size: 1.05rem;
+  font-size: var(--texto-base);
   font-weight: 700;
 }
 
@@ -99,12 +120,12 @@ body {
 }
 
 .contexto-textos strong {
-  font-size: 1.05rem;
+  font-size: var(--texto-base);
   line-height: 1.2;
 }
 
 .contexto-kicker {
-  font-size: 0.68rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -118,8 +139,8 @@ body {
   background: var(--olive-50);
   border: 1px solid var(--olive-200);
   color: var(--olive-800);
-  font-size: 0.85rem;
-  font-weight: 650;
+  font-size: var(--texto-sm);
+  font-weight: 600;
 }
 
 .barra-sesion-acciones {
@@ -135,7 +156,7 @@ body {
 
 .formulario-inline select {
   padding: 0.35rem 0.5rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radio);
   border: 1px solid var(--olive-300);
   font: inherit;
 }
@@ -159,7 +180,7 @@ body {
   gap: 0.75rem;
   padding: 0.75rem 0.85rem;
   border: 1px solid var(--olive-200);
-  border-radius: 0.7rem;
+  border-radius: var(--radio);
   background: #fff;
   cursor: pointer;
 }
@@ -178,8 +199,8 @@ body {
 
 .persona-rol {
   flex: none;
-  font-size: 0.75rem;
-  font-weight: 650;
+  font-size: var(--texto-xs);
+  font-weight: 600;
   color: var(--olive-700);
 }
 
@@ -189,7 +210,7 @@ body {
 
 .marca {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: var(--texto-xs);
   font-weight: 600;
   letter-spacing: 0.15em;
   text-transform: uppercase;
@@ -198,7 +219,7 @@ body {
 
 .eslogan {
   margin: 0.35rem 0 0;
-  font-size: 1.05rem;
+  font-size: var(--texto-base);
   line-height: 1.3;
 }
 
@@ -216,7 +237,7 @@ body {
 
 .nav-grupo {
   margin: 0.15rem 0.75rem 0.2rem;
-  font-size: 0.68rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -226,10 +247,10 @@ body {
 .enlace-nav {
   display: block;
   padding: 0.55rem 0.75rem;
-  border-radius: 0.6rem;
+  border-radius: var(--radio);
   text-decoration: none;
   text-align: left;
-  font-size: 0.875rem;
+  font-size: var(--texto-sm);
   font-weight: 500;
   background: var(--olive-50);
   color: var(--olive-800);
@@ -276,7 +297,59 @@ body {
 
 .titulo-pagina {
   margin: 0;
-  font-size: 1.875rem;
+  font-size: var(--texto-xl);
+}
+
+/* Título de la página con el botón «?» de ayuda al lado. */
+.fila-titulo {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.boton-ayuda,
+.ayuda-campo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border: 1px solid var(--olive-300);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--olive-700);
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.boton-ayuda {
+  width: 2rem;
+  height: 2rem;
+  font-size: var(--texto-base);
+}
+
+.ayuda-campo {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-left: 0.3rem;
+  font-size: var(--texto-xs);
+  vertical-align: 0.1em;
+}
+
+.boton-ayuda:hover,
+.boton-ayuda:focus-visible,
+.ayuda-campo:hover,
+.ayuda-campo:focus-visible {
+  background: var(--olive-700);
+  border-color: var(--olive-700);
+  color: #fff;
+}
+
+@media print {
+  .boton-ayuda,
+  .ayuda-campo {
+    display: none;
+  }
 }
 
 .descripcion-pagina {
@@ -306,28 +379,28 @@ body {
 .tarjeta-estadistica,
 .tarjeta {
   border: 1px solid var(--olive-200);
-  border-radius: 1rem;
-  background: rgba(255, 255, 255, 0.85);
+  border-radius: var(--radio);
+  background: #fff;
   padding: 1.25rem;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 2px rgba(47, 53, 35, 0.05);
 }
 
 .etiqueta-estadistica {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--texto-sm);
   font-weight: 500;
   color: var(--olive-600);
 }
 
 .valor-estadistica {
   margin: 0.5rem 0 0;
-  font-size: 1.5rem;
+  font-size: var(--texto-lg);
   font-weight: 600;
 }
 
 .ayuda-estadistica {
   margin: 0.25rem 0 0;
-  font-size: 0.75rem;
+  font-size: var(--texto-xs);
   color: var(--olive-500);
 }
 
@@ -347,14 +420,14 @@ body {
 }
 
 .titulo-tarjeta {
-  margin: 0 0 1rem;
-  font-size: 1.125rem;
+  margin: 0 0 0.75rem;
+  font-size: var(--texto-md);
 }
 
 .campo {
   display: block;
   margin-bottom: 1rem;
-  font-size: 0.875rem;
+  font-size: var(--texto-sm);
 }
 
 .campo[hidden] {
@@ -374,7 +447,7 @@ body {
   width: 100%;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--olive-300);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   font: inherit;
 }
 
@@ -393,9 +466,9 @@ body {
   display: inline-block;
   padding: 0.5rem 1rem;
   border: none;
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--texto-sm);
   font-weight: 500;
   cursor: pointer;
   text-decoration: none;
@@ -457,8 +530,8 @@ body {
   align-items: baseline;
   gap: 0.75rem 1.25rem;
   padding: 0.9rem 0.1rem;
-  font-size: 1.2rem;
-  font-weight: 650;
+  font-size: var(--texto-md);
+  font-weight: 600;
 }
 
 .grupo-tiempo > summary::-webkit-details-marker,
@@ -478,7 +551,7 @@ body {
 }
 
 .grupo-tiempo-meta {
-  font-size: 0.95rem;
+  font-size: var(--texto-base);
   font-weight: 600;
   text-align: right;
 }
@@ -489,7 +562,7 @@ body {
 }
 
 .grupo-mes > summary {
-  font-size: 1.05rem;
+  font-size: var(--texto-base);
   font-weight: 600;
   padding: 0.6rem 0.1rem;
 }
@@ -506,7 +579,7 @@ body {
   width: 100%;
   min-width: 640px;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--texto-sm);
 }
 
 .tabla th {
@@ -525,17 +598,37 @@ body {
   overflow-x: auto;
 }
 
+.tabla {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tablas de cifras: cada número en una línea y alineado a la derecha, para que se lean en columna. */
+.tabla-numeros td {
+  white-space: nowrap;
+}
+
+.tabla-numeros th:not(:first-child),
+.tabla-numeros td:not(:first-child) {
+  padding-left: 1rem;
+  text-align: right;
+}
+
+.tabla-numeros th {
+  vertical-align: bottom;
+  min-width: 5.5rem;
+}
+
 .vacio {
   padding: 2rem;
   text-align: center;
   background: var(--olive-50);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   color: var(--olive-600);
 }
 
 .aviso {
   padding: 0.75rem 1rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   margin-bottom: 1.5rem;
 }
 
@@ -553,9 +646,9 @@ body {
 .preview-ingreso {
   padding: 0.75rem 1rem;
   background: #ecfdf5;
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   color: #065f46;
-  font-size: 0.875rem;
+  font-size: var(--texto-sm);
 }
 
 .enlaces-olivar-barra {
@@ -567,7 +660,7 @@ body {
 
 .enlace-olivar-util,
 .enlace-cartografia {
-  font-size: 0.8rem;
+  font-size: var(--texto-sm);
   color: var(--olive-700);
   text-decoration: underline;
 }
@@ -580,7 +673,7 @@ body {
 }
 
 .enlace-accion {
-  font-size: 0.75rem;
+  font-size: var(--texto-xs);
   color: var(--olive-600);
   background: none;
   border: none;
@@ -634,19 +727,19 @@ body {
   position: absolute;
   top: 0.75rem;
   right: 0.75rem;
-  font-size: 0.7rem;
+  font-size: var(--texto-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--olive-700);
   background: var(--olive-100);
   padding: 0.2rem 0.5rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radio-peq);
 }
 
 .nombre-olivar {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--texto-lg);
   padding-right: 5rem;
 }
 
@@ -676,7 +769,7 @@ body {
   align-items: center;
   gap: 0.35rem;
   margin-top: 0.35rem;
-  font-size: 0.875rem;
+  font-size: var(--texto-sm);
 }
 
 .fila-radio {
@@ -684,7 +777,7 @@ body {
   align-items: center;
   gap: 0.5rem;
   margin: 0.35rem 0;
-  font-size: 0.9375rem;
+  font-size: var(--texto-base);
   cursor: pointer;
 }
 
@@ -700,7 +793,7 @@ body {
 }
 
 .mini-resumen dt {
-  font-size: 0.75rem;
+  font-size: var(--texto-xs);
   color: var(--olive-600);
   margin: 0;
 }
@@ -724,14 +817,14 @@ body {
   min-height: 2.5rem;
   padding: 0.35rem 2.3rem 0.35rem 0.8rem;
   border: 1px solid var(--olive-300);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   background-color: var(--olive-50);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23556339' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.7rem center;
   color: var(--olive-900);
   font: inherit;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -755,11 +848,11 @@ body {
   align-items: center;
   min-height: 2.5rem;
   padding: 0 0.85rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   border: 1px solid var(--olive-300);
   background: #fff;
   color: var(--olive-800);
-  font-weight: 650;
+  font-weight: 600;
   text-decoration: none;
 }
 
@@ -784,7 +877,7 @@ body {
 
 .subtitulo-tarjeta {
   margin: 0 0 0.75rem;
-  font-size: 1rem;
+  font-size: var(--texto-base);
   color: var(--olive-800);
 }
 
@@ -812,36 +905,36 @@ body {
 
 .titulo-seccion-olivares {
   margin: 2rem 0 1rem;
-  font-size: 1.1rem;
+  font-size: var(--texto-md);
   color: var(--olive-800);
 }
 
-body.pagina-olivares:not(.plan-basico) .contenedor {
+body.pagina-olivares .contenedor {
   max-width: none;
   padding-left: 0.5rem;
   padding-right: 0.5rem;
 }
 
 @media (min-width: 640px) {
-  body.pagina-olivares:not(.plan-basico) .contenedor {
+  body.pagina-olivares .contenedor {
     padding-left: 0.75rem;
     padding-right: 0.75rem;
   }
 }
 
 @media (min-width: 1024px) {
-  body.pagina-olivares:not(.plan-basico) .contenedor {
+  body.pagina-olivares .contenedor {
     padding-left: 1rem;
     padding-right: 1rem;
   }
 }
 
-body.pagina-olivares:not(.plan-basico) .rejilla-olivares {
+body.pagina-olivares .rejilla-olivares {
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 }
 
 @media (min-width: 900px) {
-  body.pagina-olivares:not(.plan-basico) .rejilla-olivares {
+  body.pagina-olivares .rejilla-olivares {
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   }
 }
@@ -852,7 +945,7 @@ body.pagina-olivares .mini-resumen .dato-largo {
 
 body.pagina-olivares .mini-resumen .dato-largo dd {
   word-break: break-all;
-  font-size: 0.9rem;
+  font-size: var(--texto-sm);
 }
 
 .tarjeta-comparativa {
@@ -883,7 +976,7 @@ body.pagina-olivares .mini-resumen .dato-largo dd {
   min-width: 0;
   width: 100%;
   table-layout: fixed;
-  font-size: 0.8125rem;
+  font-size: var(--texto-sm);
 }
 
 @media (max-width: 899px) {
@@ -929,7 +1022,7 @@ body.pagina-olivares .mini-resumen .dato-largo dd {
   width: 18%;
   word-break: break-all;
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-  font-size: 0.78rem;
+  font-size: var(--texto-xs);
   letter-spacing: 0.02em;
 }
 
@@ -945,15 +1038,15 @@ body.pagina-olivares .mini-resumen .dato-largo dd {
 
 .tabla-comparativa .celda-anio {
   display: block;
-  font-weight: normal;
-  font-size: 0.72rem;
+  font-weight: 400;
+  font-size: var(--texto-xs);
   color: var(--olive-500);
   margin-top: 0.1rem;
 }
 
 .boton-tabla {
   padding: 0.35rem 0.65rem;
-  font-size: 0.8rem;
+  font-size: var(--texto-sm);
 }
 
 .fila-acciones-usuario {
@@ -972,8 +1065,8 @@ body.pagina-olivares .mini-resumen .dato-largo dd {
 
 .selector-vista-balance a {
   padding: 0.4rem 0.9rem;
-  border-radius: 0.35rem;
-  font-size: 0.875rem;
+  border-radius: var(--radio-peq);
+  font-size: var(--texto-sm);
   text-decoration: none;
   color: var(--olive-700);
   background: var(--olive-100);
@@ -992,7 +1085,7 @@ body.pagina-olivares .mini-resumen .dato-largo dd {
   padding: 1rem 1rem 1.1rem;
   background: var(--olive-50);
   border: 1px solid var(--olive-200);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
 }
 
 fieldset.bloque-checkboxes {
@@ -1001,7 +1094,7 @@ fieldset.bloque-checkboxes {
 
 .bloque-checkboxes-titulo {
   display: block;
-  font-size: 0.875rem;
+  font-size: var(--texto-sm);
   font-weight: 600;
   color: var(--olive-800);
   margin: 0 0 0.35rem;
@@ -1014,7 +1107,7 @@ legend.bloque-checkboxes-titulo {
 }
 
 .bloque-checkboxes-ayuda {
-  font-size: 0.8rem;
+  font-size: var(--texto-sm);
   color: var(--olive-600);
   margin: 0 0 0.85rem;
   clear: both;
@@ -1046,7 +1139,7 @@ legend.bloque-checkboxes-titulo {
 
 .tabla-checkboxes--cosecha .tabla-checkboxes-cabecera,
 .tabla-checkboxes--cosecha .fila-checkbox {
-  grid-template-columns: 4.5rem minmax(8rem, 1.4fr) minmax(5.5rem, 1fr) minmax(5.5rem, 1fr);
+  grid-template-columns: 4.5rem minmax(8rem, 1.4fr) minmax(5.5rem, 1fr) minmax(5.5rem, 1fr) minmax(5rem, 0.8fr);
 }
 
 @container (max-width: 36rem) {
@@ -1055,10 +1148,10 @@ legend.bloque-checkboxes-titulo {
   }
 
   .tabla-checkboxes--cosecha .fila-checkbox {
-    grid-template-columns: 2.5rem 1fr 1fr;
+    grid-template-columns: 2.5rem 1fr 1fr 1fr;
     grid-template-areas:
-      "check nombre nombre"
-      "check kilos litros";
+      "check nombre nombre nombre"
+      "check kilos litros rendimiento";
     row-gap: 0.45rem;
   }
 
@@ -1066,10 +1159,12 @@ legend.bloque-checkboxes-titulo {
   .tabla-checkboxes--cosecha .col-etiqueta { grid-area: nombre; }
   .tabla-checkboxes--cosecha .col-kilos { grid-area: kilos; }
   .tabla-checkboxes--cosecha .col-litros { grid-area: litros; }
+  .tabla-checkboxes--cosecha .col-rendimiento { grid-area: rendimiento; }
 }
 
 .col-kilos input,
-.col-litros input {
+.col-litros input,
+.col-rendimiento input {
   width: 100%;
   min-height: 2.25rem;
   margin: 0;
@@ -1077,7 +1172,7 @@ legend.bloque-checkboxes-titulo {
 
 .cuenta-seleccion {
   margin: 0 0 0.75rem;
-  font-size: 0.875rem;
+  font-size: var(--texto-sm);
   font-weight: 600;
   color: var(--olive-800);
 }
@@ -1094,7 +1189,7 @@ legend.bloque-checkboxes-titulo {
 }
 
 .tabla-checkboxes-cabecera {
-  font-size: 0.68rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1111,7 +1206,7 @@ legend.bloque-checkboxes-titulo {
   margin: 0;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--olive-200);
-  border-radius: 0.5rem;
+  border-radius: var(--radio);
   background: #fff;
   cursor: pointer;
   transition: border-color 0.15s, box-shadow 0.15s;
@@ -1143,7 +1238,7 @@ legend.bloque-checkboxes-titulo {
 }
 
 .col-etiqueta {
-  font-size: 0.9rem;
+  font-size: var(--texto-sm);
   font-weight: 500;
   line-height: 1.35;
   cursor: pointer;
@@ -1160,7 +1255,7 @@ legend.bloque-checkboxes-titulo {
   width: 3.75rem;
   padding: 0.4rem 0.45rem;
   border: 1px solid var(--olive-300);
-  border-radius: 0.375rem;
+  border-radius: var(--radio-peq);
   font: inherit;
   text-align: right;
   background: #fff;
@@ -1172,7 +1267,7 @@ legend.bloque-checkboxes-titulo {
 }
 
 .sufijo-unidad {
-  font-size: 0.85rem;
+  font-size: var(--texto-sm);
   color: var(--olive-600);
   min-width: 1.25rem;
 }
@@ -1195,13 +1290,13 @@ legend.bloque-checkboxes-titulo {
 
 .admin-menu a {
   padding: 0.7rem 1.15rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--olive-200);
   color: var(--olive-800);
   text-decoration: none;
-  font-size: 1.05rem;
-  font-weight: 650;
+  font-size: var(--texto-base);
+  font-weight: 600;
 }
 
 .admin-menu a.activo {
@@ -1219,7 +1314,7 @@ legend.bloque-checkboxes-titulo {
 .admin-pliegue {
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--olive-200);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   margin-bottom: 0.75rem;
 }
 
@@ -1231,8 +1326,8 @@ legend.bloque-checkboxes-titulo {
   align-items: baseline;
   gap: 0.35rem 1.25rem;
   padding: 1rem 1.1rem;
-  font-size: 1.15rem;
-  font-weight: 650;
+  font-size: var(--texto-md);
+  font-weight: 600;
 }
 
 .admin-pliegue > summary::-webkit-details-marker,
@@ -1260,7 +1355,7 @@ legend.bloque-checkboxes-titulo {
 }
 
 .admin-pliegue-meta {
-  font-size: 0.98rem;
+  font-size: var(--texto-base);
   font-weight: 600;
   color: var(--olive-700);
 }
@@ -1271,14 +1366,14 @@ legend.bloque-checkboxes-titulo {
 
 .admin-accesos {
   border: 1px solid var(--olive-200);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   margin: 0 0 1rem;
   padding: 0.35rem 1rem 0.5rem;
 }
 
 .admin-accesos legend {
   padding: 0 0.35rem;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .admin-acceso {
@@ -1286,7 +1381,7 @@ legend.bloque-checkboxes-titulo {
   align-items: center;
   gap: 0.7rem;
   padding: 0.45rem 0;
-  font-size: 1.02rem;
+  font-size: var(--texto-base);
   cursor: pointer;
 }
 
@@ -1294,6 +1389,84 @@ legend.bloque-checkboxes-titulo {
   width: 1.15rem;
   height: 1.15rem;
   accent-color: var(--olive-600);
+}
+
+.rejilla-sigpac {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  gap: 0.6rem;
+}
+
+.reparto-modo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  padding: 0.25rem 0 0.5rem;
+}
+
+.reparto-modo label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+.reparto-fila {
+  flex-wrap: wrap;
+  cursor: default;
+}
+
+.reparto-persona {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex: 1 1 12rem;
+  cursor: pointer;
+}
+
+.reparto-solo-ver {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--texto-sm);
+  color: var(--olive-700);
+  cursor: pointer;
+}
+
+.reparto-solo-ver[hidden] {
+  display: none;
+}
+
+.reparto-valor {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.reparto-valor[hidden] {
+  display: none;
+}
+
+.admin-acceso .reparto-valor input {
+  width: 6.5rem;
+  height: auto;
+  padding: 0.35rem 0.5rem;
+  text-align: right;
+}
+
+.reparto-suma {
+  margin: 0.4rem 0 0.3rem;
+  font-size: var(--texto-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.reparto-suma-bien {
+  color: var(--olive-700, #4a5a2a);
+}
+
+.reparto-suma-mal {
+  color: #a13a2a;
+  font-weight: 600;
 }
 
 .admin-personas {
@@ -1309,7 +1482,7 @@ legend.bloque-checkboxes-titulo {
   gap: 0.35rem 0.75rem;
   padding: 0.8rem 0;
   border-bottom: 1px solid var(--olive-100);
-  font-size: 1.08rem;
+  font-size: var(--texto-md);
 }
 
 .admin-personas li:last-child {
@@ -1323,15 +1496,15 @@ legend.bloque-checkboxes-titulo {
   border-radius: 999px;
   background: var(--olive-100);
   color: var(--olive-800);
-  font-size: 0.85rem;
-  font-weight: 650;
+  font-size: var(--texto-sm);
+  font-weight: 600;
 }
 
 .item-olivar-admin {
   padding: 1rem 1.1rem;
   background: var(--olive-50);
   border: 1px solid var(--olive-200);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
 }
 
 .form-datos-olivar {
@@ -1398,7 +1571,7 @@ legend.bloque-checkboxes-titulo {
   letter-spacing: 0.03em;
   background: var(--olive-100);
   padding: 0.1rem 0.35rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radio-peq);
 }
 
 .tarjeta-nuevo-catastro {
@@ -1436,12 +1609,12 @@ legend.bloque-checkboxes-titulo {
   padding: 1rem;
   background: var(--olive-50);
   border: 1px solid var(--olive-200);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
 }
 
 .titulo-grafica-catastro {
   margin: 0 0 0.35rem;
-  font-size: 1rem;
+  font-size: var(--texto-base);
   color: var(--olive-800);
 }
 
@@ -1474,7 +1647,7 @@ legend.bloque-checkboxes-titulo {
 
 .grafica-eje-x,
 .grafica-eje-y {
-  font-size: 11px;
+  font-size: var(--texto-xs);
   fill: var(--olive-600);
 }
 
@@ -1485,7 +1658,7 @@ legend.bloque-checkboxes-titulo {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1.25rem;
-  font-size: 0.875rem;
+  font-size: var(--texto-sm);
   color: var(--olive-700);
 }
 
@@ -1518,16 +1691,16 @@ legend.bloque-checkboxes-titulo {
   }
 
   .marca {
-    font-size: 0.65rem;
+    font-size: var(--texto-xs);
   }
 
   .eslogan {
-    font-size: 0.85rem;
+    font-size: var(--texto-sm);
   }
 
   .enlace-nav {
     padding: 0.45rem 0.5rem;
-    font-size: 0.75rem;
+    font-size: var(--texto-xs);
   }
 
   .barra-sesion {
@@ -1560,11 +1733,11 @@ legend.bloque-checkboxes-titulo {
   }
 
   .titulo-pagina {
-    font-size: 1.5rem;
+    font-size: var(--texto-lg);
   }
 
   .descripcion-pagina {
-    font-size: 0.9375rem;
+    font-size: var(--texto-base);
   }
 
   .selector-vista-balance {
@@ -1582,7 +1755,7 @@ legend.bloque-checkboxes-titulo {
     justify-content: center;
     text-align: center;
     padding: 0.5rem 0.65rem;
-    font-size: 0.8125rem;
+    font-size: var(--texto-sm);
     line-height: 1.25;
   }
 
@@ -1595,11 +1768,11 @@ legend.bloque-checkboxes-titulo {
   .tarjeta-estadistica,
   .tarjeta {
     padding: 1rem;
-    border-radius: 0.85rem;
+    border-radius: var(--radio);
   }
 
   .valor-estadistica {
-    font-size: 1.25rem;
+    font-size: var(--texto-lg);
   }
 
   .rejilla-dos-columnas {
@@ -1620,7 +1793,7 @@ legend.bloque-checkboxes-titulo {
   .boton {
     min-height: 2.75rem;
     padding: 0.65rem 1rem;
-    font-size: 0.9375rem;
+    font-size: var(--texto-base);
   }
 
   .fila-botones {
@@ -1661,7 +1834,7 @@ legend.bloque-checkboxes-titulo {
     display: inline-flex;
     align-items: center;
     padding: 0.35rem 0.25rem;
-    font-size: 0.875rem;
+    font-size: var(--texto-sm);
   }
 
   .bloque-checkboxes {
@@ -1680,7 +1853,7 @@ legend.bloque-checkboxes-titulo {
   }
 
   .tabla-checkboxes-cabecera {
-    font-size: 0.62rem;
+    font-size: var(--texto-xs);
     padding-left: 0.5rem;
     padding-right: 0.5rem;
   }
@@ -1695,11 +1868,11 @@ legend.bloque-checkboxes-titulo {
   }
 
   .col-etiqueta {
-    font-size: 0.875rem;
+    font-size: var(--texto-sm);
   }
 
   .col-dato {
-    font-size: 0.8125rem;
+    font-size: var(--texto-sm);
   }
 
   .rejilla-olivares {
@@ -1707,7 +1880,7 @@ legend.bloque-checkboxes-titulo {
   }
 
   .nombre-olivar {
-    font-size: 1.125rem;
+    font-size: var(--texto-md);
     padding-right: 0;
   }
 
@@ -1726,11 +1899,11 @@ legend.bloque-checkboxes-titulo {
   }
 
   .tabla {
-    font-size: 0.8125rem;
+    font-size: var(--texto-sm);
   }
 
   .aviso {
-    font-size: 0.875rem;
+    font-size: var(--texto-sm);
   }
 
   .fila-dato-olivar {
@@ -1789,7 +1962,7 @@ legend.bloque-checkboxes-titulo {
 .panel-tramo {
   min-width: 0;
   padding: 0.85rem 0.8rem 0.75rem;
-  border-radius: 1rem;
+  border-radius: var(--radio);
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--olive-200);
   border-top: 5px solid var(--olive-500);
@@ -1830,12 +2003,12 @@ legend.bloque-checkboxes-titulo {
   padding: 0.75rem;
   background: var(--olive-50);
   border: 1px solid var(--olive-200);
-  border-radius: 0.8rem;
+  border-radius: var(--radio);
 }
 
 .kanban-columna h3 {
   margin: 0 0 0.75rem;
-  font-size: 0.78rem;
+  font-size: var(--texto-xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--olive-600);
@@ -1846,7 +2019,7 @@ legend.bloque-checkboxes-titulo {
   padding: 0.75rem;
   background: #fff;
   border: 1px solid var(--olive-200);
-  border-radius: 0.7rem;
+  border-radius: var(--radio);
   cursor: grab;
 }
 
@@ -1871,7 +2044,7 @@ legend.bloque-checkboxes-titulo {
 }
 
 .cal-nombre {
-  font-size: 0.72rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1884,7 +2057,7 @@ legend.bloque-checkboxes-titulo {
   padding: 0.35rem;
   background: #fff;
   border: 1px solid var(--olive-200);
-  border-radius: 0.45rem;
+  border-radius: var(--radio);
 }
 
 .cal-dia.vacio {
@@ -1898,15 +2071,15 @@ legend.bloque-checkboxes-titulo {
 
 .cal-dia strong {
   display: block;
-  font-size: 0.8rem;
+  font-size: var(--texto-sm);
 }
 
 .cal-evento {
   display: block;
   margin-top: 0.2rem;
   padding: 0.05rem 0.25rem;
-  border-radius: 0.25rem;
-  font-size: 0.68rem;
+  border-radius: var(--radio-peq);
+  font-size: var(--texto-xs);
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1928,18 +2101,18 @@ legend.bloque-checkboxes-titulo {
   padding: 0.6rem;
   background: #fff;
   border: 1px solid var(--olive-200);
-  border-radius: 0.7rem;
+  border-radius: var(--radio);
 }
 
 .cal-mini-mes h3 {
   margin: 0 0 0.4rem;
-  font-size: 0.95rem;
+  font-size: var(--texto-base);
 }
 
 .cal-mini .cal-dia {
   min-height: 1.6rem;
   padding: 0.1rem;
-  font-size: 0.68rem;
+  font-size: var(--texto-xs);
   text-align: center;
 }
 
@@ -1964,10 +2137,10 @@ legend.bloque-checkboxes-titulo {
   padding: 0.75rem 0.85rem;
   background: #fff;
   border: 1px solid var(--olive-200);
-  border-radius: 0.7rem;
+  border-radius: var(--radio);
 }
 
-.esquema-tabla h4 {
+.esquema-tabla h3 {
   margin: 0 0 0.35rem;
 }
 
@@ -1985,7 +2158,7 @@ legend.bloque-checkboxes-titulo {
 
 .panel-tramo-detalle {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1998,24 +2171,24 @@ legend.bloque-checkboxes-titulo {
 
 .panel-tramo-titulo {
   margin: 0.1rem 0 0.15rem;
-  font-size: 1.35rem;
+  font-size: var(--texto-lg);
 }
 
 .panel-tramo-periodo {
   margin: 0 0 0.55rem;
-  font-size: 0.82rem;
+  font-size: var(--texto-sm);
   line-height: 1.3;
   color: var(--olive-700);
 }
 
 .panel-tramo .valor-estadistica {
   margin-top: 0.1rem;
-  font-size: clamp(1.15rem, 1.5vw, 1.55rem);
+  font-size: var(--texto-lg);
 }
 
 .panel-tramo-nota {
   margin: 0.45rem 0 0;
-  font-size: 0.82rem;
+  font-size: var(--texto-sm);
   line-height: 1.35;
   color: var(--olive-700);
 }
@@ -2037,13 +2210,13 @@ legend.bloque-checkboxes-titulo {
 .panel-tramo-lista dt {
   margin: 0;
   color: var(--olive-600);
-  font-size: 0.8rem;
+  font-size: var(--texto-sm);
 }
 
 .panel-tramo-lista dd {
   margin: 0;
-  font-weight: 650;
-  font-size: 0.8rem;
+  font-weight: 600;
+  font-size: var(--texto-sm);
   white-space: nowrap;
 }
 
@@ -2058,19 +2231,19 @@ legend.bloque-checkboxes-titulo {
   padding: 1rem 1rem 0.9rem;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--olive-200);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
 }
 
-.panel-rendimiento h3 {
+.panel-rendimiento h2 {
   margin: 0 0.15rem 0.35rem;
-  font-size: 1.2rem;
-  font-weight: 650;
+  font-size: var(--texto-md);
+  font-weight: 600;
 }
 
 .panel-rendimiento > p {
   margin: 0 0.15rem 0.85rem;
   color: var(--olive-700);
-  font-size: 0.92rem;
+  font-size: var(--texto-sm);
   line-height: 1.4;
 }
 
@@ -2089,7 +2262,7 @@ legend.bloque-checkboxes-titulo {
 .rendimiento-anio {
   min-width: 0;
   padding: 0.55rem 0.55rem 0.5rem;
-  border-radius: 0.7rem;
+  border-radius: var(--radio);
   background: var(--olive-50);
   border-top: 3px solid var(--olive-300);
 }
@@ -2105,7 +2278,7 @@ legend.bloque-checkboxes-titulo {
 }
 
 .rendimiento-ejercicio {
-  font-size: 0.78rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--olive-600);
@@ -2113,7 +2286,7 @@ legend.bloque-checkboxes-titulo {
 
 .rendimiento-valor {
   margin: 0.1rem 0 0;
-  font-size: 1.35rem;
+  font-size: var(--texto-lg);
   font-weight: 700;
   line-height: 1.1;
   color: var(--olive-800);
@@ -2121,13 +2294,13 @@ legend.bloque-checkboxes-titulo {
 
 .rendimiento-unidad {
   margin-top: 0.15rem;
-  font-size: 0.75rem;
+  font-size: var(--texto-xs);
   color: var(--olive-700);
 }
 
 .rendimiento-juicio {
   margin-top: 0.35rem;
-  font-size: 0.78rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
 }
 
@@ -2136,16 +2309,16 @@ legend.bloque-checkboxes-titulo {
 .rendimiento-media .rendimiento-juicio { color: var(--olive-700); }
 
 .panel-cifras .etiqueta-estadistica {
-  font-size: 1rem;
+  font-size: var(--texto-base);
 }
 
 .panel-cifras .valor-estadistica {
-  font-size: clamp(1.45rem, 2.4vw, 2rem);
+  font-size: var(--texto-xl);
   line-height: 1.15;
 }
 
 .panel-cifras .ayuda-estadistica {
-  font-size: 0.9rem;
+  font-size: var(--texto-sm);
 }
 
 .panel-campana {
@@ -2157,14 +2330,14 @@ legend.bloque-checkboxes-titulo {
 }
 
 .panel-campana .valor-estadistica {
-  font-size: clamp(1.5rem, 2.6vw, 2.15rem);
+  font-size: var(--texto-xl);
   line-height: 1.1;
 }
 
 .panel-campana-nota {
   flex-basis: 100%;
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--texto-base);
 }
 
 .aviso-panel {
@@ -2181,7 +2354,7 @@ legend.bloque-checkboxes-titulo {
 
 .titulo-seccion-panel {
   margin: 1.75rem 0 0;
-  font-size: 1.35rem;
+  font-size: var(--texto-lg);
 }
 
 .rejilla-graficas.panel-anillos {
@@ -2194,8 +2367,10 @@ legend.bloque-checkboxes-titulo {
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem 0.75rem;
-  font-size: 0.95rem;
+  justify-content: center;
+  gap: 0.35rem 0.9rem;
+  font-size: var(--texto-sm);
+  color: var(--olive-800);
 }
 
 .leyenda-anillo li {
@@ -2225,16 +2400,19 @@ legend.bloque-checkboxes-titulo {
 
 .grafica-card {
   margin: 0;
-  background: rgba(255, 255, 255, 0.92);
+  background: #fff;
   border: 1px solid var(--olive-200);
-  border-radius: 0.75rem;
-  padding: 1.1rem 1rem 0.65rem;
+  border-radius: var(--radio);
+  padding: 1.25rem;
+  box-shadow: 0 1px 2px rgba(47, 53, 35, 0.05);
 }
 
+/* Mismo aspecto que el título de una tarjeta (h2.titulo-tarjeta). */
 .grafica-card figcaption {
-  margin: 0 0.25rem 0.35rem;
-  font-size: 1.2rem;
-  font-weight: 650;
+  margin: 0 0 0.75rem;
+  font-size: var(--texto-md);
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .grafica-svg {
@@ -2243,14 +2421,26 @@ legend.bloque-checkboxes-titulo {
   display: block;
 }
 
+/* Las gráficas fijas no pasan de este ancho: si se estirasen, la letra y las líneas crecerían con la pantalla. */
+.grafica-svg--cartesiana {
+  max-width: 34rem;
+  margin: 0 auto;
+}
+
+.grafica-svg--circular {
+  max-width: 15rem;
+  margin: 0.5rem auto;
+}
+
 .grafica-comparada {
   margin-top: 1.25rem;
 }
 
 .comparador-ayuda {
-  margin: 0 0.25rem 0.7rem;
-  color: var(--olive-700);
-  font-size: 0.92rem;
+  margin: -0.4rem 0 0.9rem;
+  max-width: 52rem;
+  color: var(--olive-600);
+  font-size: var(--texto-sm);
 }
 
 .comparador-series {
@@ -2264,14 +2454,14 @@ legend.bloque-checkboxes-titulo {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.35rem 0.7rem;
+  padding: 0.3rem 0.75rem;
   border-radius: 999px;
   border: 1px solid var(--olive-300);
   background: #fff;
   color: var(--olive-800);
   font: inherit;
-  font-size: 0.9rem;
-  font-weight: 650;
+  font-size: var(--texto-sm);
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -2373,12 +2563,12 @@ legend.bloque-checkboxes-titulo {
   margin: 1rem 0 0;
   padding: 1rem 1rem 0.85rem;
   border: 1px solid var(--olive-200);
-  border-radius: 0.85rem;
+  border-radius: var(--radio);
   background: var(--olive-50);
 }
 
 .bloque-fincas legend {
-  font-weight: 650;
+  font-weight: 600;
   padding: 0 0.35rem;
 }
 
@@ -2395,7 +2585,7 @@ legend.bloque-checkboxes-titulo {
   margin: 0;
   padding: 0.75rem 0.8rem 0.7rem 2.15rem;
   border: 1px solid var(--olive-200);
-  border-radius: 0.7rem;
+  border-radius: var(--radio);
   background: #fff;
   cursor: pointer;
   position: relative;
@@ -2411,12 +2601,12 @@ legend.bloque-checkboxes-titulo {
 }
 
 .ficha-finca-nombre {
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.3;
 }
 
 .ficha-finca-dato {
-  font-size: 0.8rem;
+  font-size: var(--texto-sm);
   color: var(--olive-600);
 }
 
@@ -2428,27 +2618,27 @@ legend.bloque-checkboxes-titulo {
 
 .cuenta-fincas {
   margin: 0.75rem 0 0.15rem;
-  font-size: 0.9rem;
+  font-size: var(--texto-sm);
   font-weight: 600;
   color: var(--olive-800);
 }
 
 /* Liquidaciones */
 .pagina-liquidaciones_comunes .formulario-liquidacion .titulo-tarjeta {
-  font-size: 1.35rem;
+  font-size: var(--texto-lg);
 }
 
 .pool-campana {
   margin: 1rem 0 1.1rem;
   padding: 1rem 1rem 0.9rem;
-  border-radius: 0.9rem;
+  border-radius: var(--radio);
   background: var(--olive-800);
   color: #f6f7f2;
 }
 
 .pool-campana-titulo {
   margin: 0 0 0.75rem;
-  font-size: 0.95rem;
+  font-size: var(--texto-base);
   letter-spacing: 0.01em;
 }
 
@@ -2460,20 +2650,20 @@ legend.bloque-checkboxes-titulo {
 
 .pool-cifras div {
   padding: 0.55rem 0.65rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radio);
   background: rgba(255, 255, 255, 0.08);
 }
 
 .pool-cifras span {
   display: block;
-  font-size: 0.75rem;
+  font-size: var(--texto-xs);
   color: var(--olive-200);
 }
 
 .pool-cifras strong {
   display: block;
   margin-top: 0.15rem;
-  font-size: 1.15rem;
+  font-size: var(--texto-md);
   font-weight: 700;
 }
 
@@ -2483,7 +2673,7 @@ legend.bloque-checkboxes-titulo {
 
 .pool-nota {
   margin: 0.75rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--texto-sm);
   color: var(--olive-200);
 }
 
@@ -2494,7 +2684,7 @@ legend.bloque-checkboxes-titulo {
 }
 
 .modos-precio legend {
-  font-weight: 650;
+  font-weight: 600;
   margin-bottom: 0.55rem;
 }
 
@@ -2511,7 +2701,7 @@ legend.bloque-checkboxes-titulo {
   margin: 0;
   padding: 0.8rem 0.85rem;
   border: 1px solid var(--olive-200);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   background: #fff;
   cursor: pointer;
 }
@@ -2521,12 +2711,12 @@ legend.bloque-checkboxes-titulo {
 }
 
 .modo-precio span {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .modo-precio small {
   color: var(--olive-600);
-  font-size: 0.8rem;
+  font-size: var(--texto-sm);
 }
 
 .modo-precio.activo,
@@ -2537,7 +2727,7 @@ legend.bloque-checkboxes-titulo {
 }
 
 .pagina-liquidaciones_comunes .preview-ingreso {
-  font-size: 1rem;
+  font-size: var(--texto-base);
 }
 
 @media (max-width: 640px) {
@@ -2562,7 +2752,7 @@ legend.bloque-checkboxes-titulo {
   align-items: center;
   gap: 0.12rem;
   padding: 0.48rem 0.2rem 0.5rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radio);
   text-decoration: none;
   text-align: center;
   color: var(--olive-800);
@@ -2572,14 +2762,14 @@ legend.bloque-checkboxes-titulo {
 }
 
 .informe-anio strong {
-  font-size: 1rem;
+  font-size: var(--texto-base);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
 }
 
 .informe-anio span {
-  font-size: 0.68rem;
-  font-weight: 650;
+  font-size: var(--texto-xs);
+  font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--olive-600);
   white-space: nowrap;
@@ -2604,7 +2794,7 @@ legend.bloque-checkboxes-titulo {
 .informe-campana {
   margin-bottom: 1.35rem;
   padding: 1.45rem 1.4rem 1.2rem;
-  border-radius: 0.9rem;
+  border-radius: var(--radio);
   background: #fff;
   border: 1px solid var(--olive-200);
   border-top: 3px solid var(--olive-500);
@@ -2621,7 +2811,7 @@ legend.bloque-checkboxes-titulo {
   margin: 0;
   padding: 0.18rem 0.55rem;
   border-radius: 999px;
-  font-size: 0.68rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2637,7 +2827,7 @@ legend.bloque-checkboxes-titulo {
 .informe-titular {
   margin: 0.7rem 0 0.85rem;
   max-width: 46rem;
-  font-size: clamp(1.35rem, 2vw, 1.75rem);
+  font-size: var(--texto-xl);
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.22;
@@ -2646,13 +2836,13 @@ legend.bloque-checkboxes-titulo {
 .informe-parrafo {
   margin: 0 0 0.7rem;
   max-width: 70rem;
-  font-size: 0.98rem;
+  font-size: var(--texto-base);
   line-height: 1.6;
   color: var(--olive-700);
 }
 
 .informe-campana > .informe-parrafo:first-of-type {
-  font-size: 1.05rem;
+  font-size: var(--texto-base);
   font-weight: 600;
   color: var(--olive-900);
 }
@@ -2671,13 +2861,13 @@ legend.bloque-checkboxes-titulo {
 .informe-cifra {
   min-width: 0;
   padding: 0.7rem 0.7rem 0.65rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radio);
   background: #fff;
   border: 1px solid var(--olive-200);
 }
 
 .informe-cifra .etiqueta-estadistica {
-  font-size: 0.68rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -2685,7 +2875,7 @@ legend.bloque-checkboxes-titulo {
 
 .informe-cifra .valor-estadistica {
   margin-top: 0.28rem;
-  font-size: clamp(1rem, 1.25vw, 1.22rem);
+  font-size: var(--texto-lg);
   font-weight: 700;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -2704,7 +2894,7 @@ legend.bloque-checkboxes-titulo {
 .informe-claves {
   margin: 0.2rem 0 1.15rem;
   padding: 0.95rem 1.1rem 0.45rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
   background: #fff;
   border: 1px solid var(--olive-200);
 }
@@ -2712,7 +2902,7 @@ legend.bloque-checkboxes-titulo {
 .informe-subtitulo,
 .informe-claves h4 {
   margin: 1.45rem 0 0.6rem;
-  font-size: 0.74rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2764,7 +2954,7 @@ legend.bloque-checkboxes-titulo {
   gap: 0.5rem;
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--olive-200);
-  border-radius: 0.6rem;
+  border-radius: var(--radio);
   background: #fff;
 }
 
@@ -2780,7 +2970,7 @@ legend.bloque-checkboxes-titulo {
 .informe-panorama {
   margin-bottom: 1rem;
   padding: 1.35rem 1.4rem 1.05rem;
-  border-radius: 0.9rem;
+  border-radius: var(--radio);
   background: var(--olive-900);
   color: #f4f6ef;
   box-shadow: 0 10px 28px rgba(47, 53, 35, 0.12);
@@ -2788,7 +2978,7 @@ legend.bloque-checkboxes-titulo {
 
 .informe-panorama h3 {
   margin: 0 0 0.55rem;
-  font-size: 0.72rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -2798,7 +2988,7 @@ legend.bloque-checkboxes-titulo {
 .informe-panorama > p {
   margin: 0;
   max-width: 68rem;
-  font-size: 1.02rem;
+  font-size: var(--texto-base);
   line-height: 1.55;
   color: #e7eadf;
 }
@@ -2832,7 +3022,7 @@ legend.bloque-checkboxes-titulo {
 
 .informe-panorama .valor-estadistica {
   color: #fff;
-  font-size: 1.35rem;
+  font-size: var(--texto-lg);
 }
 
 .informe-ratios {
@@ -2845,13 +3035,13 @@ legend.bloque-checkboxes-titulo {
 .informe-ratios article {
   min-width: 0;
   padding: 0.72rem 0.8rem 0.68rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radio);
   background: var(--olive-50);
   border: 1px solid var(--olive-100);
 }
 
 .informe-ratios .etiqueta-estadistica {
-  font-size: 0.68rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -2859,7 +3049,7 @@ legend.bloque-checkboxes-titulo {
 
 .informe-ratios .valor-estadistica {
   margin: 0.22rem 0 0;
-  font-size: 1.28rem;
+  font-size: var(--texto-lg);
   font-weight: 700;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -2880,7 +3070,7 @@ legend.bloque-checkboxes-titulo {
 .informe-bloque {
   margin: 0;
   padding: 0.9rem 1rem 0.95rem;
-  border-radius: 0.7rem;
+  border-radius: var(--radio);
   background: #fff;
   border: 1px solid var(--olive-200);
   border-top: 3px solid var(--olive-600);
@@ -2888,7 +3078,7 @@ legend.bloque-checkboxes-titulo {
 
 .informe-bloque h4 {
   margin: 0 0 0.4rem;
-  font-size: 0.72rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2897,7 +3087,7 @@ legend.bloque-checkboxes-titulo {
 
 .informe-bloque p {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: var(--texto-base);
   line-height: 1.55;
   color: var(--olive-800);
 }
@@ -2909,7 +3099,7 @@ legend.bloque-checkboxes-titulo {
 .informe-puesto {
   margin: 0 0 1.15rem;
   padding: 0.9rem 1.05rem;
-  border-radius: 0.7rem;
+  border-radius: var(--radio);
   background: var(--olive-800);
   color: #f4f6ef;
   font-weight: 600;
@@ -2919,12 +3109,12 @@ legend.bloque-checkboxes-titulo {
 .informe-nota {
   margin: -0.15rem 0 0.6rem;
   color: var(--olive-600);
-  font-size: 0.9rem;
+  font-size: var(--texto-sm);
 }
 
 .pagina-informes .tabla-contenedor {
   border: 1px solid var(--olive-200);
-  border-radius: 0.7rem;
+  border-radius: var(--radio);
   background: #fff;
 }
 
@@ -2935,7 +3125,7 @@ legend.bloque-checkboxes-titulo {
 
 .pagina-informes .tabla thead th {
   background: var(--olive-50);
-  font-size: 0.7rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -2952,8 +3142,33 @@ legend.bloque-checkboxes-titulo {
   color: var(--olive-900);
 }
 
+/* Cosecha por olivar: una sola tarjeta a todo el ancho, con la tarta a la izquierda y la leyenda al lado. */
 .rejilla-graficas.panel-tarta {
-  grid-template-columns: minmax(0, 28rem);
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .panel-tarta .grafica-card {
+    display: grid;
+    grid-template-columns: 13rem 1fr;
+    column-gap: 2rem;
+    align-items: center;
+  }
+
+  .panel-tarta .grafica-card figcaption {
+    grid-column: 1 / -1;
+  }
+
+  .panel-tarta .grafica-svg--circular {
+    margin: 0;
+  }
+
+  .panel-tarta .leyenda-anillo {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    font-size: var(--texto-base);
+  }
 }
 
 .informe-tabla-general {
@@ -2961,7 +3176,7 @@ legend.bloque-checkboxes-titulo {
   padding: 1rem 1rem 1.15rem;
   background: #fff;
   border: 1px solid var(--olive-200);
-  border-radius: 0.7rem;
+  border-radius: var(--radio);
 }
 
 .informe-general-cabecera,
@@ -2979,7 +3194,7 @@ legend.bloque-checkboxes-titulo {
 .informe-general-cuenta {
   margin: 0.15rem 0 0;
   color: var(--olive-600);
-  font-size: 0.85rem;
+  font-size: var(--texto-sm);
 }
 
 .informe-tabla-general .export-grupo {
@@ -3016,10 +3231,10 @@ legend.bloque-checkboxes-titulo {
   width: 100%;
   box-sizing: border-box;
   font: inherit;
-  font-size: 0.8rem;
+  font-size: var(--texto-sm);
   padding: 0.28rem 0.4rem;
   border: 1px solid var(--olive-200);
-  border-radius: 0.35rem;
+  border-radius: var(--radio-peq);
   background: #fff;
 }
 
@@ -3048,7 +3263,7 @@ legend.bloque-checkboxes-titulo {
 }
 
 .pagina-informes .tabla tbody th {
-  font-weight: 650;
+  font-weight: 600;
   color: var(--olive-900);
 }
 
@@ -3066,7 +3281,7 @@ legend.bloque-checkboxes-titulo {
 
 .informe-puente tr:last-child {
   background: var(--olive-50);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .informe-fincas,
@@ -3086,7 +3301,7 @@ legend.bloque-checkboxes-titulo {
   margin-top: 0.4rem;
   padding-top: 1.35rem;
   border-top: 1px solid var(--olive-200);
-  font-size: 0.74rem;
+  font-size: var(--texto-xs);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -3101,7 +3316,7 @@ legend.bloque-checkboxes-titulo {
 .pagina-informes .selector-vista-balance a {
   background: #fff;
   border-radius: 999px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .pagina-informes .selector-vista-balance a.activo {
@@ -3115,7 +3330,7 @@ legend.bloque-checkboxes-titulo {
   padding: 0.75rem 0.85rem;
   background: #fff;
   border: 1px solid var(--olive-200);
-  border-radius: 0.75rem;
+  border-radius: var(--radio);
 }
 
 .pagina-informes .tabla tfoot th {
@@ -3179,7 +3394,7 @@ legend.bloque-checkboxes-titulo {
     display: block;
   }
 
-  .pagina-informes h3 .solo-impresion {
+  .pagina-informes h2 .solo-impresion {
     display: inline;
     font-weight: 500;
   }
@@ -3209,7 +3424,7 @@ legend.bloque-checkboxes-titulo {
     color: #333;
   }
 
-  .pagina-informes .informe-portada h1 {
+  .pagina-informes .informe-portada-titulo {
     margin: 0;
     font-size: 18pt;
     font-weight: 700;

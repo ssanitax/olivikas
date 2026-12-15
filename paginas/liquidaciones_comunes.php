@@ -2,7 +2,6 @@
 
 $usuarioId = (string) $_SESSION['usuario_id'];
 $misOlivares = explotacionesDelUsuario($usuarioId);
-$planBasico = esPlanBasico();
 $ejercicios = ejerciciosFormularioUsuario($usuarioId);
 
 if (count($misOlivares) === 0) {
@@ -36,34 +35,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new RuntimeException('La fecha de liquidación es obligatoria.');
         }
 
-        if ($planBasico) {
-            $modoPrecio = 'total';
-            $anio = anioCalendarioDeFecha($fecha);
-            $datosVenta = datosVentaDesdePost('', $modoPrecio, '', (string) ($_POST['importeTotal'] ?? ''));
-            $reparto = 'olivas';
-            $olivarIds = [];
-        } else {
-            $anio = (int) ($_POST['anio'] ?? 0);
-            $modoPrecio = (string) ($_POST['modo_precio'] ?? 'kg');
-            if (!in_array($modoPrecio, ['kg', 'total'], true)) {
-                $modoPrecio = 'kg';
-            }
-            $datosVenta = datosVentaDesdePost(
-                (string) ($_POST['kilos'] ?? ''),
-                $modoPrecio,
-                (string) ($_POST['precioPorKilo'] ?? ''),
-                (string) ($_POST['importeTotal'] ?? ''),
-            );
-            $reparto = (string) ($_POST['reparto'] ?? 'olivas');
-            $marcados = $_POST['olivares'] ?? [];
-            if (!is_array($marcados)) {
-                $marcados = [];
-            }
-            $olivarIds = array_values(array_unique(array_map('strval', $marcados)));
-            if ($anio < 2000) {
-                throw new RuntimeException('Ejercicio y fecha son obligatorios.');
-            }
+        $anio = (int) ($_POST['anio'] ?? 0);
+        $modoPrecio = (string) ($_POST['modo_precio'] ?? 'kg');
+        if (!in_array($modoPrecio, ['kg', 'total'], true)) {
+            $modoPrecio = 'kg';
         }
+        $datosVenta = datosVentaDesdePost(
+            (string) ($_POST['kilos'] ?? ''),
+            $modoPrecio,
+            (string) ($_POST['precioPorKilo'] ?? ''),
+            (string) ($_POST['importeTotal'] ?? ''),
+        );
+        $reparto = (string) ($_POST['reparto'] ?? 'olivas');
+        $marcados = $_POST['olivares'] ?? [];
+        if (!is_array($marcados)) {
+            $marcados = [];
+        }
+        $olivarIds = array_values(array_unique(array_map('strval', $marcados)));
+        if ($anio < 2000) {
+            throw new RuntimeException('Ejercicio y fecha son obligatorios.');
+        }
+    
 
         $registro = [
             'anio' => $anio,
@@ -197,13 +189,11 @@ foreach ($baseTotal as $v) {
 iniciarPagina('Liquidaciones', 'liquidaciones_comunes');
 cabeceraPagina(
     'Liquidaciones',
-    $planBasico
-        ? 'Ingresos del conjunto por año calendario. El reparto interno es siempre según olivas de cada olivar.'
-        : 'Registra lo que os pagan por la aceituna o el aceite. El importe se reparte entre olivares (por olivas, kg o partes iguales).',
+    'Registra lo que os pagan por la aceituna o el aceite. El importe se reparte entre olivares (por olivas, kg o partes iguales).',
 );
 ?>
 
-<?php if (!$planBasico && count($ejercicios) === 0): ?>
+<?php if (count($ejercicios) === 0): ?>
     <section class="tarjeta vacio">
         <p>Primero registra las <strong>cosechas</strong> del ejercicio en <a href="<?= esc(url('cosechas')) ?>">Cosechas</a> antes de registrar liquidaciones.</p>
         <p><a href="<?= esc(url('olivares')) ?>">Ir a mis olivares</a></p>
@@ -212,33 +202,13 @@ cabeceraPagina(
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta formulario-liquidacion">
-        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar liquidación' : 'Nueva liquidación' ?></h3>
+        <h2 class="titulo-tarjeta"><?= $editando ? 'Editar liquidación' : 'Nueva liquidación' ?></h2>
         <form method="post" action="<?= esc(url('liquidaciones_comunes')) ?>">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
                 <input type="hidden" name="id" value="<?= esc($editando['id']) ?>">
             <?php endif; ?>
 
-            <?php if ($planBasico): ?>
-            <label class="campo">
-                <span>Importe total (€)</span>
-                <input type="text" name="importeTotal" inputmode="decimal" required
-                    placeholder="Ej. 700"
-                    value="<?= esc($formulario['importeTotal']) ?>">
-            </label>
-            <input type="hidden" name="modo_precio" value="total">
-
-            <label class="campo">
-                <span>Fecha de liquidación</span>
-                <input type="date" name="fecha" required value="<?= esc($formulario['fecha']) ?>">
-            </label>
-            <small class="ayuda-estadistica">El ingreso se contabiliza en el año de esta fecha. Entre tus olivares se reparte por el número de olivas.</small>
-
-            <label class="campo">
-                <span>Notas (opcional)</span>
-                <textarea name="notas" rows="2"><?= esc($formulario['notas']) ?></textarea>
-            </label>
-            <?php else: ?>
             <label class="campo">
                 <span>Ejercicio (campaña)</span>
                 <select name="anio" id="anio-liquidacion" required>
@@ -277,8 +247,8 @@ cabeceraPagina(
                 </div>
             </fieldset>
 
-            <label class="campo">
-                <span>Reparto del importe entre olivares</span>
+            <label class="campo" data-ayuda="<?= esc(urlAyuda('liquidaciones_comunes', 'reparto')) ?>">
+                <span>Reparto del importe entre olivares<?= enlaceAyuda('reparto', 'Cómo se divide el dinero entre los olivares: por olivas, por kilos o a partes iguales.') ?></span>
                 <select name="reparto">
                     <option value="olivas" <?= $formulario['reparto'] === 'olivas' ? 'selected' : '' ?>>
                         Según número de olivas de cada olivar (recomendado)
@@ -318,8 +288,8 @@ cabeceraPagina(
                 </p>
             </div>
 
-            <label class="campo">
-                <span>Kilos de esta liquidación</span>
+            <label class="campo" data-ayuda="<?= esc(urlAyuda('liquidaciones_comunes', 'kilos')) ?>">
+                <span>Kilos de esta liquidación<?= enlaceAyuda('kilos', 'Se restan de los kilos disponibles del ejercicio. Vacío: solo se reparte el dinero.') ?></span>
                 <input type="text" name="kilos" inputmode="decimal"
                     value="<?= esc($formulario['kilos']) ?>"
                     placeholder="Opcional. Ej. 200">
@@ -378,7 +348,6 @@ cabeceraPagina(
                 <span>Notas (opcional)</span>
                 <textarea name="notas" rows="2"><?= esc($formulario['notas']) ?></textarea>
             </label>
-            <?php endif; ?>
 
             <div class="fila-botones">
                 <button type="submit" class="boton boton-primario">
@@ -393,7 +362,7 @@ cabeceraPagina(
 
     <section class="tarjeta">
         <div class="cabecera-tarjeta">
-            <h3 class="titulo-tarjeta">Historial de liquidaciones</h3>
+            <h2 class="titulo-tarjeta">Historial de liquidaciones</h2>
             <span class="importe-positivo">Total: <?= esc(formatearEuro($totalIngresos)) ?></span>
         </div>
 
@@ -452,16 +421,13 @@ cabeceraPagina(
             listaAgrupadaPorFecha(
                 $ventas,
                 static fn (array $venta): string => (string) $venta['fecha'],
-                static function (array $venta) use ($planBasico, $nombresOlivar): void {
+                static function (array $venta) use ($nombresOlivar): void {
                     $kgVenta = $venta['kilos'] ?? null;
                     $ingresoVenta = ingresoDeLiquidacion($venta);
                     ?>
                     <li>
                         <div>
                             <strong>
-                                <?php if ($planBasico): ?>
-                                    <?= esc(formatearEuro($ingresoVenta)) ?>
-                                <?php else: ?>
                                     <?= (int) $venta['anio'] ?> ·
                                     <?php if ($kgVenta !== null && $kgVenta > 0): ?>
                                         <?= esc(formatearKg((float) $kgVenta)) ?> ·
@@ -470,15 +436,11 @@ cabeceraPagina(
                                     <?php if ($kgVenta !== null && $kgVenta > 0 && ($venta['precioPorKilo'] ?? null) !== null): ?>
                                         <span class="ayuda-estadistica">(<?= esc(formatearEuro((float) $venta['precioPorKilo'])) ?>/kg)</span>
                                     <?php endif; ?>
-                                <?php endif; ?>
                             </strong>
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($venta['fecha'])) ?>
-                                <?php if (!$planBasico): ?>
                                     · reparto <?= esc(etiquetaRepartoVentaComun((string) ($venta['reparto'] ?? 'olivas'))) ?>
-                                <?php endif; ?>
                             </p>
-                            <?php if (!$planBasico): ?>
                             <p class="ayuda-estadistica">
                                 <?php
                                 $detalle = [];
@@ -490,7 +452,6 @@ cabeceraPagina(
                                 echo esc(implode(' · ', $detalle));
                                 ?>
                             </p>
-                            <?php endif; ?>
                         </div>
                         <div>
                             <a href="<?= esc(url('liquidaciones_comunes', ['editar' => $venta['id']])) ?>" class="enlace-accion">Editar</a>
@@ -515,7 +476,6 @@ cabeceraPagina(
 
 <?php endif; ?>
 
-<?php if (!$planBasico): ?>
 <script>
 (function () {
     const radios = document.querySelectorAll('input[name="modo_precio"]');
@@ -556,6 +516,5 @@ cabeceraPagina(
     }
 })();
 </script>
-<?php endif; ?>
 
 <?php cerrarPagina(); ?>

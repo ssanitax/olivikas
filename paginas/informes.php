@@ -93,7 +93,10 @@ iniciarPagina('Informes', 'informes');
 ?>
 <header class="cabecera-pagina cabecera-informe">
     <div>
-        <h2 class="titulo-pagina">Informes</h2>
+        <div class="fila-titulo">
+            <h1 class="titulo-pagina">Informes</h1>
+            <?= botonAyuda() ?>
+        </div>
         <p class="descripcion-pagina"><?php if ($esPivot): ?>
             Gastos por categoría y año, y kilos cosechados por olivar y año.
         <?php elseif ($esGeneral): ?>
@@ -113,13 +116,13 @@ iniciarPagina('Informes', 'informes');
         <?= esc($ambitoImpresion) ?>
         · <?= esc(formatearFecha(date('Y-m-d'))) ?>
     </p>
-    <h1><?php if ($esPivot): ?>
+    <p class="informe-portada-titulo"><?php if ($esPivot): ?>
             Tablas pivotantes
         <?php elseif ($esGeneral): ?>
             Informe de todas las tablas
         <?php else: ?>
             <?= $anioFoco !== null && (int) $anioFoco > 0 ? 'Informe de la campaña ' . (int) $anioFoco : 'Informe' ?>
-        <?php endif; ?></h1>
+        <?php endif; ?></p>
 </header>
 <?php
 selectorVistaBalance('informes');
@@ -161,7 +164,7 @@ selectorVistaBalance('informes');
     <?php if ($campana !== null): ?>
         <section class="informe-campana tono-<?= esc($campana['tono']) ?>">
             <p class="informe-etiqueta"><?= esc($campana['etiqueta']) ?></p>
-            <h3 class="informe-titular"><?= (int) $campana['anio'] ?>. <?= esc($campana['titular']) ?></h3>
+            <h2 class="informe-titular"><?= (int) $campana['anio'] ?>. <?= esc($campana['titular']) ?></h2>
             <?php foreach ($campana['parrafos'] as $parrafo): ?>
                 <p class="informe-parrafo"><?= esc($parrafo) ?></p>
             <?php endforeach; ?>
@@ -178,7 +181,7 @@ selectorVistaBalance('informes');
 
             <?php $estudio = $campana['estudio'] ?? null; ?>
             <?php if (is_array($estudio) && $estudio['ratios'] !== []): ?>
-                <h4 class="informe-subtitulo">Los números del año</h4>
+                <h3 class="informe-subtitulo">Los números del año</h3>
                 <div class="informe-ratios">
                     <?php foreach ($estudio['ratios'] as $ratio): ?>
                         <article>
@@ -218,7 +221,7 @@ selectorVistaBalance('informes');
             <?php endif; ?>
 
             <?php if (is_array($estudio) && $estudio['puente'] !== []): ?>
-                <h4 class="informe-subtitulo">De dónde sale el cambio de beneficio</h4>
+                <h3 class="informe-subtitulo">De dónde sale el cambio de beneficio</h3>
                 <p class="informe-nota">Cada fila es lo que esa partida suma o resta al beneficio respecto a <?= (int) $campana['anteriorAnio'] ?>.</p>
                 <div class="tabla-contenedor">
                     <table class="tabla informe-puente">
@@ -242,7 +245,7 @@ selectorVistaBalance('informes');
                 </div>
             <?php endif; ?>
 
-            <h4 class="informe-subtitulo">Frente al año anterior y a la media</h4>
+            <h3 class="informe-subtitulo">Frente al año anterior y a la media</h3>
             <div class="tabla-contenedor">
                 <table class="tabla informe-comparacion">
                     <thead>
@@ -268,7 +271,7 @@ selectorVistaBalance('informes');
 
             <?php $fincasEstudio = is_array($estudio) ? $estudio['fincas'] : []; ?>
             <?php if (count($fincasEstudio) > 1): ?>
-                <h4 class="informe-subtitulo">Finca a finca</h4>
+                <h3 class="informe-subtitulo">Finca a finca</h3>
                 <div class="tabla-contenedor">
                     <table class="tabla informe-fincas">
                         <thead>
@@ -308,7 +311,7 @@ selectorVistaBalance('informes');
             <?php endif; ?>
 
             <?php if ($campana['partidas'] !== []): ?>
-                <h4 class="informe-subtitulo">En qué se fue el gasto</h4>
+                <h3 class="informe-subtitulo">En qué se fue el gasto</h3>
                 <div class="tabla-contenedor">
                     <table class="tabla informe-partidas-tabla">
                         <thead>
@@ -348,7 +351,7 @@ selectorVistaBalance('informes');
     <?php endif; ?>
 <?php endif; ?>
 
-<h3 class="titulo-seccion-panel informe-anexo">
+<h2 class="titulo-seccion-panel informe-anexo">
     <?php if ($esPivot): ?>
         Tablas pivotantes
     <?php elseif ($esGeneral): ?>
@@ -359,7 +362,7 @@ selectorVistaBalance('informes');
     <?php if (!$esGeneral && !$esPivot): ?>
         <span class="solo-impresion"> · <?= esc(tiposInforme()[$tipo]) ?><?= $anio !== null ? ' ' . (int) $anio : '' ?></span>
     <?php endif; ?>
-</h3>
+</h2>
 <nav class="selector-vista-balance" aria-label="Tipo de informe">
     <a href="<?= esc(url('informes', ['tipo' => 'general', 'vista' => vistaBalanceActiva()])) ?>"
         class="<?= $esGeneral ? 'activo' : '' ?>">Todas las tablas</a>
@@ -410,7 +413,7 @@ selectorVistaBalance('informes');
 <section class="informe-tabla-general" data-nombre="<?= esc($bloque['clave']) ?>" data-titulo="<?= esc($bloque['etiqueta']) ?>" data-frecuencia="<?= (int) array_search($bloque['frecuencia'], $clavesBloque, true) ?>">
     <div class="informe-general-cabecera">
         <div>
-            <h4 class="informe-subtitulo"><?= esc($bloque['etiqueta']) ?></h4>
+            <h3 class="informe-subtitulo"><?= esc($bloque['etiqueta']) ?></h3>
             <p class="informe-general-cuenta"><?= count($informeBloque['filas']) ?> filas</p>
         </div>
         <div class="export-grupo">
@@ -675,7 +678,7 @@ $pintarPivot = static function (string $titulo, array $pivot, callable $formato)
     $aniosPivot = $pivot['anios'];
     ?>
     <section class="tarjeta" style="margin-bottom:1rem">
-        <h3 class="titulo-tarjeta"><?= esc($titulo) ?></h3>
+        <h2 class="titulo-tarjeta"><?= esc($titulo) ?></h2>
         <?php if ($aniosPivot === []): ?>
             <p class="ayuda-estadistica">No hay cifras para esta vista.</p>
         <?php else: ?>

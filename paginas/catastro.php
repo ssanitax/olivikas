@@ -10,6 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($explotacionId === '' || !usuarioTieneAccesoOlivar($usuarioId, $explotacionId)) {
             throw new RuntimeException('Olivar no válido.');
         }
+        exigirPuedeEditarOlivares($usuarioId, [$explotacionId]);
 
         if ($accion === 'borrar') {
             borrarValorCatastral((string) ($_POST['id'] ?? ''), $explotacionId);
@@ -132,7 +133,7 @@ cabeceraPagina(
 <?php if ($hayGraficas): ?>
     <section class="tarjeta seccion-graficas-catastro">
         <div class="cabecera-tarjeta">
-            <h3 class="titulo-tarjeta">Gráficas</h3>
+            <h2 class="titulo-tarjeta">Gráficas</h2>
             <p class="ayuda-estadistica">Evolución por años. Con dos o más ejercicios verás la línea; con uno solo, el punto.</p>
         </div>
         <div class="rejilla-graficas-catastro">
@@ -156,7 +157,7 @@ cabeceraPagina(
             <?php endif; ?>
             <?php if (count($resumenGlobal['seriesPorOlivar']) > 1): ?>
                 <div class="bloque-grafica-catastro bloque-grafica-catastro--ancha">
-                    <h4 class="titulo-grafica-catastro">Comparativa por olivar</h4>
+                    <h3 class="titulo-grafica-catastro">Comparativa por olivar</h3>
                     <?= svgGraficaLinealMultiserie($resumenGlobal['seriesPorOlivar']) ?>
                     <?= avisoGraficaCatastro(count($puntosTotal)) ?>
                 </div>
@@ -183,7 +184,7 @@ foreach ($olivaresCatastro as $datoOlivar) {
 }
 ?>
 <section class="tarjeta tarjeta-nuevo-catastro" id="nuevo-valor-catastro">
-    <h3 class="titulo-tarjeta"><?= $editando !== null ? 'Editar valor' : 'Nuevo valor anual' ?></h3>
+    <h2 class="titulo-tarjeta"><?= $editando !== null ? 'Editar valor' : 'Nuevo valor anual' ?></h2>
     <form method="post" action="<?= esc(url('catastro')) ?>">
         <input type="hidden" name="accion" value="guardar">
         <?php if ($editando !== null): ?>
@@ -238,7 +239,7 @@ foreach ($olivaresCatastro as $datoOlivar) {
 <?php foreach ($olivaresCatastro as $datoOlivar): ?>
     <section class="tarjeta item-olivar-catastro" id="olivar-<?= esc($datoOlivar['id']) ?>">
         <div class="cabecera-tarjeta">
-            <h3 class="titulo-tarjeta"><?php mostrarNombreOlivar($datoOlivar['nombre'], $datoOlivar['mote'] ?? null); ?></h3>
+            <h2 class="titulo-tarjeta"><?php mostrarNombreOlivar($datoOlivar['nombre'], $datoOlivar['mote'] ?? null); ?></h2>
             <?php if ($datoOlivar['referenciaCatastral'] !== null): ?>
                 <p class="ayuda-estadistica">
                     Ref. catastral: <code class="ref-catastral"><?= esc($datoOlivar['referenciaCatastral']) ?></code>
@@ -295,7 +296,7 @@ foreach ($olivaresCatastro as $datoOlivar) {
 <?php if (count($resumenGlobal['porAnio']) > 0): ?>
     <section class="tarjeta" style="margin-top:1.5rem">
         <div class="cabecera-tarjeta">
-            <h3 class="titulo-tarjeta">Total — todos tus olivares</h3>
+            <h2 class="titulo-tarjeta">Total — todos tus olivares</h2>
             <p class="ayuda-estadistica">Suma del valor catastral (100 %) de cada finca por año.</p>
         </div>
 

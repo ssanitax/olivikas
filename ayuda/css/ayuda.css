@@ -1,0 +1,32 @@
+/* Ajustes de la ayuda de Olivikas sobre el tema readthedocs: colores del olivar y buen contraste. */
+.wy-side-nav-search,
+.wy-nav-top {
+  background-color: #434d2e;
+}
+
+.wy-side-nav-search > a,
+.wy-nav-top a {
+  color: #fff;
+}
+
+.rst-content a,
+.wy-nav-content a {
+  color: #3f5a1f;
+}
+
+.rst-content img {
+  border: 1px solid #d2d9c4;
+  border-radius: 6px;
+  margin: 0.5rem 0 1rem;
+}
+
+.rst-content table.docutils td,
+.wy-table td {
+  white-space: normal;
+}
+
+/* Apartado al que lleva un enlace desde la aplicación: se marca un momento. */
+:target {
+  scroll-margin-top: 1rem;
+  background: #f4f7ef;
+}

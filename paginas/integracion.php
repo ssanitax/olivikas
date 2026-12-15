@@ -30,7 +30,7 @@ cabeceraPagina(
 ?>
 
 <section class="tarjeta">
-    <h3 class="titulo-tarjeta">API</h3>
+    <h2 class="titulo-tarjeta">API</h2>
     <p class="ayuda-estadistica">Pide la ruta con la sesión ya iniciada.</p>
     <ul class="lista-registros">
         <li><span>api/consulta.php?ruta=panel</span><span class="texto-tierra">cifras y series</span></li>
@@ -41,10 +41,10 @@ cabeceraPagina(
 </section>
 
 <section class="tarjeta" style="margin-top:1.5rem">
-    <h3 class="titulo-tarjeta">Vistas</h3>
+    <h2 class="titulo-tarjeta">Vistas</h2>
     <?php foreach ($vistas as $vista): ?>
         <?php $muestra = muestraVista($vista, 3); ?>
-        <h4><?= esc($vista) ?></h4>
+        <h3><?= esc($vista) ?></h3>
         <?php if (count($muestra) === 0): ?>
             <p class="ayuda-estadistica">Sin filas.</p>
         <?php else: ?>
@@ -73,12 +73,12 @@ cabeceraPagina(
 </section>
 
 <section class="tarjeta" style="margin-top:1.5rem">
-    <h3 class="titulo-tarjeta">Tablas del olivar</h3>
+    <h2 class="titulo-tarjeta">Tablas del olivar</h2>
     <p class="ayuda-estadistica">Las tablas reales y a cuál apuntan. Solo lectura.</p>
     <div class="esquema-tablas">
         <?php foreach (esquemaTablasOlivar() as $tablaEsquema): ?>
             <article class="esquema-tabla">
-                <h4><?= esc($tablaEsquema['nombre']) ?></h4>
+                <h3><?= esc($tablaEsquema['nombre']) ?></h3>
                 <ul>
                     <?php foreach ($tablaEsquema['columnas'] as $columnaEsquema): ?>
                         <li><?= esc($columnaEsquema['name']) ?> <span class="texto-tierra"><?= esc($columnaEsquema['type']) ?></span></li>
@@ -93,7 +93,7 @@ cabeceraPagina(
 </section>
 
 <section class="tarjeta" style="margin-top:1.5rem">
-    <h3 class="titulo-tarjeta">Importar gastos</h3>
+    <h2 class="titulo-tarjeta">Importar gastos</h2>
     <p class="ayuda-estadistica">
         <?php if ($explotacion === null): ?>
             Primero elige un olivar.

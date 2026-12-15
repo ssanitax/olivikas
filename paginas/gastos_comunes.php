@@ -3,15 +3,12 @@
 $categorias = categoriasGasto();
 $usuarioId = (string) $_SESSION['usuario_id'];
 $misOlivares = explotacionesDelUsuario($usuarioId);
-$planBasico = esPlanBasico();
 
 if (count($misOlivares) === 0) {
-    iniciarPagina($planBasico ? 'Gastos' : 'Facturas', 'gastos_comunes');
+    iniciarPagina('Facturas', 'gastos_comunes');
     cabeceraPagina(
-        $planBasico ? 'Gastos' : 'Facturas',
-        $planBasico
-            ? 'Registra los gastos del conjunto de olivares.'
-            : 'Una factura puede ser de una sola finca o de las que tú elijas.',
+        'Facturas',
+        'Una factura puede ser de una sola finca o de las que tú elijas.',
     );
     ?>
     <section class="tarjeta vacio">
@@ -69,9 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $gastoId = guardarGastoComun($registro, $usuarioId);
-        if (!$planBasico) {
-            procesarPdfGastoDesdePost($gastoId);
-        }
+        procesarPdfGastoDesdePost($gastoId);
+    
         ponerMensaje('ok', !empty($_POST['id']) ? 'Factura actualizada.' : 'Factura registrada.');
         redirigir(url('gastos_comunes'));
     } catch (Throwable $e) {
@@ -115,18 +111,16 @@ foreach ($misOlivares as $o) {
     $nombresOlivar[(string) $o['id']] = (string) $o['nombre'];
 }
 
-iniciarPagina($planBasico ? 'Gastos' : 'Facturas', 'gastos_comunes');
+iniciarPagina('Facturas', 'gastos_comunes');
 cabeceraPagina(
-    $planBasico ? 'Gastos' : 'Facturas',
-    $planBasico
-        ? 'Gastos del conjunto de olivares. Cuentan en el año de la fecha de pago.'
-        : 'Registra la factura y marca las fincas a las que corresponde: una sola o las que entren en ese cargo.',
+    'Facturas',
+    'Registra la factura y marca las fincas a las que corresponde: una sola o las que entren en ese cargo.',
 );
 ?>
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? ($planBasico ? 'Editar gasto' : 'Editar factura') : ($planBasico ? 'Nuevo gasto' : 'Nueva factura') ?></h3>
+        <h2 class="titulo-tarjeta"><?= $editando ? 'Editar factura' : 'Nueva factura' ?></h2>
         <form method="post" action="<?= esc(url('gastos_comunes')) ?>" enctype="multipart/form-data">
             <input type="hidden" name="accion" value="guardar">
             <?php if ($editando): ?>
@@ -152,7 +146,6 @@ cabeceraPagina(
                 </label>
             </div>
 
-            <?php if (!$planBasico): ?>
             <fieldset class="campo bloque-fincas">
                 <legend>Fincas de esta factura</legend>
                 <p class="bloque-checkboxes-ayuda">Toca las que entren. Puede ser una sola o varias; no hace falta que sean todas.</p>
@@ -177,8 +170,8 @@ cabeceraPagina(
             </fieldset>
 
             <div id="bloque-reparto">
-            <label class="campo">
-                <span>Cómo se reparte entre las fincas marcadas</span>
+            <label class="campo" data-ayuda="<?= esc(urlAyuda('gastos_comunes', 'reparto')) ?>">
+                <span>Cómo se reparte entre las fincas marcadas<?= enlaceAyuda('reparto', 'Por kilos de la cosecha del ejercicio, a partes iguales o por número de olivas.') ?></span>
                 <select name="reparto">
                     <option value="kilos" <?= $formulario['reparto'] === 'kilos' ? 'selected' : '' ?>>
                         Según kg de la cosecha del ejercicio
@@ -193,9 +186,7 @@ cabeceraPagina(
                 <small class="ayuda-estadistica">Solo importa si marcas dos o más. Con una finca, el importe va entero a esa.</small>
             </label>
             </div>
-            <?php endif; ?>
 
-            <?php if (!$planBasico): ?>
             <label class="campo">
                 <span>Categoría</span>
                 <select name="categoria">
@@ -206,14 +197,12 @@ cabeceraPagina(
                     <?php endforeach; ?>
                 </select>
             </label>
-            <?php endif; ?>
 
             <label class="campo">
                 <span>Notas (opcional)</span>
                 <textarea name="notas" rows="2"><?= esc($formulario['notas']) ?></textarea>
             </label>
 
-            <?php if (!$planBasico): ?>
             <label class="campo">
                 <span>Factura PDF (opcional)</span>
                 <input type="file" name="pdf" accept="application/pdf,.pdf">
@@ -230,7 +219,6 @@ cabeceraPagina(
                     <small class="ayuda-estadistica">PDF, máximo 10 MB</small>
                 <?php endif; ?>
             </label>
-            <?php endif; ?>
 
             <div class="fila-botones">
                 <button type="submit" class="boton boton-primario">
@@ -244,15 +232,15 @@ cabeceraPagina(
     </section>
 
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $planBasico ? 'Gastos registrados' : 'Facturas registradas' ?></h3>
+        <h2 class="titulo-tarjeta">Facturas registradas</h2>
         <?php if (count($gastosComunes) === 0): ?>
-            <p class="ayuda-estadistica"><?= $planBasico ? 'Aún no hay gastos.' : 'Aún no hay facturas.' ?></p>
+            <p class="ayuda-estadistica">Aún no hay facturas.</p>
         <?php else: ?>
             <?php
             listaAgrupadaPorFecha(
                 $gastosComunes,
                 static fn (array $gasto): string => (string) $gasto['fecha'],
-                static function (array $gasto) use ($planBasico, $nombresOlivar): void {
+                static function (array $gasto) use ($nombresOlivar): void {
                     ?>
                     <li>
                         <div>
@@ -260,7 +248,7 @@ cabeceraPagina(
                             <p class="ayuda-estadistica">
                                 <?= esc(formatearFecha($gasto['fecha'])) ?> ·
                                 <?= esc(formatearEuro((float) $gasto['importe'])) ?>
-                                <?php if (!$planBasico && count($gasto['olivarIds'] ?? []) > 1): ?>
+                                <?php if (count($gasto['olivarIds'] ?? []) > 1): ?>
                                     · reparto <?= esc(etiquetaRepartoGastoComun((string) ($gasto['reparto'] ?? 'kilos'))) ?>
                                     <?php
                                     $etiquetaPago = etiquetaPagoGasto($gasto);
@@ -269,7 +257,6 @@ cabeceraPagina(
                                     <?php endif; ?>
                                 <?php endif; ?>
                             </p>
-                            <?php if (!$planBasico): ?>
                             <p class="ayuda-estadistica">
                                 <?php
                                 $nombres = array_map(
@@ -279,8 +266,7 @@ cabeceraPagina(
                                 echo esc((count($nombres) === 1 ? 'Finca: ' : 'Fincas: ') . implode(', ', $nombres));
                                 ?>
                             </p>
-                            <?php endif; ?>
-                            <?php if (!$planBasico && !empty($gasto['archivoPdf'])) {
+                            <?php if (!empty($gasto['archivoPdf'])) {
                                 enlacePdfGasto((string) $gasto['id'], (string) $gasto['archivoPdf']);
                             } ?>
                         </div>
@@ -305,7 +291,6 @@ cabeceraPagina(
     </section>
 </div>
 
-<?php if (!$planBasico): ?>
 <script>
 (function () {
     const fichas = document.querySelectorAll('.ficha-finca input');
@@ -326,6 +311,5 @@ cabeceraPagina(
     actualizar();
 })();
 </script>
-<?php endif; ?>
 
 <?php cerrarPagina(); ?>

@@ -2,13 +2,12 @@
 
 $usuarioId = (string) $_SESSION['usuario_id'];
 $soloMiParte = esVistaMiParte();
-$planBasico = esPlanBasico();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accion = $_POST['accion'] ?? '';
 
     try {
-        if ($accion === 'entrar_olivar' && !empty($_POST['explotacion_id']) && !$planBasico) {
+        if ($accion === 'entrar_olivar' && !empty($_POST['explotacion_id'])) {
             entrarOlivar((string) $_POST['explotacion_id']);
             redirigir(urlConVista('resumen'));
         }
@@ -28,23 +27,17 @@ if ($olivarVista !== null) {
         static fn (array $olivar): bool => (string) $olivar['id'] === $olivarVista,
     ));
 }
-if (!$planBasico) {
-    usort($olivares, fn ($a, $b) => ($soloMiParte ? $b['beneficioMio'] : $b['beneficio']) <=> ($soloMiParte ? $a['beneficioMio'] : $a['beneficio']));
-    $global = resumenGlobalParaUsuario($usuarioId, $soloMiParte);
-    $saldoPagos = saldoPagosGastosParaUsuario($usuarioId);
-}
+usort($olivares, fn ($a, $b) => ($soloMiParte ? $b['beneficioMio'] : $b['beneficio']) <=> ($soloMiParte ? $a['beneficioMio'] : $a['beneficio']));
+$global = resumenGlobalParaUsuario($usuarioId, $soloMiParte);
+$saldoPagos = saldoPagosGastosParaUsuario($usuarioId);
 $esAdmin = !empty($_SESSION['es_admin']);
 
 iniciarPagina('Olivares', 'olivares');
 cabeceraPagina(
     'Mis olivares',
-    $planBasico
-        ? 'Datos de referencia de tus olivares (superficie, olivas, catastro). La contabilidad va toda junta en el resumen.'
-        : 'Kg por olivar en Cosechas; se liquidan juntos en Liquidaciones (poco a poco si hace falta). Las facturas van en su menú.',
+    'Kg por olivar en Cosechas; se liquidan juntos en Liquidaciones (poco a poco si hace falta). Las facturas van en su menú.',
 );
-if (!$planBasico) {
-    selectorVistaBalance('olivares');
-}
+selectorVistaBalance('olivares');
 ?>
 
 <?php if (count($olivares) === 0): ?>
@@ -57,11 +50,10 @@ if (!$planBasico) {
         <?php endif; ?>
     </section>
 <?php else: ?>
-    <?php if (!$planBasico): ?>
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta">
+        <h2 class="titulo-tarjeta">
             Resumen de mis olivares
-        </h3>
+        </h2>
         <div class="rejilla-estadisticas">
             <?php
             $tono = $global['totalBeneficio'] >= 0 ? 'positivo' : 'negativo';
@@ -94,11 +86,9 @@ if (!$planBasico) {
             </p>
         <?php endif; ?>
     </section>
-    <?php endif; ?>
 
-    <?php if (!$planBasico): ?>
     <section class="tarjeta tarjeta-comparativa" style="margin-top:1.5rem">
-        <h3 class="titulo-tarjeta">Comparativa por olivar</h3>
+        <h2 class="titulo-tarjeta">Comparativa por olivar</h2>
         <div class="tabla-contenedor tabla-contenedor-ancha">
             <table class="tabla tabla-comparativa">
                 <thead>
@@ -161,23 +151,20 @@ if (!$planBasico) {
             </table>
         </div>
     </section>
-    <?php endif; ?>
 
-    <?php if (!$planBasico): ?>
-    <h3 class="titulo-seccion-olivares">Acceso rápido</h3>
-    <?php endif; ?>
+    <h2 class="titulo-seccion-olivares">Acceso rápido</h2>
     <div class="rejilla-olivares">
         <?php foreach ($olivares as $olivar): ?>
-            <article class="tarjeta tarjeta-olivar<?= !$planBasico && $olivar['activo'] ? ' olivar-activo' : '' ?>">
-                <?php if (!$planBasico && $olivar['activo']): ?>
+            <article class="tarjeta tarjeta-olivar<?= $olivar['activo'] ? ' olivar-activo' : '' ?>">
+                <?php if ($olivar['activo']): ?>
                     <span class="etiqueta-activo">Activo</span>
                 <?php endif; ?>
-                <h3 class="nombre-olivar">
+                <h2 class="nombre-olivar">
                     <?= esc($olivar['nombre']) ?>
                     <?php if (!empty($olivar['mote'])): ?>
                         <span class="mote-olivar"><?= esc($olivar['mote']) ?></span>
                     <?php endif; ?>
-                </h3>
+                </h2>
                 <?php if (!empty($olivar['enlaceCartografia'])): ?>
                     <p>
                         <a href="<?= esc($olivar['enlaceCartografia']) ?>" class="enlace-olivar-util" target="_blank" rel="noopener noreferrer">Ver cartografía</a>
@@ -206,7 +193,6 @@ if (!$planBasico) {
                             <dd class="texto-tierra"><?= esc(formatearEuro($olivar['valorCatastral'])) ?></dd>
                         </div>
                     <?php endif; ?>
-                    <?php if (!$planBasico): ?>
                     <div>
                         <dt><?= $soloMiParte ? 'Tu beneficio' : 'Beneficio' ?></dt>
                         <dd class="<?= ($soloMiParte ? $olivar['beneficioMio'] : $olivar['beneficio']) >= 0 ? 'importe-positivo' : 'importe-negativo' ?>">
@@ -217,15 +203,12 @@ if (!$planBasico) {
                         <dt>Kg pendientes</dt>
                         <dd class="texto-tierra"><?= esc(formatearKg($olivar['kilosPendientes'])) ?></dd>
                     </div>
-                    <?php endif; ?>
                 </dl>
-                <?php if (!$planBasico): ?>
                 <form method="post" action="<?= esc(urlConVista('olivares')) ?>">
                     <input type="hidden" name="accion" value="entrar_olivar">
                     <input type="hidden" name="explotacion_id" value="<?= esc($olivar['id']) ?>">
                     <button type="submit" class="boton boton-primario" style="width:100%">Entrar</button>
                 </form>
-                <?php endif; ?>
             </article>
         <?php endforeach; ?>
     </div>

@@ -15,7 +15,7 @@ selectorVistaBalance('extraccion');
 ?>
 
 <section class="tarjeta">
-    <h3 class="titulo-tarjeta">CSV</h3>
+    <h2 class="titulo-tarjeta">CSV</h2>
     <p class="ayuda-estadistica">Separador punto y coma y decimales con coma, para Excel en español.</p>
     <div class="fila-extraccion">
         <?php foreach ($tipos as $clave => $etiqueta): ?>
@@ -34,7 +34,7 @@ selectorVistaBalance('extraccion');
 </section>
 
 <section class="tarjeta" style="margin-top:1.5rem">
-    <h3 class="titulo-tarjeta">JSON</h3>
+    <h2 class="titulo-tarjeta">JSON</h2>
     <p class="ayuda-estadistica">Misma sesión de usuario. No hace falta otra contraseña.</p>
     <div class="fila-extraccion">
         <a class="boton boton-secundario" href="api/consulta.php?ruta=panel&amp;vista=<?= esc($vista) ?>">Panel</a>

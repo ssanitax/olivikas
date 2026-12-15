@@ -156,7 +156,7 @@ cabeceraPagina(
 
 <div class="rejilla-dos-columnas">
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta"><?= $editando ? 'Editar subvención' : 'Nueva subvención' ?></h3>
+        <h2 class="titulo-tarjeta"><?= $editando ? 'Editar subvención' : 'Nueva subvención' ?></h2>
 
         <form method="get" action="index.php" class="formulario-ejercicio">
             <input type="hidden" name="p" value="subvenciones">
@@ -281,7 +281,7 @@ cabeceraPagina(
     </section>
 
     <section class="tarjeta">
-        <h3 class="titulo-tarjeta">Registradas</h3>
+        <h2 class="titulo-tarjeta">Registradas</h2>
         <?php if (count($subvenciones) === 0): ?>
             <p class="ayuda-estadistica">Aún no hay subvenciones.</p>
         <?php else: ?>

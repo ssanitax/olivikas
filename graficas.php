@@ -37,16 +37,19 @@ function graficaSvg(string $tipo, array $etiquetas, array $valores, string $titu
 
     $colores = ['#434d2e', '#6f8050', '#6d4828', '#b3bf9a', '#556339', '#a67c52', '#2f3523', '#d2d9c4', '#8a9a68', '#c4b49a'];
     $esAnillo = $tipo === 'anillo';
-    $svg = '<svg class="grafica-svg" viewBox="' . ($esAnillo ? '0 0 240 220' : '0 0 440 268') . '" role="img" aria-label="' . esc($titulo) . '">';
+    $esCircular = $tipo === 'anillo' || $tipo === 'tarta';
+    // Tamaño máximo fijo (ver estilos.css): así la letra y las líneas no crecen con el ancho de la pantalla.
+    $svg = '<svg class="grafica-svg ' . ($esCircular ? 'grafica-svg--circular' : 'grafica-svg--cartesiana') . '" viewBox="'
+        . ($esCircular ? '0 0 240 220' : '0 0 440 268') . '" role="img" aria-label="' . esc($titulo) . '">';
 
     if ($tipo === 'linea' || $tipo === 'barras') {
         $svg .= graficaCartesiana($tipo, $datos, $colores);
     } else {
-        $svg .= graficaCircular($tipo === 'anillo' ? 'anillo' : 'tarta', $datos, $colores, $textoCentro, !$esAnillo);
+        $svg .= graficaCircular($tipo === 'anillo' ? 'anillo' : 'tarta', $datos, $colores, $textoCentro, false);
     }
 
     $leyenda = '';
-    if ($esAnillo) {
+    if ($esCircular) {
         $leyenda = '<ul class="leyenda-anillo">';
         foreach ($datos as $i => $dato) {
             $color = colorDeCategoria($dato['label'], $colores, $i);
@@ -88,7 +91,7 @@ function graficaCartesiana(string $tipo, array $datos, array $colores): string
         $marca = $min + ($max - $min) * $fraccion;
         $y = $yDe($marca);
         $out .= '<line x1="' . $left . '" y1="' . svgNum($y) . '" x2="' . $right . '" y2="' . svgNum($y) . '" stroke="#e8ebe0" stroke-width="1"/>';
-        $out .= '<text x="2" y="' . svgNum($y + 4) . '" font-size="13" fill="#556339">' . esc(recortarNumero($marca)) . '</text>';
+        $out .= '<text x="2" y="' . svgNum($y + 4) . '" font-size="12" fill="#556339">' . esc(recortarNumero($marca)) . '</text>';
     }
 
     if ($tipo === 'linea') {
@@ -101,11 +104,11 @@ function graficaCartesiana(string $tipo, array $datos, array $colores): string
         $coords = implode(' ', array_map(static fn (array $p): string => svgNum($p['x']) . ',' . svgNum($p['y']), $puntos));
         $area = svgNum($puntos[0]['x']) . ',' . svgNum($y0) . ' ' . $coords . ' ' . svgNum($puntos[$n - 1]['x']) . ',' . svgNum($y0);
         $out .= '<polygon points="' . $area . '" fill="#b3bf9a" opacity="0.45"/>';
-        $out .= '<polyline points="' . $coords . '" fill="none" stroke="#434d2e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>';
+        $out .= '<polyline points="' . $coords . '" fill="none" stroke="#434d2e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
         foreach ($puntos as $punto) {
-            $out .= '<circle cx="' . svgNum($punto['x']) . '" cy="' . svgNum($punto['y']) . '" r="4.5" fill="#6f8050" stroke="#434d2e" stroke-width="2">'
+            $out .= '<circle cx="' . svgNum($punto['x']) . '" cy="' . svgNum($punto['y']) . '" r="3.5" fill="#fff" stroke="#434d2e" stroke-width="2">'
                 . '<title>' . esc($punto['label'] . ': ' . number_format($punto['valor'], 2, ',', '.')) . '</title></circle>';
-            $out .= '<text x="' . svgNum($punto['x']) . '" y="242" text-anchor="middle" font-size="14" fill="#383f28">'
+            $out .= '<text x="' . svgNum($punto['x']) . '" y="242" text-anchor="middle" font-size="12" fill="#556339">'
                 . esc(recortarEtiqueta($punto['label'], max(3, (int) floor($spanX / max(1, $n) / 7)))) . '</text>';
         }
 
@@ -121,7 +124,7 @@ function graficaCartesiana(string $tipo, array $datos, array $colores): string
         $color = $dato['valor'] < 0 ? '#6d4828' : $colores[$i % count($colores)];
         $out .= '<rect x="' . svgNum($centro - $ancho / 2) . '" y="' . svgNum($yRect) . '" width="' . svgNum($ancho) . '" height="' . svgNum(max(1, $alto)) . '" rx="3" fill="' . $color . '">'
             . '<title>' . esc($dato['label'] . ': ' . number_format($dato['valor'], 2, ',', '.')) . '</title></rect>';
-        $out .= '<text x="' . svgNum($centro) . '" y="242" text-anchor="middle" font-size="14" fill="#383f28">'
+        $out .= '<text x="' . svgNum($centro) . '" y="242" text-anchor="middle" font-size="12" fill="#556339">'
             . esc(recortarEtiqueta($dato['label'], max(3, (int) floor($spanX / $n / 7)))) . '</text>';
     }
 
@@ -141,7 +144,7 @@ function graficaCircular(string $tipo, array $datos, array $colores, ?string $te
     $cx = $leyendaEnSvg ? 120 : 120;
     $cy = $leyendaEnSvg ? 128 : 110;
     $radio = 96;
-    $radioInterior = $tipo === 'anillo' ? 58 : 0;
+    $radioInterior = $tipo === 'anillo' ? 70 : 0;
     $angulo = -M_PI / 2;
     $out = '';
     $leyendaY = 28;
@@ -162,8 +165,8 @@ function graficaCircular(string $tipo, array $datos, array $colores, ?string $te
     }
 
     if ($tipo === 'anillo' && $textoCentro !== null && $textoCentro !== '') {
-        $tamano = strlen($textoCentro) > 11 ? 13 : 16;
-        $out .= '<text x="' . svgNum($cx) . '" y="' . svgNum($cy - 8) . '" text-anchor="middle" font-size="13" fill="#556339">total</text>';
+        $tamano = strlen($textoCentro) > 11 ? 14 : 16;
+        $out .= '<text x="' . svgNum($cx) . '" y="' . svgNum($cy - 8) . '" text-anchor="middle" font-size="12" fill="#556339">total</text>';
         $out .= '<text x="' . svgNum($cx) . '" y="' . svgNum($cy + 14) . '" text-anchor="middle" font-size="' . $tamano . '" font-weight="700" fill="#2f3523">'
             . esc($textoCentro) . '</text>';
     }
@@ -291,7 +294,7 @@ function graficaComparada(array $etiquetas, array $series, string $titulo, ?stri
         . '<figcaption>' . esc($titulo) . '</figcaption>'
         . '<p class="comparador-ayuda">' . esc($ayuda ?? 'Activa las series que quieras comparar. La escala se ajusta a las que quedan visibles.') . '</p>'
         . '<div class="comparador-series" role="group" aria-label="Series del gráfico">' . $botones . '</div>'
-        . '<svg class="grafica-svg grafica-comparada-svg" viewBox="0 0 720 320" role="img" aria-label="' . esc($titulo) . '"></svg>'
+        . '<svg class="grafica-svg grafica-comparada-svg" viewBox="0 0 720 280" role="img" aria-label="' . esc($titulo) . '"></svg>'
         . '<script type="application/json" class="comparador-datos">' . $json . '</script>'
         . '</figure>'
         . '<script>' . scriptGraficaComparada() . '</script>';
@@ -336,72 +339,105 @@ function scriptGraficaComparada(): string
       });
       return unidades.length === 1 ? unidades[0] : '';
     }
-    function rango(valores) {
+    // Paso «redondo» (1, 2, 2,5 o 5 por potencia de 10) igual o mayor que x.
+    function pasoRedondo(x) {
+      if (!(x > 0)) return 1;
+      var potencia = Math.pow(10, Math.floor(Math.log10(x)));
+      var f = x / potencia;
+      var pasos = [1, 2, 2.5, 5, 10];
+      for (var i = 0; i < pasos.length; i++) {
+        if (f <= pasos[i] + 1e-9) return pasos[i] * potencia;
+      }
+      return 10 * potencia;
+    }
+    // Eje con marcas redondas; si se pasa «tramos», usa ese número de marcas (para cuadrar con el otro eje).
+    function eje(valores, tramos) {
       var min = Math.min(0, Math.min.apply(null, valores));
       var max = Math.max(0, Math.max.apply(null, valores));
-      if (max - min < 0.001) max = min + 1;
-      var hueco = (max - min) * 0.1;
-      if (max > 0) max += hueco;
-      if (min < 0) min -= hueco;
-      return { min: min, max: max };
+      if (max - min < 1e-9) max = min + 1;
+      if (!tramos) {
+        var paso = pasoRedondo((max - min) / 4);
+        var desde = Math.floor(min / paso) * paso;
+        var hasta = Math.ceil(max / paso) * paso;
+        return { min: desde, max: hasta, paso: paso, tramos: Math.round((hasta - desde) / paso) };
+      }
+      var pasoFijo = pasoRedondo((max - min) / tramos);
+      var inicio = Math.floor(min / pasoFijo) * pasoFijo;
+      while (inicio + pasoFijo * tramos < max - 1e-9) {
+        pasoFijo = pasoRedondo(pasoFijo * 1.01);
+        inicio = Math.floor(min / pasoFijo) * pasoFijo;
+      }
+      return { min: inicio, max: inicio + pasoFijo * tramos, paso: pasoFijo, tramos: tramos };
     }
+
+    var COLOR_TEXTO = '#556339';
+    var COLOR_REJILLA = '#e8ebe0';
+    var COLOR_CERO = '#b3bf9a';
+    var LETRA = 12;
 
     function dibujar() {
       while (svg.firstChild) svg.removeChild(svg.firstChild);
       var etiquetas = datos.etiquetas;
       var n = etiquetas.length;
       if (!n) return;
+      // Se dibuja en píxeles reales: la letra y el grosor no cambian con el ancho de la pantalla.
+      var ancho = Math.max(200, Math.round(svg.getBoundingClientRect().width || 640));
+      var alto = Math.round(Math.min(340, Math.max(220, ancho * 0.38)));
+      svg.setAttribute('viewBox', '0 0 ' + ancho + ' ' + alto);
+      svg.setAttribute('height', alto);
+
       var euros = datos.series.filter(function (s) { return activas[s.id] && s.unidad === '€'; });
       var kilos = datos.series.filter(function (s) { return activas[s.id] && s.unidad !== '€'; });
       var doble = euros.length > 0 && kilos.length > 0;
-      var left = 62;
-      var right = doble ? 656 : 692;
-      var top = 22;
-      var bottom = 262;
-      var spanX = right - left;
-      var spanY = bottom - top;
       var valoresEuro = [];
       var valoresKilo = [];
       euros.forEach(function (s) { valoresEuro = valoresEuro.concat(s.valores); });
       kilos.forEach(function (s) { valoresKilo = valoresKilo.concat(s.valores); });
-      var ejeIzq = euros.length ? rango(valoresEuro) : rango(valoresKilo);
-      var ejeDer = doble ? rango(valoresKilo) : null;
+      var ejeIzq = euros.length ? eje(valoresEuro) : eje(valoresKilo);
+      var ejeDer = doble ? eje(valoresKilo, ejeIzq.tramos) : null;
 
-      function yDe(valor, eje) {
-        return bottom - ((valor - eje.min) / (eje.max - eje.min)) * spanY;
+      var estrecha = ancho < 420;
+      var left = estrecha ? 40 : 52;
+      var right = ancho - (doble ? left : 16);
+      var top = 24;
+      var bottom = alto - 30;
+      var margenX = n > 1 ? (estrecha ? 12 : 18) : 0;
+      var spanY = bottom - top;
+
+      function yDe(valor, e) {
+        return bottom - ((valor - e.min) / (e.max - e.min)) * spanY;
       }
       function xDe(i) {
-        return n === 1 ? left + spanX / 2 : left + (i / (n - 1)) * spanX;
+        var a = left + margenX;
+        var b = right - margenX;
+        return n === 1 ? (left + right) / 2 : a + (i / (n - 1)) * (b - a);
       }
 
-      [0, 0.5, 1].forEach(function (fraccion) {
-        var marca = ejeIzq.min + (ejeIzq.max - ejeIzq.min) * fraccion;
-        var y = yDe(marca, ejeIzq);
-        svg.appendChild(el('line', { x1: left, y1: y, x2: right, y2: y, stroke: fraccion === 0 && ejeIzq.min < 0 ? '#d2d9c4' : '#e8ebe0', 'stroke-width': 1 }));
-        svg.appendChild(el('text', { x: 4, y: y + 4, 'font-size': 13, fill: '#556339' }, num(marca)));
+      for (var t = 0; t <= ejeIzq.tramos; t++) {
+        var marca = ejeIzq.min + ejeIzq.paso * t;
+        var y = Math.round(yDe(marca, ejeIzq)) + 0.5;
+        var esCero = Math.abs(marca) < ejeIzq.paso / 1000;
+        svg.appendChild(el('line', { x1: left, y1: y, x2: right, y2: y, stroke: esCero ? COLOR_CERO : COLOR_REJILLA, 'stroke-width': 1 }));
+        svg.appendChild(el('text', { x: left - 8, y: y + 4, 'text-anchor': 'end', 'font-size': LETRA, fill: COLOR_TEXTO }, num(esCero ? 0 : marca)));
         if (ejeDer) {
-          var marcaDer = ejeDer.min + (ejeDer.max - ejeDer.min) * fraccion;
-          svg.appendChild(el('text', { x: 716, y: y + 4, 'text-anchor': 'end', 'font-size': 13, fill: '#6f8050' }, num(marcaDer)));
+          var marcaDer = ejeDer.min + ejeDer.paso * t;
+          svg.appendChild(el('text', { x: right + 8, y: y + 4, 'font-size': LETRA, fill: COLOR_TEXTO }, num(Math.abs(marcaDer) < ejeDer.paso / 1000 ? 0 : marcaDer)));
         }
-      });
-      if (ejeIzq.min < 0 && ejeIzq.max > 0) {
-        var y0 = yDe(0, ejeIzq);
-        svg.appendChild(el('line', { x1: left, y1: y0, x2: right, y2: y0, stroke: '#d2d9c4', 'stroke-width': 1.4 }));
       }
-      svg.appendChild(el('text', { x: 4, y: 14, 'font-size': 12, fill: '#556339', 'font-weight': 700 }, euros.length ? '€' : etiquetaUnidad(kilos)));
-      if (ejeDer) svg.appendChild(el('text', { x: 716, y: 14, 'text-anchor': 'end', 'font-size': 12, fill: '#6f8050', 'font-weight': 700 }, etiquetaUnidad(kilos)));
+      svg.appendChild(el('text', { x: left - 8, y: top - 10, 'text-anchor': 'end', 'font-size': LETRA, 'font-weight': 600, fill: COLOR_TEXTO }, euros.length ? '€' : etiquetaUnidad(kilos)));
+      if (ejeDer) svg.appendChild(el('text', { x: right + 8, y: top - 10, 'font-size': LETRA, 'font-weight': 600, fill: COLOR_TEXTO }, etiquetaUnidad(kilos)));
 
-      function trazar(serie, eje) {
+      function trazar(serie, e) {
         var puntos = serie.valores.map(function (valor, i) {
-          return { x: xDe(i), y: yDe(valor, eje), valor: valor, label: etiquetas[i] };
+          return { x: xDe(i), y: yDe(valor, e), valor: valor, label: etiquetas[i] };
         });
-        var coords = puntos.map(function (p) { return p.x + ',' + p.y; }).join(' ');
-        var trazo = { points: coords, fill: 'none', stroke: serie.color, 'stroke-width': 2.6, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
-        if (serie.unidad === 'kg') trazo['stroke-dasharray'] = '7 4';
+        var coords = puntos.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ');
+        var trazo = { points: coords, fill: 'none', stroke: serie.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+        if (serie.unidad === 'kg') trazo['stroke-dasharray'] = '6 4';
         if (serie.unidad === 'L') trazo['stroke-dasharray'] = '2 3';
         svg.appendChild(el('polyline', trazo));
         puntos.forEach(function (punto) {
-          var circulo = el('circle', { cx: punto.x, cy: punto.y, r: 4.5, fill: '#fff', stroke: serie.color, 'stroke-width': 2.4 });
+          var circulo = el('circle', { cx: punto.x.toFixed(1), cy: punto.y.toFixed(1), r: 3.5, fill: '#fff', stroke: serie.color, 'stroke-width': 2 });
           circulo.appendChild(el('title', {}, punto.label + ' · ' + serie.nombre + ': ' + detalle(punto.valor, serie.unidad)));
           svg.appendChild(circulo);
         });
@@ -410,8 +446,16 @@ function scriptGraficaComparada(): string
       kilos.forEach(function (serie) { trazar(serie, ejeDer || ejeIzq); });
 
       etiquetas.forEach(function (etiqueta, i) {
-        svg.appendChild(el('text', { x: xDe(i), y: 296, 'text-anchor': 'middle', 'font-size': 13, fill: '#383f28' }, String(etiqueta)));
+        svg.appendChild(el('text', { x: xDe(i), y: alto - 8, 'text-anchor': 'middle', 'font-size': LETRA, fill: COLOR_TEXTO }, String(etiqueta)));
       });
+    }
+
+    if (window.ResizeObserver) {
+      var anchoPrevio = 0;
+      new ResizeObserver(function () {
+        var actual = Math.round(svg.getBoundingClientRect().width);
+        if (actual !== anchoPrevio) { anchoPrevio = actual; dibujar(); }
+      }).observe(svg);
     }
 
     figura.querySelectorAll('.comparador-serie').forEach(function (boton) {
