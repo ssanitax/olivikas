@@ -82,7 +82,7 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
                 </nav>
             <?php endif; ?>
             <?php if ($usuario !== null): ?>
-                <a href="<?= esc(url('logout')) ?>" class="enlace-nav enlace-nav-salir">Cerrar sesión</a>
+                <a href="<?= esc(url('login')) ?>" class="enlace-nav enlace-nav-salir">Cambiar persona</a>
             <?php endif; ?>
         </aside>
         <div class="contenedor">

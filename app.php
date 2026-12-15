@@ -887,20 +887,41 @@ function iniciarSesion(string $usuarioLogin, string $password): bool
     }
 
     limpiarFallosLogin();
+    abrirSesionDeUsuario($usuario);
+
+    return true;
+}
+
+/** @param array<string, mixed> $usuario */
+function abrirSesionDeUsuario(array $usuario): void
+{
     session_regenerate_id(true);
 
     $_SESSION['usuario_id'] = $usuario['id'];
     $_SESSION['usuario_nombre'] = $usuario['nombre'];
     $_SESSION['es_admin'] = (int) $usuario['es_admin'] === 1;
     $_SESSION['plan'] = normalizarPlanUsuario((string) ($usuario['plan'] ?? 'pro'));
-    unset($_SESSION['explotacion_id'], $_SESSION['participacion']);
+    unset($_SESSION['explotacion_id'], $_SESSION['participacion'], $_SESSION['ver_todos']);
 
-    $explotaciones = explotacionesDelUsuario($usuario['id']);
+    $explotaciones = explotacionesDelUsuario((string) $usuario['id']);
     if (count($explotaciones) > 0) {
         $_SESSION['explotacion_id'] = $explotaciones[0]['id'];
     }
     cargarParticipacionEnSesion();
     registrarOperacion('entrada', (string) $usuario['usuario']);
+}
+
+function entrarComoUsuario(string $usuarioId): bool
+{
+    $bd = obtenerConexion();
+    $stmt = $bd->prepare('SELECT * FROM usuarios WHERE id = ?');
+    $stmt->execute([$usuarioId]);
+    $usuario = $stmt->fetch();
+    if (!$usuario) {
+        return false;
+    }
+
+    abrirSesionDeUsuario($usuario);
 
     return true;
 }
