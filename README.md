@@ -25,6 +25,16 @@ No hay servidor MySQL. El archivo es `datos/olivikas.sqlite`.
 
 Para otra ruta, copia `config.local.php.ejemplo` a `config.local.php` y define `BD_RUTA`.
 
+## Windows
+
+1. Instala PHP una vez: `winget install PHP.PHP.8.3`
+2. Doble clic en **`iniciar-windows.bat`**. Se abre `http://127.0.0.1:8080`.
+   Otro puerto: `iniciar-windows.bat 8090`.
+
+No hace falta XAMPP ni php.ini: el `.bat` carga `pdo_sqlite`, `mbstring`, `fileinfo` y `zip`,
+la zona horaria Europe/Madrid y PDFs de hasta 12 MB. `router.php` impide descargar
+`datos/` (la base y las facturas), `sql/` y la configuración.
+
 ## Uso
 
 1. Abre la web. El instalador pide solo usuario y contraseña del administrador.
