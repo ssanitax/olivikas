@@ -27,7 +27,6 @@ function iniciarPagina(string $titulo, string $paginaActiva): void
         'informes' => 'Informes',
         'extraccion' => 'Extracción',
         'integracion' => 'Integración',
-        'laboratorio' => 'Laboratorio',
         'admin' => 'Admin',
     ];
     ?>

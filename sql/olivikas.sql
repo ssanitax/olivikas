@@ -1,7 +1,6 @@
--- Olivikas — esquema SQLite
--- La aplicación lo aplica sola al abrir datos/olivikas.sqlite.
--- También se puede cargar a mano:
---   sqlite3 datos/olivikas.sqlite < sql/olivikas.sql
+-- Olivikas — esquema SQLite (versión 1)
+-- La aplicación lo carga sola cuando la base está vacía (PRAGMA user_version = 0).
+-- Los cambios posteriores van en sql/migraciones/ (ver LEEME.md de esa carpeta).
 
 CREATE TABLE IF NOT EXISTS usuarios (
     id TEXT NOT NULL PRIMARY KEY,

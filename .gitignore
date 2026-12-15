@@ -6,6 +6,5 @@ datos/gastos/*
 datos/subvenciones/*
 !datos/subvenciones/.gitkeep
 datos/*.sqlite
-datos/*.modelo.txt
 datos/*.sqlite-wal
 datos/*.sqlite-shm

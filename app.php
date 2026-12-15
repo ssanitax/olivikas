@@ -565,13 +565,57 @@ function obtenerConexion(): PDO
     return $conexion;
 }
 
+/**
+ * Versión del esquema guardada dentro del propio archivo SQLite (PRAGMA user_version).
+ * - Base nueva (versión 0): se carga sql/olivikas.sql y queda en la versión 1.
+ * - Después se aplican en orden sql/migraciones/NNN_*.sql con NNN mayor que la versión guardada.
+ * Así el esquema no se relee en cada petición y una base vieja recibe las columnas nuevas.
+ */
 function inicializarEsquema(PDO $bd): void
 {
-    $sql = file_get_contents(RAIZ_PROYECTO . '/sql/olivikas.sql');
-    if ($sql === false) {
-        throw new RuntimeException('No se encuentra sql/olivikas.sql.');
+    $version = (int) $bd->query('PRAGMA user_version')->fetchColumn();
+
+    if ($version === 0) {
+        $sql = file_get_contents(RAIZ_PROYECTO . '/sql/olivikas.sql');
+        if ($sql === false) {
+            throw new RuntimeException('No se encuentra sql/olivikas.sql.');
+        }
+        $bd->beginTransaction();
+        ejecutarScript($bd, $sql);
+        $bd->exec('PRAGMA user_version = 1');
+        $bd->commit();
+        $version = 1;
     }
-    ejecutarScript($bd, $sql);
+
+    foreach (migracionesPendientes($version) as $numero => $archivo) {
+        $sql = file_get_contents($archivo);
+        if ($sql === false) {
+            throw new RuntimeException('No se puede leer ' . basename($archivo) . '.');
+        }
+        $bd->beginTransaction();
+        try {
+            ejecutarScript($bd, $sql);
+            $bd->exec('PRAGMA user_version = ' . $numero);
+            $bd->commit();
+        } catch (Throwable $e) {
+            $bd->rollBack();
+            throw new RuntimeException('Falló la migración ' . basename($archivo) . ': ' . $e->getMessage(), 0, $e);
+        }
+    }
+}
+
+/** @return array<int, string> número de versión => ruta del archivo, en orden */
+function migracionesPendientes(int $versionActual): array
+{
+    $pendientes = [];
+    foreach (glob(RAIZ_PROYECTO . '/sql/migraciones/*.sql') ?: [] as $archivo) {
+        if (preg_match('/^(\d+)_/', basename($archivo), $m) && (int) $m[1] > $versionActual) {
+            $pendientes[(int) $m[1]] = $archivo;
+        }
+    }
+    ksort($pendientes);
+
+    return $pendientes;
 }
 
 function ejecutarScript(PDO $bd, string $sql): void
@@ -6685,323 +6729,6 @@ function importarGastosDesdeCsv(string $csv, string $explotacionId, string $usua
     registrarOperacion('importacion', $insertados . ' gastos');
 
     return $insertados;
-}
-
-function rutaLaboratorio(): string
-{
-    return dirname(BD_RUTA) . '/laboratorio.sqlite';
-}
-
-function rutaModeloLaboratorio(): string
-{
-    return dirname(BD_RUTA) . '/laboratorio.modelo.txt';
-}
-
-function modeloLaboratorioEjemplo(): string
-{
-    return <<<'TXT'
-variedades
--nombre: VARCHAR(40)
--rendimiento: DECIMAL
-
-partidas
--fecha: DATE
--concepto: VARCHAR(80)
--importe: DECIMAL
--estado: ENUM(pendiente, cobrada)
--notas: TEXT
-TXT;
-}
-
-function modeloLaboratorioGuardado(): string
-{
-    $ruta = rutaModeloLaboratorio();
-    if (!is_file($ruta)) {
-        return modeloLaboratorioEjemplo();
-    }
-    $texto = file_get_contents($ruta);
-
-    return $texto === false || trim($texto) === '' ? modeloLaboratorioEjemplo() : $texto;
-}
-
-function nombreLaboratorioSeguro(string $nombre): string
-{
-    if (!preg_match('/^[A-Za-z][A-Za-z0-9_]*$/', $nombre)) {
-        throw new RuntimeException('El nombre «' . $nombre . '» no vale. Usa letras, números y guion bajo.');
-    }
-
-    return $nombre;
-}
-
-/** @return array{tablas: list<string>, sql: string} */
-function instalarModeloLaboratorio(string $modelo): array
-{
-    $lineas = preg_split('/\R/', $modelo) ?: [];
-    $definiciones = [];
-    $actual = null;
-    $columnas = [];
-    $cerrar = static function () use (&$definiciones, &$actual, &$columnas): void {
-        if ($actual === null) {
-            return;
-        }
-        $definiciones[] = ['nombre' => $actual, 'columnas' => $columnas];
-        $actual = null;
-        $columnas = [];
-    };
-    foreach ($lineas as $linea) {
-        $linea = trim($linea);
-        if ($linea === '' || str_starts_with($linea, '#')) {
-            continue;
-        }
-        if (str_starts_with($linea, '-')) {
-            if ($actual === null) {
-                throw new RuntimeException('Hay un campo antes de nombrar la tabla.');
-            }
-            $campo = campoModeloLaboratorio(trim(substr($linea, 1)));
-            if (strcasecmp($campo['nombre'], 'id') === 0) {
-                continue;
-            }
-            $columnas[] = $campo;
-            continue;
-        }
-        $cerrar();
-        $actual = nombreLaboratorioSeguro($linea);
-    }
-    $cerrar();
-    if ($definiciones === []) {
-        throw new RuntimeException('El modelo no tiene ninguna tabla.');
-    }
-
-    $vistas = [];
-    $sql = [];
-    foreach ($definiciones as $definicion) {
-        if (isset($vistas[$definicion['nombre']])) {
-            throw new RuntimeException('La tabla ' . $definicion['nombre'] . ' está repetida.');
-        }
-        if ($definicion['columnas'] === []) {
-            throw new RuntimeException('La tabla ' . $definicion['nombre'] . ' no tiene campos.');
-        }
-        $vistas[$definicion['nombre']] = true;
-        $campos = [];
-        foreach ($definicion['columnas'] as $campo) {
-            $campos[] = '"' . $campo['nombre'] . '" ' . $campo['afinidad'];
-        }
-        $sql[] = 'CREATE TABLE "' . $definicion['nombre'] . '" (id INTEGER PRIMARY KEY AUTOINCREMENT, ' . implode(', ', $campos) . ');';
-    }
-
-    $directorio = dirname(rutaLaboratorio());
-    if (!is_dir($directorio) || !is_writable($directorio)) {
-        throw new RuntimeException('No se puede escribir el laboratorio.');
-    }
-    foreach ([rutaLaboratorio(), rutaLaboratorio() . '-wal', rutaLaboratorio() . '-shm'] as $archivo) {
-        if (is_file($archivo) && !unlink($archivo)) {
-            throw new RuntimeException('No se pudo renovar el laboratorio.');
-        }
-    }
-
-    $bd = new PDO('sqlite:' . rutaLaboratorio(), null, null, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-    ]);
-    $bd->exec(implode("\n", $sql));
-    $bd = null;
-    file_put_contents(rutaModeloLaboratorio(), $modelo);
-    registrarOperacion('laboratorio', 'modelo con ' . count($definiciones) . ' tablas');
-
-    return [
-        'tablas' => array_keys($vistas),
-        'sql' => implode("\n", $sql),
-    ];
-}
-
-function conexionLaboratorio(): PDO
-{
-    if (!is_file(rutaLaboratorio())) {
-        throw new RuntimeException('El laboratorio todavía no tiene tablas.');
-    }
-
-    return new PDO('sqlite:' . rutaLaboratorio(), null, null, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-}
-
-/** @return list<string> */
-function tablasLaboratorio(): array
-{
-    if (!is_file(rutaLaboratorio())) {
-        return [];
-    }
-    $nombres = [];
-    foreach (conexionLaboratorio()->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name") as $fila) {
-        $nombres[] = (string) $fila['name'];
-    }
-
-    return $nombres;
-}
-
-/** @return list<array{name: string, type: string, pk: int}> */
-function columnasLaboratorio(string $tabla): array
-{
-    $segura = nombreLaboratorioSeguro($tabla);
-    if (!in_array($segura, tablasLaboratorio(), true)) {
-        throw new RuntimeException('Esa tabla no está en el laboratorio.');
-    }
-    $columnas = [];
-    foreach (conexionLaboratorio()->query('PRAGMA table_info("' . $segura . '")') as $fila) {
-        $columnas[] = [
-            'name' => (string) $fila['name'],
-            'type' => (string) $fila['type'],
-            'pk' => (int) $fila['pk'],
-        ];
-    }
-
-    return $columnas;
-}
-
-/** @return list<array<string, mixed>> */
-function filasLaboratorio(string $tabla): array
-{
-    $segura = nombreLaboratorioSeguro($tabla);
-    columnasLaboratorio($segura);
-
-    return conexionLaboratorio()->query('SELECT * FROM "' . $segura . '" ORDER BY id DESC')->fetchAll();
-}
-
-/** @param array<string, mixed> $datos */
-function guardarFilaLaboratorio(string $tabla, array $datos, ?int $id): void
-{
-    $editables = [];
-    foreach (columnasLaboratorio($tabla) as $columna) {
-        if ($columna['pk'] === 1 || $columna['name'] === 'id') {
-            continue;
-        }
-        $editables[] = $columna['name'];
-    }
-    $segura = nombreLaboratorioSeguro($tabla);
-    $bd = conexionLaboratorio();
-    $valores = [];
-    foreach ($editables as $campo) {
-        $bruto = $datos[$campo] ?? '';
-        $valores[] = is_array($bruto)
-            ? implode(', ', array_map(static fn ($parte): string => trim((string) $parte), $bruto))
-            : trim((string) $bruto);
-    }
-    $citados = array_map(static fn (string $campo): string => '"' . $campo . '"', $editables);
-    if ($id === null) {
-        $marcas = implode(', ', array_fill(0, count($editables), '?'));
-        $stmt = $bd->prepare('INSERT INTO "' . $segura . '" (' . implode(', ', $citados) . ') VALUES (' . $marcas . ')');
-        $stmt->execute($valores);
-        registrarOperacion('laboratorio', 'alta en ' . $segura);
-
-        return;
-    }
-    $sets = implode(', ', array_map(static fn (string $campo): string => $campo . ' = ?', $citados));
-    $valores[] = $id;
-    $stmt = $bd->prepare('UPDATE "' . $segura . '" SET ' . $sets . ' WHERE id = ?');
-    $stmt->execute($valores);
-    registrarOperacion('laboratorio', 'cambio en ' . $segura);
-}
-
-function eliminarFilaLaboratorio(string $tabla, int $id): void
-{
-    $segura = nombreLaboratorioSeguro($tabla);
-    columnasLaboratorio($segura);
-    $stmt = conexionLaboratorio()->prepare('DELETE FROM "' . $segura . '" WHERE id = ?');
-    $stmt->execute([$id]);
-    registrarOperacion('laboratorio', 'baja en ' . $segura);
-}
-
-/** @return array{nombre: string, afinidad: string, control: string, opciones: list<string>, largo: ?int} */
-function campoModeloLaboratorio(string $texto): array
-{
-    $texto = trim($texto);
-    $nombre = $texto;
-    $tipo = 'TEXT';
-    if (str_contains($texto, ':')) {
-        [$nombre, $tipo] = explode(':', $texto, 2);
-        $nombre = trim($nombre);
-        $tipo = trim($tipo);
-    }
-    $nombre = nombreLaboratorioSeguro($nombre);
-    if (!str_contains($texto, ':')) {
-        return [
-            'nombre' => $nombre,
-            'afinidad' => 'TEXT',
-            'control' => 'text',
-            'opciones' => [],
-            'largo' => null,
-        ];
-    }
-    $opciones = [];
-    $largo = null;
-    $control = 'text';
-    $afinidad = 'TEXT';
-    if (preg_match('/^(ENUM|SET)\s*\((.*)\)\s*$/i', $tipo, $coincidencia)) {
-        $control = strtoupper($coincidencia[1]) === 'SET' ? 'set' : 'enum';
-        $opciones = array_values(array_filter(array_map('trim', explode(',', $coincidencia[2])), static fn (string $opcion): bool => $opcion !== ''));
-        if ($opciones === []) {
-            throw new RuntimeException('El campo ' . $nombre . ' necesita opciones.');
-        }
-    } elseif (preg_match('/^(VARCHAR|CHAR)\s*\((\d+)\)\s*$/i', $tipo, $coincidencia)) {
-        $largo = max(1, (int) $coincidencia[2]);
-        $control = 'text';
-    } else {
-        $clave = strtoupper($tipo);
-        $control = match ($clave) {
-            'DATE', 'DATETIME' => 'date',
-            'TIME' => 'time',
-            'DECIMAL', 'NUMERIC', 'REAL', 'FLOAT', 'DOUBLE' => 'decimal',
-            'INT', 'INTEGER', 'TINYINT', 'SMALLINT', 'BIGINT' => 'entero',
-            'BOOLEAN', 'BOOL' => 'bool',
-            'TEXT', 'TINYTEXT', 'MEDIUMTEXT', 'LONGTEXT' => 'textarea',
-            default => throw new RuntimeException('No reconozco el tipo «' . $tipo . '».'),
-        };
-        $afinidad = match ($control) {
-            'decimal' => 'REAL',
-            'entero', 'bool' => 'INTEGER',
-            default => 'TEXT',
-        };
-    }
-
-    return [
-        'nombre' => $nombre,
-        'afinidad' => $afinidad,
-        'control' => $control,
-        'opciones' => $opciones,
-        'largo' => $largo,
-    ];
-}
-
-/** @return array<string, array<string, array{nombre: string, afinidad: string, control: string, opciones: list<string>, largo: ?int}>> */
-function camposDelModeloLaboratorio(): array
-{
-    $mapa = [];
-    $tabla = null;
-    foreach (preg_split('/\R/', modeloLaboratorioGuardado()) ?: [] as $linea) {
-        $linea = trim($linea);
-        if ($linea === '' || str_starts_with($linea, '#')) {
-            continue;
-        }
-        if (str_starts_with($linea, '-')) {
-            if ($tabla === null) {
-                continue;
-            }
-            try {
-                $campo = campoModeloLaboratorio(trim(substr($linea, 1)));
-            } catch (Throwable) {
-                continue;
-            }
-            $mapa[$tabla][$campo['nombre']] = $campo;
-            continue;
-        }
-        try {
-            $tabla = nombreLaboratorioSeguro($linea);
-        } catch (Throwable) {
-            $tabla = null;
-        }
-    }
-
-    return $mapa;
 }
 
 /** @return array<string, string> */

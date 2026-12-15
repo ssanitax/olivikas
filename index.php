@@ -9,7 +9,7 @@ $pagina = (string) ($_GET['p'] ?? 'olivares');
 $permitidas = [
     'olivares', 'resumen', 'catastro', 'gastos', 'gastos_comunes', 'gastos_pdf', 'subvenciones', 'subvenciones_comunes', 'subvenciones_pdf',
     'cosechas', 'liquidaciones', 'liquidaciones_comunes', 'cosechas_comunes',
-    'login', 'instalador', 'admin', 'laboratorio', 'logout',
+    'login', 'instalador', 'admin', 'logout',
     'panel', 'calendario', 'informes', 'extraccion', 'incidencias', 'integracion',
 ];
 
@@ -44,7 +44,7 @@ if ($pagina === 'subvenciones_pdf') {
 
 if ($pagina === 'olivares' || $pagina === 'catastro' || $pagina === 'gastos_comunes' || $pagina === 'subvenciones' || $pagina === 'subvenciones_comunes' || $pagina === 'cosechas' || $pagina === 'cosechas_comunes' || $pagina === 'liquidaciones_comunes' || $pagina === 'incidencias') {
     exigirUsuario();
-} elseif ($pagina === 'admin' || $pagina === 'laboratorio') {
+} elseif ($pagina === 'admin') {
     exigirAdmin();
 } else {
     exigirSesion();

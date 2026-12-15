@@ -15,7 +15,9 @@ layout.php
 paginas/
 api/consulta.php        ← JSON de panel, informes y estado de la base
 estilos.css
-sql/olivikas.sql        ← esquema (también se aplica solo)
+sql/olivikas.sql        ← esquema completo (se carga solo en una base nueva)
+sql/migraciones/        ← cambios posteriores, numerados (ver su LEEME.md)
+PENDIENTES.md           ← lo que queda por tratar
 datos/olivikas.sqlite   ← se crea al usar la aplicación
 ```
 

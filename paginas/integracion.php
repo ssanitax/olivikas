@@ -74,7 +74,7 @@ cabeceraPagina(
 
 <section class="tarjeta" style="margin-top:1.5rem">
     <h3 class="titulo-tarjeta">Tablas del olivar</h3>
-    <p class="ayuda-estadistica">Las tablas reales y a cuál apuntan. Solo lectura: el laboratorio es el sitio para probar otro modelo.</p>
+    <p class="ayuda-estadistica">Las tablas reales y a cuál apuntan. Solo lectura.</p>
     <div class="esquema-tablas">
         <?php foreach (esquemaTablasOlivar() as $tablaEsquema): ?>
             <article class="esquema-tabla">

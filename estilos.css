@@ -3027,44 +3027,6 @@ legend.bloque-checkboxes-titulo {
   cursor: pointer;
 }
 
-.form-laboratorio textarea {
-  min-height: 12rem;
-  font-family: ui-monospace, "Ubuntu Mono", monospace;
-}
-
-.form-laboratorio-campos {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 0.75rem;
-}
-
-.laboratorio-acciones {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.sql-laboratorio {
-  overflow: auto;
-  margin: 0.75rem 0 0;
-  padding: 0.8rem 1rem;
-  background: var(--olive-50);
-  border-radius: 0.5rem;
-  font-size: 0.85rem;
-  white-space: pre-wrap;
-}
-
-.acciones-laboratorio {
-  display: flex;
-  gap: 0.4rem;
-  align-items: center;
-}
-
-.acciones-laboratorio .boton {
-  padding: 0.35rem 0.65rem;
-}
-
 .informe-tabla-general tfoot th[data-num] {
   text-align: right;
   font-variant-numeric: tabular-nums;
